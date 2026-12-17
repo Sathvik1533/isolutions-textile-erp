@@ -148,3 +148,19 @@ Still awaiting both earlier Slice 5 learning answers.
 The recovery test stops Auth, checks the proxy’s 503, recreates Auth, and checks
 that the same proxy process returns 200. Database denial tests issue real SQL
 and require PostgreSQL to report insufficient privilege. Learning questions remain open.
+
+## T01 slice 6 — service-to-service credential (`auth` → `core`, taught, unchecked)
+
+1. Internal endpoints under `/internal/v1/*` are never meant for end users or the browser/mobile proxy. Nginx rejects `/internal/v1/service-check` at `127.0.0.1:18000` with 404 before it ever reaches `core`.
+2. Inside the private `isolutions_default` network, `auth` (`core_client.py`) calls `http://core:8000/internal/v1/service-check` with two headers: `X-Service-Token` (mounted from `/run/secrets/service_token_from_auth`) and `X-Request-ID`.
+3. `core` (`core/internal.py`) checks `X-Service-Token` with `hmac.compare_digest` (constant-time comparison so timing leaks cannot guess the token byte-by-byte). Missing, empty, wrong, or user `Bearer` tokens return `401 SERVICE_UNAUTHORIZED` in `problem+json` with `X-Request-ID` echoed.
+
+Check questions — (1) Why does `core` reject `Authorization: Bearer <user-jwt>` on `/internal/v1/service-check`? (2) Why do we use `hmac.compare_digest` instead of `==` when checking `X-Service-Token`?
+
+## T01 slice 7 — durable tenant-aware idempotency and Valkey/Celery acceptance (taught, unchecked)
+
+1. With `task_acks_late=True`, if a worker is killed (`kill -9`) after committing a database change but before sending the ack to Valkey, Valkey redelivers the task to the next worker.
+2. To stop a double business effect, `aisync/idempotency.py` inserts `(tenant_id, task_name, idempotency_key)` into `aisync.idempotency_claims` (`PRIMARY KEY`) in the **same PostgreSQL transaction** as `aisync.mock_effects`, using `ON CONFLICT DO NOTHING RETURNING idempotency_key`.
+3. If the key is already claimed for that tenant, `ON CONFLICT DO NOTHING` returns no row and the task skips the effect. Including `tenant_id` in the primary key ensures one tenant's key cannot block another tenant's work.
+
+Check questions — (1) Why must the idempotency claim and the business effect happen in the **same** PostgreSQL transaction? (2) What would go wrong if `aisync.idempotency_claims` had `PRIMARY KEY (idempotency_key)` without `tenant_id`?

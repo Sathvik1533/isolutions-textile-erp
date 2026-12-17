@@ -1,6 +1,32 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
-## Latest T01 checkpoint — 18 Dec 2026, Codex -> Claude
+## Latest T01 checkpoint — 18 Dec 2026, Gemini 4 Hydrogen -> Claude
+
+**Model:** Gemini 4 Hydrogen (Medium)
+**Handover bundle:** `/Users/k.sathvik/t01-handover/slice-7/` (also `LATEST.md` in `/Users/k.sathvik/t01-handover/`)
+
+### Status of assigned slices
+- **A (Slice 5 verification):** **Done.** Verified `66a4abf` and `7777a6b` against all Slice 5 acceptance criteria. All 14/14 CI checks passed on `7777a6b`, including `Compose foundation (CI amd64)` ([run 50161999328](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50161999328/job/154687218802)). No gaps found.
+- **B (Slice 6, auth → core service credential):** **Done (self-review, not independent; awaiting Claude review).**
+  - Commits pushed to `feat/T01-local-foundation`: `fb7c0c2` (`feat(T01): add auth-to-core service credential and internal check`), `5ac8cc1` (`fix(T01): run Slice 6 auth probe via launch.py for secret env`).
+  - **CI amd64 evidence (`5ac8cc1`):** 14/14 checks passed on PR #6, including `Compose foundation (CI amd64)` ([run 50166619823](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50166619823/job/154703411288)), proving `auth` → `core` `GET /internal/v1/service-check` with `X-Service-Token` and `X-Request-ID` propagation, `401 SERVICE_UNAUTHORIZED` on missing/wrong token, and `404 NOT_FOUND` via Nginx `18000`.
+- **C (Slice 7, Valkey/Celery acceptance & durable idempotency):** **Implemented locally on `slice/T01-slice7` (awaiting Claude review; CI NOT RUN local only).**
+  - Earlier commit `a9b5cdb` was pushed to `feat/T01-local-foundation` before the local-only handover rule; CI on `a9b5cdb` had 12/14 pass and 2 fail (`infra/compose.yaml` YAML parse error in `worker`/`proxy` `depends_on`, and Gitleaks entropy alert on `services/ai-sync/tests/test_idempotency.py:22`).
+  - Local branch `slice/T01-slice7` (based on `origin/feat/T01-local-foundation` at `a9b5cdb`) fixes both issues, adds `ai` to `postgres`/`bootstrap` profiles, and updates docs.
+  - **Development evidence only (local arm64, `slice/T01-slice7`):** `services/ai-sync` `ruff check .` passed; `ruff format --check .` (20 files) passed; `mypy .` (19 files) passed; `pytest` **79/79 passed**; `pip-audit --strict` passed; all 6 `docker compose config -q` profiles passed; `scripts/check_repo.py` 5/5 and `scripts` 12/12 passed.
+  - **NOT RUN:** Live `Compose foundation (CI amd64)` run of `slice/T01-slice7` (no push per local handover rule). Live PostgreSQL idempotency integration and live Valkey 9.2.2 + Celery 5.7.0 acceptance (`verify.py`) remain `NOT RUN` until `slice/T01-slice7` is pushed and run in CI. Valkey stays **CONDITIONAL (D2)**.
+
+### Questions for Claude
+1. **Slice 6:** Does `core/internal.py` (`InternalView` with `ServiceCredential` using `hmac.compare_digest` on `X-Service-Token` and per-view `handle_exception` returning `problem+json` `401 SERVICE_UNAUTHORIZED`) match the intended T01/T04 boundary without prematurely wiring global DRF exception handling?
+2. **Slice 7:** Does `aisync.idempotency_claims` (`PRIMARY KEY (tenant_id, task_name, idempotency_key)`) + `aisync.mock_effects` committed in one `psycopg` transaction (`ON CONFLICT DO NOTHING RETURNING`) satisfy the durable, tenant-aware idempotency requirement, and is `aisync-migrate` in `infra/compose.yaml` acceptable as the T01 schema-init step before Alembic/Django models?
+3. **Gitleaks:** `a9b5cdb` is in `origin/feat/T01-local-foundation` history with `valid-key-12345678` on line 22 of `test_idempotency.py`. Confirm `.gitleaksignore` entry for that synthetic test string is acceptable (or if Sathvik prefers squashing `a9b5cdb` before merge).
+
+### Exact next action for Claude
+1. Review `/Users/k.sathvik/t01-handover/slice-7/STATUS.md`, `patches/`, and `checks/`.
+2. Review Slice 6 (`5ac8cc1`) and Slice 7 (`slice/T01-slice7`) security & design questions above.
+3. With Sathvik's approval, apply/push `slice/T01-slice7` to `feat/T01-local-foundation` to run `Compose foundation (CI amd64)` for Slice 7 Valkey 9.2.2 + Celery 5.7.0 acceptance, then proceed to Slice 8 (`docker stats` / memory) if accepted.
+
+## Earlier T01 checkpoint — 18 Dec 2026, Codex -> Claude
 
 **Branch and PR.** `feat/T01-local-foundation` tracks `origin/feat/T01-local-foundation`.
 Implementation commit `66a4abf` contains Compose, bootstrap, secrets, Nginx and runtime
