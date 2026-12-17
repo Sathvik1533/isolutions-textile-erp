@@ -4,15 +4,15 @@
 | Field | Value |
 |---|---|
 | Updated | 2026-12-17 IST by Claude Code (Opus 5.5) |
-| Milestone / task | M0 foundation complete pending PR merge: T00a–T00g |
+| Milestone / task | M0 foundation complete pending PR merges: T00a–T00g (PR #1), T00h ponytail/efficiency policy (PR #2, stacked on #1) |
 | Branch / latest commit | `chore/T00g-session-workflow` (see PR) on top of `main` @ `49d5665`. Repo: https://github.com/Sathvik1533/isolutions-textile-erp (PUBLIC, `main` protected: hygiene + actionlint + Gitleaks required, no force-push/deletion) |
 | This session's changes | `AGENTS.md` (concise session discipline, API style), `docs/ENGINEERING-WORKFLOWS.md` §13–14, `docs/DECISIONS.md` ADR-25/26/27, `docs/AGENT-TOOLKIT.md` (claude-mem, graphify, overlap table), `docs/TASKS.md`, `docs/PROGRESS.md`, `.graphifyignore`, `.claude/settings.json` (claude-mem). Outside repo: `~/.claude/skills/{resume-development,session-handoff}` extended; `~/.claude-mem/{telemetry,settings}.json`; graphify upgraded 0.9.75 → 0.9.110 |
-| Decisions | ADR-17 … ADR-27 |
+| Decisions | ADR-17 … ADR-28 |
 | Tests actually run | unit tests 12/12 OK; `scripts/check_repo.py` 5/5 PASS; `claude plugin list` (all enabled); CI on `main` @ 49d5665: CI ✔, Security ✔ |
 | NOT RUN | Claude-Mem first capture (next session); graphify graph build (deferred until code exists, M1); `/hooks` check that ECC hooks are off (next session); real use of other new plugins |
 | Known issues / blockers | Commit `cf358cb` on `main` shows a college email (force-push rewrite blocked; Sathvik to decide). GitHub MCP token invalid (`gh` used). Business decisions O01–O16 open. Mama has not reviewed the public release of internal docs. |
 | Uncommitted changes | None after this commit |
-| **Exact next action** | 1) Sathvik reviews/merges the T00g PR. 2) New session: `/hooks` → confirm no `ecc` hooks; confirm Claude-Mem worker starts. 3) Propose M1 task **T01** (local monorepo scaffold: Django core + FastAPI ai-sync + Postgres/Redis Docker Compose, health checks, first real CI jobs) — wait for approval before starting. |
+| **Exact next action** | 1) Sathvik reviews/merges PR #1, then PR #2 (auto-retargets to `main`). 2) New session: `/hooks` → confirm no `ecc` hooks; confirm Claude-Mem worker starts. 3) Propose M1 task **T01** (local monorepo scaffold: Django core + FastAPI ai-sync + Postgres/Redis Docker Compose, health checks, first real CI jobs) — wait for approval before starting. |
 
 ## What to tell Mama
 One app ecosystem: desktop Textile ERP on SQL Server; cloud PostgreSQL for read models and app-owned data; Android/iOS React Native Expo; React TypeScript website. One identity, one permission model, one reporting contract, shared preferences and AI credits. Desktop source remains authoritative. Bidirectional sync is **data ownership aware**, not unrestricted database mirroring. Mobile reports are read-only; AI Smart Entry saves verified application-owned drafts/approved spreadsheet staging, not posted ERP stock. ERP write commands stay disabled until signed transaction contract and parity/security tests.

@@ -7,7 +7,7 @@ Current milestone M0, next task T00. Read HANDOFF.md first. All M1–M8 tasks Pl
 ## Next session
 Inspect repo and available tools. Confirm version compatibility, scope and open blockers with Sathvik/Mama. Scaffold plan only first; start local M1 after approval.
 ## Update template
-Date | Task | Status | Files changed | Commands/tests actually run | Evidence | Blocker/decision | Next task.
+Date | Task | Status | Files changed | Commands/tests actually run | Evidence | Blocker/decision | Next task | Model + ponytail level | Tokens/cost (measured or NOT MEASURED) | Review findings (count by severity) | Rework (re-opened/fixed after review).
 
 
 Latest revision: documented confirmed domain ownership/redirect strategy, specific mobile tooling, NFR N01–N20, CI/CD, test strategy, privacy/compliance, app store release, observability/recovery and final checklist. T27–T36 added. No DNS changes, purchases, code, app builds or production evidence. Next T00 with NFR/compatibility review.
@@ -31,3 +31,6 @@ Latest revision: documented confirmed domain ownership/redirect strategy, specif
 | Actually run | `claude plugin list` → claude-mem 17.13.0 enabled (project); `graphify --version` → 0.9.110; `~/.claude-mem/telemetry.json` enabled=false written before install; skill frontmatter checks OK; `scripts/check_repo.py` PASS; unit tests 12/12 OK |
 | NOT RUN | First Claude-Mem capture/injection (starts next session); graphify graph build (deferred to first code in M1 — no code yet); ECC-hooks-off confirmation via `/hooks` in a new session |
 | CI on PR #1 | repo hygiene ✔, actionlint ✔, Gitleaks ✔, dependency review ✔ (after enabling the dependency graph — first run failed `Forbidden`) |
+
+## 2026-12-17 — T00h ponytail/efficiency policy
+AGENTS.md efficiency rules, AGENT-TOOLKIT ponytail policy (levels mapped to real plugin semantics), TECH-DEBT.md, PROGRESS template gains model/tokens/review/rework columns. Checks: see PR. Tokens for this session: NOT MEASURED (no cost tool run yet).

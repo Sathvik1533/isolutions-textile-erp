@@ -91,6 +91,23 @@ Not used: `curl … | bash`, `npx … setup` third-party installers. Hook script
 | Code map | graphify (or understand-anything for the visual dashboard/tours) | `ecc:update-codemaps` |
 Claude-Mem's own skills (`make-plan`, `do`, `smart-explore`) can be hidden with `CLAUDE_MEM_SKILLS_DISABLED` in `~/.claude-mem/settings.json` if they crowd the list.
 
+## Ponytail policy
+Ponytail levels as the plugin actually defines them (5.4.0, `/ponytail-help`): **Lite** builds what was asked and names a smaller option in one line; **Full** (default, auto-on each session in this repo) makes the smallest complete change and names what was skipped and the risk; **Ultra** also questions the request and pushes back before building. Off: `/ponytail off` or "normal mode".
+
+| Task type | Level | Why |
+|---|---|---|
+| Routine feature work (screens, CRUD on approved contracts, tests, docs) | **Full** | Smallest complete change |
+| Architecture, auth/RBAC/tenant isolation, sync/outbox, billing ledger, transactions, migrations, AI guardrails, other critical work | **Lite** | Build exactly what the design requires; it may only *suggest* smaller options |
+| Bounded simplification/refactor with tests that prove behaviour is unchanged | **Ultra** | Challenges scope; keep the test suite as the proof (Ultra is pushback, not a "delete more" switch) |
+| Deep investigation, debugging walkthroughs, mentoring (`/engineering-mentor`, `/explain-code`, `/trace-data-flow`) | **Off** | Explanations need depth; ponytail also shortens replies |
+Set the level at session start (`/resume-development` step 6). Project rules always beat ponytail (AGENTS.md "Implementation efficiency").
+
+**Reviews (no overlap):** routine change → `/ponytail-review` once before commit; critical (Lite-level) change → `/review-pr` once before merge. security-guidance runs automatically either way. Don't stack `/ponytail-review` + `/review-pr` + `ecc:code-review` on the same diff.
+
+**Debt:** `/ponytail-debt` harvests `shortcut:` markers; copy the result into [TECH-DEBT.md](TECH-DEBT.md) at each milestone end.
+
+**Measurement:** `/ponytail-gain` shows ponytail's published benchmark, not our numbers. Our evidence comes from the per-task row in PROGRESS.md (tokens/cost from `/claude-mem:agent-cost-report` or the ponytail band ledger, review findings, rework), compared across milestones.
+
 ## 6. Which tool, when (the productivity playbook)
 | Moment | Use | Why |
 |---|---|---|
@@ -99,12 +116,12 @@ Claude-Mem's own skills (`make-plan`, `do`, `smart-explore`) can be hidden with 
 | Understand a design decision (learning) | `/engineering-mentor`, `/explain-code`, `/trace-data-flow`; `/rederive` to test yourself | Builds your ownership of the code |
 | Pick model/effort | `/model-advisor` | Don't pay Opus prices for a rename |
 | Plan a big task | superpowers brainstorming → writing-plans | Plan before code |
-| Build a feature | `/feature-dev` (or superpowers TDD) + `/ponytail` mindset | Small, tested slice |
+| Build a feature | `/feature-dev` (or superpowers TDD) at the ponytail level from the policy above | Small, tested slice |
 | Library API question | context7 | Current docs, not memory |
 | Web UI | `/premium-frontend` + `frontend-design`; Playwright for browser checks; Maestro for mobile | |
 | A bug | `superpowers:systematic-debugging` | Root cause first |
-| Before commit | `/ponytail-review`, security-guidance (automatic), `/commit` | |
-| Before PR | `/review-pr`, `/production-check` | |
+| Before commit | routine: `/ponytail-review`; security-guidance automatic; `/commit` | One review only |
+| Before PR | critical changes: `/review-pr`; all: `/production-check` for touched gates | |
 | Big design / doc drift | `egm-review`, `egm-drift-report` (milestone ends only) | |
 | Risky resilience code | `/production-patterns`; AI code: `/ai-feature-review` | |
 | Stopping | `/session-handoff` (tests → docs → graph refresh if structural → commit → checkpoint) | Codex can continue |
