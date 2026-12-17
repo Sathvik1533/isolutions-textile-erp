@@ -2,5 +2,3 @@
 # 18 Dec 2026 (Claude, T01 slice 2): the literal class name "Ed25519PrivateKey" in a list of FORBIDDEN strings.
 # The test asserts Django source never mentions signing material (ADR-37); it is not a key.
 0d136d7f30bff7419214cd7fdef7ff5a3444c781:services/core/tests/test_boundaries.py:generic-api-key:6
-# 18 Dec 2026 (Gemini, T01 slice 7): synthetic test idempotency key string in unit test, not a credential.
-a9b5cdb94be3188353d051affd96cb875aaaa72c:services/ai-sync/tests/test_idempotency.py:generic-api-key:22
