@@ -1,12 +1,9 @@
-"""Throw-away settings for the Django 6.1 compatibility spike (not production settings)."""
+"""Throw-away settings for the auth-contract spike (not production settings)."""
 import os
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = "spike-only-placeholder-not-a-real-secret-0000"
+SECRET_KEY = "spike-only-placeholder-not-a-real-secret-0000-long-enough"
 DEBUG = False
-ALLOWED_HOSTS = ["testserver", "localhost", "127.0.0.1"]
-
+ALLOWED_HOSTS = ["testserver", "localhost", "127.0.0.1", "core"]
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -15,10 +12,10 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "rest_framework_simplejwt.token_blacklist",
-    "spike",
+    "coresvc.identity",
 ]
 MIDDLEWARE = [
+    "coresvc.identity.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -27,7 +24,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
-ROOT_URLCONF = "spike.urls"
+ROOT_URLCONF = "coresvc.urls"
 TEMPLATES = [{
     "BACKEND": "django.template.backends.django.DjangoTemplates",
     "DIRS": [],
@@ -45,7 +42,7 @@ DATABASES = {
         "USER": os.environ.get("SPIKE_DB_USER", os.environ.get("USER", "postgres")),
         "HOST": os.environ.get("SPIKE_DB_HOST", "127.0.0.1"),
         "PORT": os.environ.get("SPIKE_DB_PORT", "54329"),
-        "OPTIONS": {"pool": True},  # psycopg connection pool (Django >= 5.1)
+        "OPTIONS": {"pool": True},
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -54,11 +51,18 @@ TIME_ZONE = "UTC"
 STATIC_URL = "static/"
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["spike.auth.SessionBoundJWTAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["coresvc.identity.authn.AuthServiceJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "EXCEPTION_HANDLER": "coresvc.identity.problems.exception_handler",
+    "UNAUTHENTICATED_USER": None,
 }
-SIMPLE_JWT = {
-    "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": True,
-    "UPDATE_LAST_LOGIN": False,
+# Verification-only contract: Django holds no private key and never issues tokens.
+AUTH_CONTRACT = {
+    "ISSUER": "isolutions-auth",
+    "AUDIENCE": "isolutions-core",
+    "LEEWAY": 30,
+    "JWKS_TTL": 60,
+    "JWKS_MIN_REFETCH": 30,
+    "VALKEY_URL": os.environ.get("SPIKE_VALKEY_URL", "redis://127.0.0.1:63799/0"),
+    "SERVICE_TOKEN": "",  # set by the environment; spike tests set a random value
 }

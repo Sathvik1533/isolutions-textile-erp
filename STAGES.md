@@ -41,8 +41,8 @@ Earlier chat labels `S0`–`S10` are retired. The version-pin work formerly call
 | T11 | M3 | F07 |
 | T12–T14 | M4 | sync contract and ingestion (enabler for F03–F11 data; ADR-01, ADR-04) |
 | T15 | M5 | F06 and mobile printing |
-| T16 | M5 | F09, F10 |
-| T17 | M5 | F10, F08 (audit history part only) — **discrepancy, see note** |
+| T16 | M5 | F09, F10, F08 (provider health and client-admin monitoring; ADR-40) |
+| T17 | M5 | F10, F08 (audit history part only) |
 | T18 | M5 | F11 |
 | T19 | M6 | F12 (credits/billing) |
 | T20, T21, T22, T23 | M6 | F12: AI harness, AI-01, AI-02, AI-03 |
@@ -50,4 +50,4 @@ Earlier chat labels `S0`–`S10` are retired. The version-pin work formerly call
 
 **Mapping verification (17 Dec 2026, against PRD.md and the Notion reference):**
 - **T09:** consistent. No change.
-- **T17 discrepancy:** T17's acceptance points to the "detailed Notion acceptance suite"; in the Notion reference that suite is *Communication Audit History* (settings audit, audit output permissions, audit grids and preferences, lines ~795–935), which is PRD **F10**. PRD **F08** has three parts: provider health, client-admin monitoring (permission gated) and permanent audit history. T17 covers only the audit-history part. **Provider health and client-admin monitoring have no explicit task** (T32 is operator monitoring, not a client-admin screen). Not reassigned silently: Sathvik/Mama to decide whether T16 (admin) or a T17 extension owns them. Feature IDs unchanged.
+- **T17 discrepancy:** T17's acceptance points to the "detailed Notion acceptance suite"; in the Notion reference that suite is *Communication Audit History* (settings audit, audit output permissions, audit grids and preferences, lines ~795–935), which is PRD **F10**. PRD **F08** has three parts: provider health, client-admin monitoring (permission gated) and permanent audit history. T17 covers only the audit-history part. **Provider health and client-admin monitoring have no explicit task** (T32 is operator monitoring, not a client-admin screen). **Resolved 17 Dec 2026 (ADR-40): T16 owns them** (client-facing view); internal engineering monitoring stays in T32. Feature IDs unchanged.

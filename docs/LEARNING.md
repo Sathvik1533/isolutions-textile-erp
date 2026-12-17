@@ -16,6 +16,10 @@ Status values: `taught` (explained) → `checked` (Sathvik answered a check ques
 | 2026-12-17 | Fail closed with the right status: a deleted user made refresh crash (500); fixed with an explicit active-user check and tests | `tests/spikes/django-compat/app/spike/views.py` | taught | Why is a 500 on a login path a security smell, not only a bug? | |
 | 2026-12-17 | Split authentication: one issuer (FastAPI, private key) and many verifiers (Django, public key); opaque refresh tokens; epochs for global logout; Valkey TTL as the idle timer | `docs/AUTH-ARCHITECTURE.md` | taught | If the signing key leaks, what happens to logged-in users and why? | |
 | 2026-12-17 | Error contract: stable `code` + safe message + `request_id`; client chooses the friendly text | AUTH-ARCHITECTURE §8 | taught | Why should the app not show the server's message directly? | |
+| 2026-12-17 | Cache vs source of truth: Valkey speeds up session checks but PostgreSQL decides; a cache miss is not a logout; revoke writes the truth first, then the cache | `tests/spikes/auth-contract/app/authsvc/store.py` (`alive`, `revoke`, `replay_invalidations`) | taught | Valkey restarts empty. Why does nobody get logged out, and why can no revoked session come back? | |
+| 2026-12-17 | Concurrent refresh without double sessions: row lock + deterministic successor (HMAC of the old token) | `authsvc/app.py` `refresh`, `store.successor_of` | taught | Two refreshes arrive at the same moment. Walk through what each one sees. | |
+| 2026-12-17 | Mutation testing: break the code on purpose to prove the tests can fail; one surviving mutation revealed a missing test | AUTH-ARCHITECTURE §12 | taught | A suite is 100% green. What does that prove, and what does it not? | |
+| 2026-12-17 | Hybrid database architecture and scaling ladder: optimize → vertical → more servers with tenant routing → dedicated instances | ADR-38/39 | taught | Why is adding MySQL as a "backup" for PostgreSQL not a failover? | |
 
 ## Files studied
 | Date | File | Responsibility (one line) | Key snippet | Understood? |

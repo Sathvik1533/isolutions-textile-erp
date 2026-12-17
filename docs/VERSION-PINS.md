@@ -1,7 +1,7 @@
 # Version pins, licence review and compatibility evidence (T00.2 / open decision O11)
 
 Status: **PROPOSED, revision 2 — needs Sathvik's approval before T01.** Revision 2 applies Sathvik's final S0 revisions: Poetry replaces uv; Django 6.1 evaluated by a real compatibility spike; Django/FastAPI separation, Node's role and the naming model restated.
-Evidence date: 2026-12-17. Sources: PyPI metadata, npm registry, endoflife.date, Expo SDK docs and `bundledNativeModules.json`, Redis `LICENSE.txt`, and the spike in [tests/spikes/django-compat/](../tests/spikes/django-compat/). Nothing here is production evidence.
+Evidence date: 2026-12-17. Sources: PyPI metadata, npm registry, endoflife.date, Expo SDK docs and `bundledNativeModules.json`, Redis `LICENSE.txt`, and the auth-contract spike in [tests/spikes/auth-contract/](../tests/spikes/auth-contract/) (revision 4; the earlier django-compat spike is in git history). Nothing here is production evidence.
 
 Rules: exact versions live in lockfiles (`poetry.lock`, `bun.lock`); manifests use the ranges shown. Expo packages are installed with `bunx expo install`. Updates arrive as reviewed PRs.
 
@@ -11,15 +11,27 @@ FastAPI now owns JWT issuance and the token lifecycle; Django only verifies. Con
 |---|---|---|
 | **Remove** `djangorestframework-simplejwt` | Django no longer issues, refreshes or blacklists tokens; its `token_blacklist` migrations disappear | **R1 removed.** No core dependency is left without declared Django 6.1 support |
 | Add to `services/core` | `PyJWT[crypto]` 2.15.1 (MIT) + `cryptography` 51.0.1 (Apache-2.0/BSD) for EdDSA verification | Framework-independent; declare Python 3.13 |
-| New `services/auth` (proposed D9) | FastAPI 0.168.1, Pydantic 2.14.4, PyJWT 2.15.1, cryptography 51.0.1, psycopg 3.3.10, SQLAlchemy 2.1.10 + Alembic 1.20.1 (own `auth` schema and migrations), redis-py 8.2.1, httpx 0.29.0, uvicorn 0.58.0; dev: pytest, ruff, mypy, pip-audit 2.10.1 | Latest versions seen on PyPI 17 Dec 2026; exact pins land in each `poetry.lock` at T01 |
+| New `services/auth` (D9 approved) | FastAPI 0.168.1, Pydantic 2.14.4, PyJWT 2.15.1, cryptography 51.0.1, psycopg 3.3.10, SQLAlchemy 2.1.10 + Alembic 1.20.1 (own `auth` schema and migrations), redis-py 8.2.1, httpx 0.29.0, uvicorn 0.58.0; dev: pytest, ruff, mypy, pip-audit 2.10.1 | Latest versions seen on PyPI 17 Dec 2026; exact pins land in each `poetry.lock` at T01 |
 | pip-audit | Dev dependency of every service (`poetry run pip-audit --strict` in CI) | — |
 | Remaining Django 6.1 risks | R2 pytest-django declares ≤6.0 (test tool only); R3 Channels unverified; R4 6.1 is not LTS | D1 unchanged |
 | Fallback 5.2 LTS | Kept because of R4 (non-LTS), the reason D1 gave, not because of the old auth design. Run on a schedule and on dependency PRs, not every PR | Cheap insurance |
-| Compatibility spike | The simplejwt-based auth tests no longer reflect the architecture. Replace with `tests/spikes/auth-contract/` (FastAPI issuer + Django verifier, both versions) after this design is approved; keep the platform tests (system checks, migrations, pool, middleware) | Re-verify 6.1.4 and 5.2.20 |
+| Compatibility spike | **Done (revision 4).** `tests/spikes/auth-contract/` (FastAPI issuer + Django verifier) replaced the simplejwt spike, which was removed; platform tests kept | 72/72 on 6.1.4 and 5.2.20 (below) |
 
 Poetry in production: Poetry is a **build-time** tool. Docker images use a multi-stage build: the builder stage installs Poetry 2.5.1 and runs `poetry install --only main --no-root` from the committed `poetry.lock` into an in-project `.venv`; the runtime stage copies only that `.venv` and the code. Poetry itself never ships in a production image. The lockfile is what makes production reproducible.
 
-## 1. Django 6.1 compatibility spike — declared support vs locally verified
+### Revision 4 — auth-contract spike evidence (17 Dec 2026)
+**Declared upstream support** (PyPI metadata, checked 17 Dec 2026): Django 6.1.4 — DRF 3.18.3 declares 6.1 ✔; PyJWT 2.15.1 and cryptography 51.0.1 are framework-independent and declare Python 3.13 ✔; FastAPI 0.168.1, httpx 0.29.0, redis-py 8.2.1, psycopg 3.3.10 declare Python 3.13 ✔; **pytest-django 4.14.0 declares Django ≤6.0** (R2, test tooling only). Simple JWT is no longer used, so **R1 no longer exists**.
+
+**Locally verified** (macOS, Python 3.13.16, PostgreSQL 17.11 private cluster, Valkey 9.2.2 built from source with checksum verified, Poetry 2.5.1):
+| Django | Normal | DeprecationWarning as error |
+|---|---|---|
+| 6.1.4 | 72 passed | 72 passed |
+| 5.2.20 (fallback) | 72 passed | 72 passed |
+What the 72 tests cover: [AUTH-ARCHITECTURE §12](AUTH-ARCHITECTURE.md#12-evidence) and the spike README. Passing tests prove the exercised behaviour, not upstream support.
+
+Tooling notes: Starlette emits a `StarletteDeprecationWarning` that using `httpx` with its test client is deprecated in favour of `httpx2` (test-only; review when scaffolding services in T01). Locally, Homebrew `valkey` conflicts with an installed `redis` formula, so the spike used a source build in a scratch folder; the machine's Redis was not changed. CI uses the official `valkey/valkey:9.2.2` and `postgres:17.11` images.
+
+## 1. Django 6.1 compatibility spike (revision 2, historical; superseded by revision 4) — declared support vs locally verified
 **Declared upstream support** (package metadata, not our testing):
 | Package | Version | Declared Django | Declared Python |
 |---|---|---|---|
@@ -30,7 +42,7 @@ Poetry in production: Poetry is a **build-time** tool. Docker images use a multi
 | psycopg | 3.3.10 | driver (no Django classifier) | ≥3.10 |
 | Django Channels (candidate) | 4.3.2 | up to 6.0 | ≥3.9 |
 
-**Locally verified** — spike run 2026-12-17: Python 3.13.16, PostgreSQL 17.11 (private throw-away cluster), Poetry 2.5.1, psycopg 3.3.10 with pool. Reproduce: `tests/spikes/django-compat/run_spike.sh`.
+**Locally verified** — spike run 2026-12-17: Python 3.13.16, PostgreSQL 17.11 (private throw-away cluster), Poetry 2.5.1, psycopg 3.3.10 with pool. (That spike was removed in revision 4; it remains in git history.)
 | # | Check | Django 6.1.4 | Django 5.2.20 (fallback) |
 |---|---|---|---|
 | 1 | Django system checks | PASS | PASS |
