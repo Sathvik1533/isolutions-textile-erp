@@ -27,6 +27,10 @@ Status values: `taught` (explained) → `checked` (Sathvik answered a check ques
 | 2026-12-18 | Multi-stage image, non-root user, dropped capabilities, read-only filesystem, base image pinned by digest, exec-form CMD so SIGTERM reaches the server | `services/core/Dockerfile`, `gunicorn.conf.py` | taught | What happens to in-flight requests during a deploy if CMD is written in shell form? | Stopped in 1.1 s, exit 0 |
 | 2026-12-18 | A production fix found only by running hardened: gunicorn control socket needed a writable home and is an unauthenticated management interface, so it is disabled | `gunicorn.conf.py` | taught | Why did the unit tests not catch this? | |
 | 2026-12-18 | Deny by default: a DRF view with no permission class is refused; Django does not sign tokens and has no signing key (boundary tests) | `core/settings.py`, `tests/test_boundaries.py` | taught | What would a developer have to do to accidentally expose a new endpoint? | |
+| 2026-12-18 | Security invariants as hard bounds: configuration may tighten token and session lifetimes but never widen them | `services/auth/authsvc/config.py` (`ACCESS_LIFETIME = (300, 60, 300)`) | taught | Someone sets `AUTH_ACCESS_LIFETIME_SECONDS=86400` to "fix" frequent logouts. What happens, and why is that better than allowing it? | Process exits 1 with one JSON line |
+| 2026-12-18 | Fail-closed key loading: validate type (Ed25519 only), format and encryption; redact the key object's repr; never echo bytes in errors | `services/auth/authsvc/keys.py` | taught | Why reject an RSA key even if it is a perfectly valid key? | 11 key tests |
+| 2026-12-18 | Async database access for a high-frequency service: waiting on PostgreSQL costs no thread; fixed pool budget with max_overflow=0 | `services/auth/authsvc/db.py` | taught | Introspection runs on every protected request. What happens to a sync service with 40 threads when PostgreSQL slows to 2 s per query? | Pool hit exactly 5 under 20 concurrent calls; all 200 |
+| 2026-12-18 | Reading your own tests critically: a test can pass for the wrong reason; an unreachable branch was removed | `services/auth/tests/test_config.py` | taught | | absolute-vs-idle check was unreachable by construction |
 
 ## T00.2 corrected flow — taught, unchecked
 
@@ -79,3 +83,15 @@ Failure scenarios measured in the container (dev evidence only): DB stopped → 
 Check questions — (1) The database is down: which of `/healthz` and `/readyz` should fail, and why must the other one stay 200? (2) Why do we log `error: OperationalError` and not the exception message? **Answered correctly by Sathvik on 18 Dec 2026; see the concept register.**
 
 Preload check (18 Dec): gunicorn `preload_app` loads the app in the master, then forks. Measured with `pg_stat_activity`: 0 connections after boot and after `/healthz`; 4 after 60 readyz calls (20 concurrent), within the budget of 2 workers × pool max 4 = 8 per core container. Each worker builds its own pool lazily on first query, after the fork. A regression test asserts that loading `core.wsgi` creates no pool.
+
+## T01 slice 3 — auth service start-up and request path (taught, unchecked)
+
+1. `python -m authsvc` configures JSON logging, then `read_config` checks every variable and the lifetime bounds, then `load_signing_key` validates the mounted key. Any failure → one CRITICAL JSON line naming the variable → exit code 1. No port is opened.
+2. `create_app` builds the FastAPI app with an async engine that has **not** connected yet (0 connections measured until the first `/readyz`).
+3. A request → request-ID middleware (same rules as core) → route or problem+json 404/405/400 → unhandled errors become a sanitized 500 with the request ID; the traceback stays in the server log. The request line logs the path, never the query string.
+4. `/readyz` → `engine.begin()` → `SET LOCAL statement_timeout` → `SELECT 1`, all inside a 3 s ceiling. Valkey is not checked: a mirror's outage must not stop the authority.
+5. SIGTERM → uvicorn stops accepting, finishes in-flight requests (up to 20 s), lifespan disposes the pool, exit 0.
+
+Textile example: at 10 am fifty clerks open stock reports at once. Each report request triggers one session check against auth. With a fixed pool of 5, at most 5 PostgreSQL connections are used per auth process; the rest wait at most 2 s for a connection, then fail with a clear 503 rather than piling up unbounded connections that could exhaust PostgreSQL for every other service.
+
+Check questions — (1) Why does auth's readiness check PostgreSQL but not Valkey? (2) The key file is missing at start-up. Why is "exit 1 immediately" safer than "start and return 503 on login"?
