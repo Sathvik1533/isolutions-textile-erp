@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+# Multi-stage: Poetry lives only in the builder. The runtime image gets the locked .venv and our code.
+# Base pinned by digest (multi-arch index: linux/arm64 and linux/amd64). Update by reviewed PR only.
+ARG PYTHON_IMAGE=python:3.13.16-slim@sha256:cf50a4f6ac4f026458b08d5222023d700ac806410dff5e9ca8728fa44f2b850f
+
+FROM ${PYTHON_IMAGE} AS builder
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 POETRY_VIRTUALENVS_IN_PROJECT=true POETRY_NO_INTERACTION=1
+RUN pip install "poetry==2.5.1"
+WORKDIR /app
+COPY pyproject.toml poetry.lock ./
+# Exactly the locked production dependencies (no dev tools); our own code is copied in the runtime stage.
+RUN poetry install --only main --no-root
+
+FROM ${PYTHON_IMAGE} AS runtime
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    DJANGO_SETTINGS_MODULE=core.settings
+# Fixed non-root user with no login shell and no home directory.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+WORKDIR /app
+COPY --from=builder /app/.venv /app/.venv
+COPY manage.py gunicorn.conf.py ./
+COPY core ./core
+USER 10001:10001
+EXPOSE 8000
+# Exec form: gunicorn is PID 1 and receives SIGTERM directly, so `docker stop` triggers a graceful drain.
+CMD ["gunicorn", "-c", "gunicorn.conf.py", "core.wsgi:application"]

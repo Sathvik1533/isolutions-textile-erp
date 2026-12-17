@@ -23,3 +23,12 @@ $PGB/pg_ctl -D $D/data -o "-p 54330 -k $D -c listen_addresses=127.0.0.1" -l $D/p
 poetry run pytest -q && poetry run ruff check . && poetry run ruff format --check . && poetry run mypy core && poetry run pip-audit --strict
 ```
 
+## Image
+```sh
+docker build -t isolutions-core:t01 services/core
+# hardened run (needs a reachable PostgreSQL; Compose does this properly in slice 5)
+docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 256m \
+  -p 127.0.0.1:18000:8000 -e APP_ENV=ci -e DJANGO_SECRET_KEY=change-me-test-only \
+  -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DATABASE_URL=postgresql://user:change-me-test@host.docker.internal:5432/db isolutions-core:t01
+```
+Multi-stage (Poetry only in the builder), non-root uid 10001, base image pinned by digest, gunicorn is PID 1 and drains on SIGTERM (`graceful_timeout` 25 s, so Compose `stop_grace_period` must be above that). The gunicorn control socket is disabled.
