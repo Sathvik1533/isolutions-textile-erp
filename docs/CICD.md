@@ -23,10 +23,12 @@ Commit, build number, runtime version, image digest, schema migration version, A
 |---|---|---|
 | `ci.yml` | Yes | Hygiene checker unit tests + checks (required docs, relative links, .env.example placeholders, forbidden files, action SHA pins); actionlint with checksum-verified binary |
 | `security.yml` | Yes | Gitleaks full-history secret scan (PR, main, weekly); dependency review on PRs (fail on high, deny AGPL/SSPL) |
-| `python.yml` | Skips until `services/*/pyproject.toml` + `uv.lock` exist | ruff format/lint, mypy, pytest + coverage with PostgreSQL/Redis containers, pip-audit; Django migration check + apply |
+| `python.yml` | Skips until `services/*/pyproject.toml` + `poetry.lock` exist | Poetry 2.5.1 (pipx), `poetry check --lock`, ruff format/lint, mypy, pytest + coverage with PostgreSQL/Redis containers, pip-audit; Django migration check + apply |
+| `auth-contract.yml` | On changes to the spike, on `main`, weekly | Auth-contract suite on Django 6.1.4 and 5.2.20 with PostgreSQL 17.11 and Valkey 9.2.2 service containers, normal and DeprecationWarning-as-error runs (moves into services at T04) |
 | `typescript.yml` | Skips until `apps/*` or `packages/*` have `package.json` + `bun.lock` | lint, typecheck, Jest/RNTL tests, bun audit |
 | `docker.yml` | Skips until a Dockerfile exists | buildx build, no push |
 | `deploy.yml` | Manual only, gated by `DEPLOY_ENABLED` + protected environment; no deploy steps | Placeholder for T24 (staging) and EAS preview |
 All actions pinned to full commit SHAs; Dependabot proposes updates. Scripts expected per package (`lint`, `typecheck`, `test`) are set at scaffold time (T01/T03).
+Poetry (D8, approved): each service has `pyproject.toml` + committed `poetry.lock`; CI runs `poetry check --lock` then `poetry install`; pip-audit is a dev dependency of each service and runs in CI. Production images use a multi-stage build (Poetry only in the builder stage, `poetry install --only main --no-root`, runtime copies the `.venv`); Poetry never ships at runtime. Until services exist the Python jobs show **skipped**, which is not a passed service-level test. Auth-contract and fallback (Django 5.2) suites per AUTH-ARCHITECTURE run once `services/core` and `services/auth` exist (T01/T04).
 
 Repo setting required: **Dependabot alerts / dependency graph enabled** (Settings → Code security). Without it, `dependency-review` fails with `Forbidden`. Enabled on 2026-12-17.

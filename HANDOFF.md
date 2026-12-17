@@ -3,16 +3,19 @@
 ## Engineering checkpoint
 | Field | Value |
 |---|---|
-| Updated | 2026-12-17 IST by Claude Code (Opus 5.5) |
-| Milestone / task | M0 foundation complete pending PR merges: T00a–T00g (PR #1), T00h ponytail/efficiency policy (PR #2, stacked on #1) |
-| Branch / latest commit | `chore/T00g-session-workflow` (see PR) on top of `main` @ `49d5665`. Repo: https://github.com/Sathvik1533/isolutions-textile-erp (PUBLIC, `main` protected: hygiene + actionlint + Gitleaks required, no force-push/deletion) |
-| This session's changes | `AGENTS.md` (concise session discipline, API style), `docs/ENGINEERING-WORKFLOWS.md` §13–14, `docs/DECISIONS.md` ADR-25/26/27, `docs/AGENT-TOOLKIT.md` (claude-mem, graphify, overlap table), `docs/TASKS.md`, `docs/PROGRESS.md`, `.graphifyignore`, `.claude/settings.json` (claude-mem). Outside repo: `~/.claude/skills/{resume-development,session-handoff}` extended; `~/.claude-mem/{telemetry,settings}.json`; graphify upgraded 0.9.75 → 0.9.110 |
-| Decisions | ADR-17 … ADR-28 |
-| Tests actually run | unit tests 12/12 OK; `scripts/check_repo.py` 5/5 PASS; `claude plugin list` (all enabled); CI on `main` @ 49d5665: CI ✔, Security ✔ |
-| NOT RUN | Claude-Mem first capture (next session); graphify graph build (deferred until code exists, M1); `/hooks` check that ECC hooks are off (next session); real use of other new plugins |
+| Updated | 17 Dec 2026 IST by Codex, M0 / T00.2 / AUTH / N08 |
+| Milestone / task | T00.2 remains OPEN for review and merge approval. D9–D11, D13/D14 and R8/R10 corrections approved. D6 and D12 pending Mama, non-blocking. T01 has not started. |
+| Branch / latest commit | `chore/S0-version-pins` on [PR #3](https://github.com/Sathvik1533/isolutions-textile-erp/pull/3), stacked on #2 → #1 → main. Baseline 1563744, review docs baa8681, then the security commit containing this checkpoint. Resolve its SHA with `git log -1 -- HANDOFF.md`. |
+| Prior implementation | tests/spikes/auth-contract (authsvc FastAPI issuer, coresvc Django verifier, 72 tests, run_spike.sh, v61/v52 Poetry locks); removed tests/spikes/django-compat; .github/workflows/auth-contract.yml; docs/AUTH-ARCHITECTURE.md rewritten with approved decisions and evidence; ADR-37 status, ADR-38/39/40; VERSION-PINS rev 4; TASKS (F08/T16, DB performance, monitoring); STAGES; TECH-STACK; SYSTEM-DESIGN; TEST-STRATEGY; DEPLOYMENT-COST capacity notes; CICD; SECURITY; RELEASE-CHECKLIST; AGENTS; CLAUDE; LEARNING |
+| Decisions | ADR-17 … ADR-40 (ADR-32 amended by ADR-37; ADR-31 spike superseded) |
+| Prior tests | `tests/spikes/auth-contract/run_spike.sh` 17 Dec 2026: 72/72 on Django 6.1.4 and 5.2.20, normal + DeprecationWarning-as-error (local, PostgreSQL 17.11, Valkey 9.2.2 source build at a scratch path: set VALKEY_SERVER). Mutation check 5/5 caught. `scripts/check_repo.py` PASS. CI `auth-contract.yml` on c4acd25: 72 passed on v61 and v52, both modes; all required checks green |
+| Prior NOT RUN | Claude-Mem first capture (next session); graphify graph build (deferred until code exists, M1); `/hooks` check that ECC hooks are off (next session); real use of other new plugins |
 | Known issues / blockers | Commit `cf358cb` on `main` shows a college email (force-push rewrite blocked; Sathvik to decide). GitHub MCP token invalid (`gh` used). Business decisions O01–O16 open. Mama has not reviewed the public release of internal docs. |
-| Uncommitted changes | None after this commit |
-| **Exact next action** | 1) Sathvik reviews/merges PR #1, then PR #2 (auto-retargets to `main`). 2) New session: `/hooks` → confirm no `ecc` hooks; confirm Claude-Mem worker starts. 3) Propose M1 task **T01** (local monorepo scaffold: Django core + FastAPI ai-sync + Postgres/Redis Docker Compose, health checks, first real CI jobs) — wait for approval before starting. |
+| Security correction | [ADR-37 contract](docs/AUTH-ARCHITECTURE.md) and tests/spikes/auth-contract only. Every protected request checks Auth/PostgreSQL. Rotation has zero grace. Reuse revokes the device session. Ed25519 validation and key expiry tightened. No production or schema change. |
+| Evidence | [Progress](docs/PROGRESS.md) records six failing baseline cases, 87/87 local tests per version and mode, lint limits and [latency](docs/AUTH-ARCHITECTURE.md#12-evidence). Check the actual PR head for Actions and CodeRabbit results. No release evidence. |
+| Client scope | Single-flight and response loss tested with a synthetic client. Real secure storage and restart handling belong to M2/T04. [Login direction](docs/DESIGN-SYSTEM.md#mobile-sign-in-direction-planned-auth) approved for M1/T03 themes and M2/T04 login. No UI built. |
+| Uncommitted changes | None intended after the security commit. Verify with git status on resume. |
+| **Exact next action** | Review PR #3 checks and verified findings with Sathvik. No merge without separate authorization. After approval, recheck CI after each merge in order #1 → #2 → #3. Close T00.2 before T01 in a fresh session. |
 
 ## What to tell Mama
 One app ecosystem: desktop Textile ERP on SQL Server; cloud PostgreSQL for read models and app-owned data; Android/iOS React Native Expo; React TypeScript website. One identity, one permission model, one reporting contract, shared preferences and AI credits. Desktop source remains authoritative. Bidirectional sync is **data ownership aware**, not unrestricted database mirroring. Mobile reports are read-only; AI Smart Entry saves verified application-owned drafts/approved spreadsheet staging, not posted ERP stock. ERP write commands stay disabled until signed transaction contract and parity/security tests.

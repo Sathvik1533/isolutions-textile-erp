@@ -1,0 +1,26 @@
+[project]
+name = "auth-contract-spike-v61"
+version = "0.0.0"
+description = "Throw-away auth-contract spike (FastAPI issuer + Django 6.1.4 verifier). Not application code."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "django==6.1.4",
+  "djangorestframework==3.18.3",
+  "pyjwt[crypto]==2.15.1",
+  "cryptography==51.0.1",
+  "psycopg[binary,pool]==3.3.10",
+  "fastapi==0.168.1",
+  "httpx==0.29.0",
+  "redis==8.2.1",
+]
+
+[tool.poetry]
+package-mode = false
+
+[tool.poetry.group.dev.dependencies]
+pytest = "9.2.0"
+pytest-django = "4.14.0"
+
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"

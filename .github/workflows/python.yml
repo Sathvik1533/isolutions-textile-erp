@@ -1,4 +1,4 @@
-# Python services (services/*). Jobs run only for services that contain pyproject.toml + uv.lock.
+# Python services (services/*). Jobs run only for services that contain pyproject.toml + poetry.lock (Poetry).
 # Until T01 scaffolds a service, the 'checks' job is SKIPPED (not passed).
 name: Python
 
@@ -30,7 +30,7 @@ jobs:
       - id: find
         run: |
           set -euo pipefail
-          list=$(for d in services/*/; do d=${d%/}; if [ -f "$d/pyproject.toml" ] && [ -f "$d/uv.lock" ]; then printf '"%s",' "$d"; fi; done)
+          list=$(for d in services/*/; do d=${d%/}; if [ -f "$d/pyproject.toml" ] && [ -f "$d/poetry.lock" ]; then printf '"%s",' "$d"; fi; done)
           echo "services=[${list%,}]" >> "$GITHUB_OUTPUT"
           echo "Scaffolded Python services: [${list%,}]"
 
@@ -71,21 +71,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install Poetry (pinned)
+        run: pipx install poetry==2.5.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          enable-cache: true
+          python-version: "3.13"
+          cache: poetry
+          cache-dependency-path: ${{ matrix.service }}/poetry.lock
+      - name: Lock file matches pyproject
+        run: poetry check --lock
       - name: Install locked dependencies
-        run: uv sync --locked --all-groups
+        run: poetry install --no-interaction
       - name: Format check (ruff)
-        run: uv run ruff format --check .
+        run: poetry run ruff format --check .
       - name: Lint (ruff)
-        run: uv run ruff check .
+        run: poetry run ruff check .
       - name: Type check (mypy)
-        run: uv run mypy .
+        run: poetry run mypy .
       - name: Tests with coverage
-        run: uv run pytest --cov --cov-report=term-missing
-      - name: Dependency vulnerability audit (pip-audit)
-        run: uv export --locked --no-hashes --format requirements-txt > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt --strict
+        run: poetry run pytest --cov --cov-report=term-missing
+      - name: Dependency vulnerability audit (pip-audit is a dev dependency of each service)
+        run: poetry run pip-audit --strict
 
   migrations:
     name: Migration validation (Django)
@@ -114,9 +120,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv sync --locked --all-groups
+      - name: Install Poetry (pinned)
+        run: pipx install poetry==2.5.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: poetry
+          cache-dependency-path: services/core/poetry.lock
+      - run: poetry install --no-interaction
       - name: No missing migrations
-        run: uv run python manage.py makemigrations --check --dry-run
+        run: poetry run python manage.py makemigrations --check --dry-run
       - name: Apply all migrations to an empty database
-        run: uv run python manage.py migrate --noinput
+        run: poetry run python manage.py migrate --noinput

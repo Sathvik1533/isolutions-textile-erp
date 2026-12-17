@@ -8,7 +8,7 @@ Login username/password → authorized company/branch/outlet/financial year (aut
 ## Feature portfolio (classes are organizational, not paywalls unless stated)
 | ID | Class | Scope and acceptance |
 |---|---|---|
-| AUTH (unnumbered) | Essential | ERP credential verifier, JWT/session/permissions, company selector; invalid/no access/idle/revocation tested |
+| AUTH (unnumbered) | Essential | ERP credential verifier, JWT/session/permissions, company selector; invalid/no access/idle/revocation tested. Tokens and sessions are owned by the FastAPI auth service; Django verifies and authorizes ([AUTH-ARCHITECTURE](docs/AUTH-ARCHITECTURE.md), ADR-37) |
 | F03 | Essential | Dynamic group/report manifests; authorized new definitions appear without app release; parity with desktop |
 | F04 | Essential | Live permission/config updates, affected tab closure, workspace reselect, global revoke |
 | F05 | Essential/advanced | Manual Search, filters, live result search, full dynamic grids, sorting/grouping/freezing/pagination/virtual scrolling; nested actual piece JSON and on-demand drill |

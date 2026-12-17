@@ -1,0 +1,72 @@
+# Auth-contract regression suite (ADR-37): FastAPI issuer + Django verifier on Django 6.1.4 and the 5.2 LTS
+# fallback, against real PostgreSQL 17 and Valkey 9.2 service containers. Moves into services/* at T04.
+name: Auth contract
+
+on:
+  pull_request:
+    paths: ["tests/spikes/auth-contract/**", ".github/workflows/auth-contract.yml"]
+  push:
+    branches: [main]
+    paths: ["tests/spikes/auth-contract/**", ".github/workflows/auth-contract.yml"]
+  schedule:
+    - cron: "17 3 * * 1"  # weekly: catches upstream drift for the 5.2 fallback too
+
+permissions: {}
+
+concurrency:
+  group: auth-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Auth contract (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [v61, v52]
+    services:
+      postgres:
+        image: postgres:17.11
+        env:
+          POSTGRES_USER: spike
+          POSTGRES_DB: spike
+          POSTGRES_HOST_AUTH_METHOD: trust  # throw-away CI container only
+        ports: ["54329:5432"]
+        options: --health-cmd "pg_isready -U spike" --health-interval 2s --health-timeout 2s --health-retries 20
+      valkey:
+        image: valkey/valkey:9.2.2
+        ports: ["63799:6379"]
+        options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 2s --health-retries 20
+    env:
+      DJANGO_SETTINGS_MODULE: coresvc.settings
+      SPIKE_DB_HOST: 127.0.0.1
+      SPIKE_DB_PORT: "54329"
+      SPIKE_DB_USER: spike
+      SPIKE_VALKEY_URL: redis://127.0.0.1:63799/0
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+    defaults:
+      run:
+        working-directory: tests/spikes/auth-contract/${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Poetry (pinned)
+        run: pipx install poetry==2.5.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: poetry
+          cache-dependency-path: tests/spikes/auth-contract/${{ matrix.variant }}/poetry.lock
+      - name: Lock file matches pyproject
+        run: poetry check --lock
+      - name: Install locked dependencies
+        run: poetry install --no-interaction
+      - name: Contract tests
+        run: PYTHONPATH="$GITHUB_WORKSPACE/tests/spikes/auth-contract/app" poetry run pytest ../app/tests -q -p no:cacheprovider
+      - name: Contract tests with DeprecationWarning as error
+        run: PYTHONPATH="$GITHUB_WORKSPACE/tests/spikes/auth-contract/app" poetry run pytest ../app/tests -q -p no:cacheprovider -W error::DeprecationWarning -W error::PendingDeprecationWarning

@@ -28,6 +28,7 @@ Universal rules:
 | /resume-development | [14](#14-resume-development) |
 | /model-advisor | [15](#15-model-advisor) |
 | /premium-frontend | [16](#16-premium-frontend) |
+| /mobile-preview | [17](#17-mobile-preview) |
 
 ## 1. Engineering mentor — learn by building
 Goal: the human becomes an engineer who can own, debug and extend the code without the assistant.
@@ -127,3 +128,13 @@ Score the task 1–3 on: complexity, services touched, security sensitivity, dat
 6. Validate on small/large phones (and web breakpoints), accessibility (screen reader, text scaling, contrast, touch targets), reduced motion, performance on a low-end device.
 7. Review the real rendered UI (screenshots), update UX-DESIGN.md / DESIGN-SYSTEM.md / LEARNING.md / DATA-FLOWS.md.
 Avoid: gradients/glass/glow everywhere, repeated card grids, mixed component libraries, animation before layout is right, fake data.
+
+## 17. Mobile preview
+1. Inspect: documented start commands, what is already running (reuse Metro on port 8081, do not restart), Node version vs the Expo SDK, simulator/emulator availability (`xcrun simctl`, `adb`), terminal multiplexer.
+2. Pick the method: Expo Go → development build (native module/config plugin needed) → web for layout only. Never install emulators/Xcode, open tunnels or start paid builds without approval.
+3. Connectivity: iOS Simulator `localhost`; Android Emulator `10.0.2.2`; physical device the Mac's LAN IP with the backend on `0.0.0.0`. API URL from `EXPO_PUBLIC_*` in an uncommitted `.env.local`; restart Metro with `--clear` after changing it. Synthetic data and dev credentials only.
+4. Start dependencies, then Metro in its own long-lived terminal pane; the QR prints in a real terminal.
+5. Verify: edit a string and watch Fast Refresh; take a screenshot and look at it. Say "visually verified" only after inspecting the render, otherwise give exact steps and ask for a screenshot.
+6. Restart matrix: JS/TS edit → nothing; env/config → Metro `--clear`; native change → new development build; model change → migrate.
+7. Visual review: show running screen → explain hierarchy and interactions → show loading/empty/error/success states → key snippets and data flow → tests → user approves → record in UX-DESIGN.md.
+Common failures and fixes: see the "Live preview" section of [MOBILE-ENGINEERING.md](MOBILE-ENGINEERING.md).

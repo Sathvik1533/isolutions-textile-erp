@@ -38,6 +38,7 @@ Already present and relevant: `superpowers` (systematic-debugging, TDD, verifica
 | `/production-check` | Project gates/NFR evidence table (also covers performance review) |
 | `/session-handoff`, `/resume-development` | Claude–Codex continuity through the repo |
 | `/premium-frontend` | Mobile-first RN/Expo + web rules, states, quality gates |
+| `/mobile-preview` | Start/reuse Expo preview, device connectivity, failure diagnosis, honest visual verification |
 
 ## 3. Requested workflows mapped to native tools (no duplicate custom skill)
 | Requested | Use instead | Why |

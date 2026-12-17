@@ -8,17 +8,31 @@ Template per flow: trigger → hops (file/function, data shape, auth/tenant chec
 ```mermaid
 sequenceDiagram
   participant App as Mobile app
+  participant Auth as FastAPI Auth
   participant Core as Django core API
   participant Ver as ERP verifier (mock in dev)
   participant PG as PostgreSQL
-  App->>Core: POST /api/v1/auth/login (username, password)
-  Core->>Ver: verify credentials (short timeout)
-  Ver-->>Core: ok / invalid / unavailable
-  Core->>PG: create device session, permission epoch
-  Core-->>App: access token + rotating refresh token
+  App->>Auth: POST /api/v1/auth/login (username, password)
+  Auth->>Ver: Verify credentials with a short timeout
+  Ver-->>Auth: Verified ERP identity or stop on failure
+  Auth->>Core: POST /internal/v1/identity/resolve
+  Core-->>Auth: Active user, tenant and epochs or deny
+  Auth->>PG: Store device session and refresh token hash
+  Auth-->>App: Access token and rotating refresh token
   App->>Core: GET /api/v1/context (company → branch → outlet → FY)
+  Core->>Core: Verify Ed25519 signature and claims
+  Core->>Auth: Introspect every protected request
+  Auth->>PG: Check committed session, identity and time limits
+  Auth-->>Core: Active identity or stop (inactive or unavailable)
+  Core->>Core: Check live membership and permissions
+  Core-->>App: Authorized choices only
 ```
 Failure: verifier unavailable → fail closed (no login). Password never stored or logged.
+
+### Session renewal (T00.2 spike, mobile implementation T04)
+1. The clerk resumes the app. Stock and inward reports share one refresh operation.
+2. Auth locks the PostgreSQL session and consumes the token once. The app stores the new pair atomically before resuming safe requests.
+3. Lost response → clear protected state and sign in again. Reuse → revoke the device session and audit. Logout → the next protected check denies access even before cache cleanup.
 
 ## F-02 Report Search (manual) — Planned (M3)
 User fills filters → taps **Search** (no auto-load) → Core checks permission + tenant → runs approved parameterised report query → stores ordered result IDs as a stable snapshot → returns summary first + first page (25–50 rows) → next pages by cursor within the snapshot, permissions re-checked each page. Stale responses discarded.

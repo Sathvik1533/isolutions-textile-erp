@@ -28,7 +28,8 @@ REQUIRED_FILES = [
     "docs/DECISIONS.md", "docs/PROGRESS.md", "docs/TASKS.md", "docs/QUALITY-GATES.md",
     "docs/NFR-SLO.md", "docs/CICD.md", "docs/RELEASE-CHECKLIST.md",
     "docs/LEARNING.md", "docs/DATA-FLOWS.md", "docs/PRODUCTION-PATTERNS.md",
-    "docs/SERVICE-INTEGRATION.md", "docs/DESIGN-SYSTEM.md",
+    "docs/SERVICE-INTEGRATION.md",
+    "docs/AUTH-ARCHITECTURE.md", "docs/DESIGN-SYSTEM.md",
 ]
 
 # Large historical snapshots are reference-only; their internal links point to Notion, not this repo.
