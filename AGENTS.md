@@ -72,7 +72,9 @@ Use a pattern only when a real failure mode needs it (retry with backoff + jitte
 REST (DRF + FastAPI, versioned `/api/v1`) is the V1 API. WebSocket only for real-time needs: permission changes, account deactivation, session revocation, operational status — with polling as the fallback. The backend still checks permissions on every request; a missed or delayed event must never grant access. GraphQL deferred (ADR-25).
 
 ### Django ↔ FastAPI ↔ Celery rules
-- Django/DRF owns business rules, auth, permissions, reporting, billing and **its tables and migrations**. FastAPI never writes Django-owned tables directly; it calls versioned Django APIs.
+- Django/DRF owns business rules, permissions (RBAC, object level, tenant isolation), reporting, billing, the user directory and **its tables and migrations**. FastAPI never writes Django-owned tables directly; it calls versioned Django APIs.
+- **Authentication (ADR-37):** the FastAPI auth service is the only JWT issuer and owns the token/session lifecycle; Django only verifies access tokens (EdDSA public key) and enforces live permissions. Never add a second issuer, Simple JWT, a duplicate user store or cross-service imports. Contract: [docs/AUTH-ARCHITECTURE.md](docs/AUTH-ARCHITECTURE.md).
+- **Errors:** every API returns the problem+json error contract (stable `code`, safe `detail`, `request_id`); clients show their own message by `code`. Auth failures are 401/429/503, never 500 (AUTH-ARCHITECTURE §8).
 - FastAPI async endpoints: no blocking ORM calls, sync HTTP clients or CPU-heavy work in the event loop. Use async clients, or offload with a thread pool / Celery.
 - Long work: return **HTTP 202 + task ID**; durable task state in PostgreSQL; Celery with bounded concurrency, explicit timeouts, one retry layer only (no nested retries).
 - Tenant and user context is re-validated at every service boundary and inside every job. No distributed transactions — use idempotency + outbox + reconciliation.

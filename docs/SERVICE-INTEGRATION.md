@@ -16,6 +16,7 @@ One migration owner per schema. No service runs migrations for another service's
 ## Call rules
 - Versioned HTTP (`/api/v1/...`) with OpenAPI contracts in `packages/contracts`. Breaking change → new version.
 - Service-to-service auth: short-lived scoped token; user + tenant context passed and **re-validated** by Django. FastAPI never decides permissions itself.
+- User authentication (ADR-37): the FastAPI auth service issues all user JWTs (EdDSA) and owns sessions; Django verifies them with the public key and never issues tokens. Internal contracts: `POST /internal/v1/identity/resolve` (auth → Django), `GET /internal/v1/jwks` and `POST /internal/v1/sessions/introspect` (Django → auth), outbox `identity.credential_changed` (Django → auth). See [AUTH-ARCHITECTURE.md](AUTH-ARCHITECTURE.md).
 - Every call: explicit timeout, correlation ID header, idempotency key for writes, one retry layer only.
 - Long operations: `202 Accepted` + `task_id`; client polls `GET /tasks/{id}` or receives a push event. Task state durable in PostgreSQL, not only in Redis.
 - Async FastAPI handlers use async clients only; blocking/CPU work goes to a thread pool or Celery.

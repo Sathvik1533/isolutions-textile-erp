@@ -2,7 +2,7 @@
 No calendar promise without team capacity; milestones are evidence gates. Development starts locally, no paid cloud required.
 0. Planning: review scope, temporary schema, role matrix, dependencies, contracts, UI approval; record open decisions. Scaffold can proceed with mocks without signing real ERP integration.
 1. Foundations: private monorepo (apps/mobile, apps/web, services/core, services/ai-sync, packages/contracts, connector, infra, tests, docs); compatible toolchain, lockfiles, local Compose, CI and synthetic fixtures. Mobile navigation and theme skeleton.
-2. Authentication/workspace: mock ERP verifier, JWT/session, tenant/RBAC, company cascade, revocation and logout; device tests.
+2. Authentication/workspace: mock ERP verifier, JWT/session (FastAPI auth service issues; Django verifies — ADR-37), tenant/RBAC, company cascade, revocation and logout; device tests.
 3. Core dynamic reports: manifest importer mock, library, favorites/recents, Search, stable snapshot, grid, nested JSON drill/group, summary, pagination, permissions. Golden data tests.
 4. Output/admin: exports, print, WhatsApp/email modes and settings, audit grid/dates/snapshot/outputs, monitoring. Provider adapters mocked until approved.
 5. Sync plus BI: source connector and canonical DTOs in parallel once signed; outbox, CT, replay, reconcile, source parity and real data mappings; deterministic charts and insights. Business writes off.
@@ -37,13 +37,17 @@ Earlier chat labels `S0`–`S10` are retired. The version-pin work formerly call
 | T06 | M2 | AUTH, F04 |
 | T07 | M3 | F03 |
 | T08, T10 | M3 | F05 |
-| T09 | M3 | F05, F07 |
+| T09 | M3 | F05, F07 (verified: TASKS "Grid/paging/preferences" = PRD F05 grids/paging + F07 individual grid prefs and cross-device sync) |
 | T11 | M3 | F07 |
 | T12–T14 | M4 | sync contract and ingestion (enabler for F03–F11 data; ADR-01, ADR-04) |
 | T15 | M5 | F06 and mobile printing |
 | T16 | M5 | F09, F10 |
-| T17 | M5 | F08, F10 |
+| T17 | M5 | F10, F08 (audit history part only) — **discrepancy, see note** |
 | T18 | M5 | F11 |
 | T19 | M6 | F12 (credits/billing) |
 | T20, T21, T22, T23 | M6 | F12: AI harness, AI-01, AI-02, AI-03 |
 | T24–T26, T28–T36 | M7–M8 (T28 is M1) | release, operations, security, privacy, pilot (enablers) |
+
+**Mapping verification (17 Dec 2026, against PRD.md and the Notion reference):**
+- **T09:** consistent. No change.
+- **T17 discrepancy:** T17's acceptance points to the "detailed Notion acceptance suite"; in the Notion reference that suite is *Communication Audit History* (settings audit, audit output permissions, audit grids and preferences, lines ~795–935), which is PRD **F10**. PRD **F08** has three parts: provider health, client-admin monitoring (permission gated) and permanent audit history. T17 covers only the audit-history part. **Provider health and client-admin monitoring have no explicit task** (T32 is operator monitoring, not a client-admin screen). Not reassigned silently: Sathvik/Mama to decide whether T16 (admin) or a T17 extension owns them. Feature IDs unchanged.

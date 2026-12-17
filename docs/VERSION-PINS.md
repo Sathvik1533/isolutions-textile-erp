@@ -5,6 +5,20 @@ Evidence date: 2026-12-17. Sources: PyPI metadata, npm registry, endoflife.date,
 
 Rules: exact versions live in lockfiles (`poetry.lock`, `bun.lock`); manifests use the ranges shown. Expo packages are installed with `bunx expo install`. Updates arrive as reviewed PRs.
 
+## 0. Revision 3 — impact of the authentication correction (ADR-37, 17 Dec 2026)
+FastAPI now owns JWT issuance and the token lifecycle; Django only verifies. Consequences (proposed, awaiting review; T00.2 stays open):
+| Change | Detail | Effect on Django 6.1 risk |
+|---|---|---|
+| **Remove** `djangorestframework-simplejwt` | Django no longer issues, refreshes or blacklists tokens; its `token_blacklist` migrations disappear | **R1 removed.** No core dependency is left without declared Django 6.1 support |
+| Add to `services/core` | `PyJWT[crypto]` 2.15.1 (MIT) + `cryptography` 51.0.1 (Apache-2.0/BSD) for EdDSA verification | Framework-independent; declare Python 3.13 |
+| New `services/auth` (proposed D9) | FastAPI 0.168.1, Pydantic 2.14.4, PyJWT 2.15.1, cryptography 51.0.1, psycopg 3.3.10, SQLAlchemy 2.1.10 + Alembic 1.20.1 (own `auth` schema and migrations), redis-py 8.2.1, httpx 0.29.0, uvicorn 0.58.0; dev: pytest, ruff, mypy, pip-audit 2.10.1 | Latest versions seen on PyPI 17 Dec 2026; exact pins land in each `poetry.lock` at T01 |
+| pip-audit | Dev dependency of every service (`poetry run pip-audit --strict` in CI) | — |
+| Remaining Django 6.1 risks | R2 pytest-django declares ≤6.0 (test tool only); R3 Channels unverified; R4 6.1 is not LTS | D1 unchanged |
+| Fallback 5.2 LTS | Kept because of R4 (non-LTS), the reason D1 gave, not because of the old auth design. Run on a schedule and on dependency PRs, not every PR | Cheap insurance |
+| Compatibility spike | The simplejwt-based auth tests no longer reflect the architecture. Replace with `tests/spikes/auth-contract/` (FastAPI issuer + Django verifier, both versions) after this design is approved; keep the platform tests (system checks, migrations, pool, middleware) | Re-verify 6.1.4 and 5.2.20 |
+
+Poetry in production: Poetry is a **build-time** tool. Docker images use a multi-stage build: the builder stage installs Poetry 2.5.1 and runs `poetry install --only main --no-root` from the committed `poetry.lock` into an in-project `.venv`; the runtime stage copies only that `.venv` and the code. Poetry itself never ships in a production image. The lockfile is what makes production reproducible.
+
 ## 1. Django 6.1 compatibility spike — declared support vs locally verified
 **Declared upstream support** (package metadata, not our testing):
 | Package | Version | Declared Django | Declared Python |
@@ -38,7 +52,7 @@ Result: **12/12 on both** (rev 2). After PR #3 review, 2 refresh tests were adde
 **Recommendation: adopt Django 6.1.4**, with this explicit acceptance of an unsupported combination (simplejwt 5.5.1 on Django 6.x):
 | Risk | Mitigation |
 |---|---|
-| R1 simplejwt has no declared Django 6.x support | Exact pins in `poetry.lock`; the spike's 7 auth tests move into `services/core` as a permanent regression suite (T04) and run in CI on every dependency PR; watch simplejwt release notes and move to a declared-compatible release when one exists |
+| R1 simplejwt has no declared Django 6.x support (**removed in revision 3**: simplejwt dropped, ADR-37) | Exact pins in `poetry.lock`; the spike's 7 auth tests move into `services/core` as a permanent regression suite (T04) and run in CI on every dependency PR; watch simplejwt release notes and move to a declared-compatible release when one exists |
 | R2 pytest-django declares up to 6.0 | Test tooling only; passes locally; re-check at each pytest-django update |
 | R3 Channels declared up to 6.0, unverified | Only matters if Django hosts WebSockets; decided and tested in T06 |
 | R4 Django 6.1 is not LTS (ends 2027-12-31) | Plan the move to **Django 6.2 LTS** once released and verified (release not verified here) |
@@ -108,6 +122,6 @@ Azure PostgreSQL versions and price (O07, no purchase); EAS fees; Docker Desktop
 | D5 | Real-device build path | **Approved:** local-first, install on demand. Expo Go on a physical phone for the first previews; install Xcode / Android SDK only when a task needs them; EAS cloud builds only after a cost check and separate approval |
 | D6 | Device matrix (N12/O13) | **Pending Mama.** Proposal: Expo minimums plus 1 low-end Android (≤3 GB RAM) + 1 iPhone. Does not block backend work (T01, T02, T04–T06); must be answered before T03 device acceptance |
 | D7 | NFR targets N01–N20 (T27) | **Approved as provisional engineering acceptance criteria.** Production readiness needs measured evidence |
-| D8 | Poetry replaces uv for Python projects | **Presented, awaiting Sathvik's confirmation** (see PR #3 report). Poetry itself is approved by Sathvik's separate instruction; D8 records that choice formally |
+| D8 | Poetry replaces uv for Python projects | **Approved by Sathvik (17 Dec 2026).** Per service: `pyproject.toml`, committed `poetry.lock`, own virtual environment, dependencies and tests; lock verified in CI; Poetry installed and verified in T01 without touching system Python; pip-audit dev dependency, scanning verified once services exist |
 
 Question for Mama (Hinglish): "Mama, aapke clients ke paas kaunse phones hain — Android ya iPhone? Sabse purana/sasta phone kaunsa hai jo log use karte hain? Kya network kabhi kabhi jaata hai?"
