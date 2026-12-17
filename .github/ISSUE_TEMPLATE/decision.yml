@@ -1,0 +1,23 @@
+name: Decision request
+description: A business or architecture question that blocks a task (Mama/Sathvik decides).
+labels: ["decision"]
+body:
+  - type: input
+    id: ref
+    attributes:
+      label: Related open decision / task
+      placeholder: "O03 / T04"
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options and trade-offs
+  - type: textarea
+    id: blocks
+    attributes:
+      label: What is blocked until decided

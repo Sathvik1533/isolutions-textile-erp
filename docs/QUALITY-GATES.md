@@ -1,0 +1,17 @@
+# Feature and non-functional release gates
+Every deterministic and AI feature carries evidence: requirement ID, test IDs, commit, environment, fixture version, expected/observed result, reviewer, blockers. Status Planned / Implemented / Verified / Released. No code or measured evidence at pack creation.
+## Universal gates
+G1 requirement and domain signoff; G2 accessible mobile/web/desktop layout and loading/empty/error/offline states; G3 typed API and validation; G4 auth/RBAC/RLS/tenant and current permission checks; G5 correctness/golden parity with source; G6 unit/integration/e2e and negative tests; G7 latency/memory/throughput and bounds; G8 audit/observability/redaction; G9 failure/retry/idempotency/recovery; G10 backward compatible version/migration/rollback; G11 cost controls; G12 stakeholder UAT and privacy/release approval. All applicable gates pass or documented explicit exception (never waive critical security/correctness). Maintain acceptance evidence per F03–F12 and AUTH.
+## Proposed measurable targets (not guarantees)
+- Report/API p95 <2s at agreed workload (25–50 rows), initial search manual, no UI freeze; measure low-end devices and real network, cold/warm caches. 1M/10M synthetic records, skewed tenants, 1/5/10/20/50 concurrent user scenarios; actual clients/user count TBD. Load test with k6/Locust, pgbench, EXPLAIN ANALYZE, soak DB CPU credits. Resource caps and source impact target <=10% p95 overhead (confirm).
+- Sync p95 target 10s connected, acceptance threshold provisional <=30s from older contract; agree final SLA; zero document mismatches, duplicate writes or unnoticed losses in tests. Source offline stale display and fail-closed permissions.
+- Zero cross-tenant data leaks, unauthorized accesses, duplicate credit debits or writes in tests. Revocation affects all endpoints and delayed responses; UI cache invalidation. Exact decimal totals across report summary/detail/export and source.
+- AI p95 short voice draft <=10s, single-page scan <=15s under typical conditions; >=99% critical field extraction target, complete-record accuracy separately; no unverified facts/unauthorized writes. Cost target <=0.50 INR/credit average; model/provider benchmark before launch.
+- Backup recovery drills include app-owned credits and staged approved records; actual RPO/RTO signoff pending, no HA promise. Security scan/secrets, dependency licences, data retention and store/payment review.
+## Evidence templates
+Feature | gate | test ID | commit | environment | expected | actual | PASS/FAIL/NOT RUN | reviewer.
+Regression fixtures: 5 pieces actual 534.25, group by quality/design/colour; filter changes preserve old result but disable outputs, stale response ignored, next/previous authorized row, 15 min idle, revoke active tabs, manual search not auto, retries and duplicate sync events, double AI task, provider fail, unreadable notebook. Audit detailed variants read original Notion snapshot.
+
+
+## Extended mandatory release matrix
+Use NFR-SLO (N01–N20) as measurable candidate targets and RELEASE-CHECKLIST as final go/no-go. TEST-STRATEGY specifies automated and physical-device/security/load cases; CICD, APP-STORE-RELEASE and PRIVACY-COMPLIANCE specify signed release and policy evidence; OBSERVABILITY-RECOVERY verifies alerts/restore. Sync stretch 10s, proposed acceptance p95 ≤30s connected until M0 SLA approved. No untested check marked passed. All feature IDs and each AI release must map to test evidence and owner.

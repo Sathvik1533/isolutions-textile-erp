@@ -1,0 +1,10 @@
+# Keeps pinned GitHub Action SHAs up to date via reviewed PRs.
+# Add pip / npm ecosystems when services/apps are scaffolded (M1).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"

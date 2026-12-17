@@ -1,0 +1,19 @@
+# Test strategy: mobile, backend, desktop integration and AI
+## Test pyramid and tools
+Jest + React Native Testing Library (logic/components), Maestro mobile end-to-end (development and signed candidate builds where compatible), Pytest/pytest-django and DRF API tests, FastAPI TestClient/httpx + PG/Redis real containers, Playwright browser, .NET xUnit integration with synthetic SQL Server fixture or approved test instance. k6 (API), Locust scenario concurrency, pgbench/EXPLAIN ANALYZE, Android profiler/Xcode Instruments, OWASP ZAP authenticated staging with approved scope, MobSF static/dynamic assessment where compatible plus human MASVS/MASTG review; never scan live client without written approval. AI golden eval in pytest/Langfuse (redacted controlled traces), deterministic mock APIs for CI and limited separate real-provider test. Pin selected compatible versions.
+## Dataset and load
+Seed deterministic synthetic 1M and 10M rows, meaningful textile relational distributions, duplicate names, multiple tenants with skew 80/20, fiscal years, large groups, 5-piece 534.25 fixture; source schema TEMP until approved. Test single then 5/10/20/50 concurrent virtual users with declared workload e.g. 60% report search/pagination, 15% prefs/context, 10% drill/group, 10% sync event bursts, 5% export/AI (mock in high load; limited paid real tests). Warm/cold and 2x peak, 30-min steady levels, 8h soak, slow network, recovery. Compare actual source read-model counts/totals by tenant/year and document versions. Collect p95/p99, errors, CPU credits, memory, connections, IOPS, lag, queue age, egress, startup/render. Prove capacity only for passing measured scenario, not client count.
+## Functional matrix
+| Area | Required cases |
+|---|---|
+| Login/RBAC | wrong credentials, brute rate, multi-device sessions, 15min idle incl background, refresh race, password change/inactive, no access, tenant spoof, stale grants and export permission TOCTOU |
+| Dynamic reporting | no auto search, sort/filter/group, failed/cancelled/empty, delayed responses ignored, snapshot stable, column toggles/reset, correct totals and nested piece attributes, large groups paginated |
+| Sync | snapshot, delta/reorder/duplicate/delete/restore epoch, crash after commit before ack, source offline, retention gap, full-document atomicity, no unauthorized ERP write |
+| Sharing | unauthorized columns/recipient, disabled company settings, preview, printer models/denied permissions, async export retries, expiry links, audit output parity |
+| Smart Entry | noisy speech, mixed languages, blurred handwriting, ambiguous master, missing/incorrect units, leading zeros, 11 fields actual template version, review/approval/correction, duplicate, provider timeouts, offline recovery |
+| Billing | simultaneous devices, insufficient credits, duplicate webhook, crash/reservation reconciliation, retry, failed task release, non-AI free |
+| Devices | screen reader, font scaling, low memory/storage, killed/background app, orientation as supported, camera/mic deny, flaky network, release binary, old client/new API |
+## Security testing
+Threat model per feature; MASVS storage/crypto/auth/network/platform/code/privacy checklist; API authorization and IDOR/tenant isolation, SQL injection and report config injection, upload validation/size/malware, SSRF, secret/PII logs, TLS verification, webhook signatures, prompt injection/tool hijack/data leakage; test replay and destructive input only in isolated authorized staging. SAST/DAST and independent penetration review before GA; remediate high/critical. No real secrets in tests.
+## Evidence
+Use NFR-SLO and QUALITY-GATES for thresholds; test run manifest, commit/build, reviewer, device/fixture/version, actual metrics, PASS/FAIL/NOT RUN, linked logs without sensitive payload. Test failures block release. Human validates AI-generated implementation; do not mark done from mock alone for source/store/payment and model integrations.

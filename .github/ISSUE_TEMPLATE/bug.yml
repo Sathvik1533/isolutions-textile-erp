@@ -1,0 +1,29 @@
+name: Bug report
+description: Something behaves differently from the documented requirement.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Never paste real customer data, passwords or tokens. Security issues: use private reporting instead."
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "commit SHA, device/OS, app build, browser"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / error message (redacted)
+      render: text

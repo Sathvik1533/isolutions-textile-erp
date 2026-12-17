@@ -1,0 +1,57 @@
+# Task backlog (small agent tasks)
+Each task must have acceptance evidence and update PROGRESS.md; all initially Planned.
+| ID | Stage | Task | Acceptance |
+|---|---|---|---|
+| T00 | M0 | Read docs, inventory, verify version compatibility and blockers | Written plan/decisions, no purchase |
+| T01 | M1 | Initialize private monorepo, local Compose | Local healthchecks, CI and lint |
+| T02 | M1 | Canonical OpenAPI DTO fixtures and reproducible seed | 1M rows generator, isolated tenant data |
+| T03 | M1 | Expo UI shell, theme tokens | Android/iOS dev build or clear device limitation |
+| T04 | M2 | Mock verifier and JWT/session | Negative/idle/refresh/revoke tests |
+| T05 | M2 | Tenant/context API and UI | Cascade/single/no access tests |
+| T06 | M2 | RBAC/RLS and permission epochs | Zero cross-tenant regression leaks |
+| T07 | M3 | Report catalogue and manifest | New authorized report without app code |
+| T08 | M3 | Search/filter/snapshot API | Manual Search, error/empty/late response behavior |
+| T09 | M3 | Grid/paging/preferences | Saved resets, current position, no excessive render |
+| T10 | M3 | Nested JSON aggregation/group/drill | 5-piece fixture 534.25, exact grouping, no invention |
+| T11 | M3 | Favourites/last 10 recents/workspaces | User/company sync, permissions |
+| T12 | M4 | Real ERP mapping/contract signoff | Source schema/IDs/dialect rules approved |
+| T13 | M4 | Worker/outbox/CT ingestion and replay | Idempotent, source impact, reconcile |
+| T14 | M4 | Control commands/acks and verifier | Offline behavior, source no unauthorized writes |
+| T15 | M5 | Excel/PDF and print jobs | Snapshot parity, permissions, real supported printers |
+| T16 | M5 | Admin, communication settings and share | Modes/toggles/approved send/audit |
+| T17 | M5 | Audit filters, dates, summaries, paging and output | Detailed Notion acceptance suite |
+| T18 | M5 | Deterministic BI/grouping | Golden totals/graphs |
+| T19 | M6 | Subscription/credit reservations and simulated payments | Concurrency/idempotency/release |
+| T20 | M6 | FastAPI model adapter, tools, traces/evals | No raw SQL, token caps, negative tests |
+| T21 | M6 | Speak to ERP | Multilingual benchmark, approved filters/manual search |
+| T22 | M6 | AI BI assistant | Verified facts/citations/abstention |
+| T23 | M6 | Smart Entry actual schema/template | Voice/photo/manual, review/approval/export |
+| T24 | M7 | Quote, DNS/TLS, staging CI/CD and restore | Approved spend, rollback, privacy checks |
+| T25 | M7 | 1M/10M and concurrency/soak | Metrics under agreed target, no source impact |
+| T26 | M8 | UAT and pilot | Mama signoff, support and release checklist |
+
+
+## Added mobile production tasks (do not defer verification)
+| ID | Milestone | Task | Acceptance |
+|---|---|---|---|
+| T27 | M0 | Approve NFR-SLO/OS device matrix/traffic/retention | Owner targets and risks recorded |
+| T28 | M1 | Protected CI, version pins, test harness, EAS profiles | PR checks/build and scan evidence |
+| T29 | M2-M6 | Device lifecycle/cache/accessibility and real-device E2E | Android/iOS release candidates pass critical paths |
+| T30 | M6 | AI privacy consent, benchmark/evaluation and cost gate | Provider terms approved, quality/cost/fallback evidence |
+| T31 | M7 | Domain/DNS supervised redirect and .com API TLS | Primary live, 301 root/www verified, no mail impact |
+| T32 | M7 | Monitoring/alerts, redaction, operational ownership | Synthetic fault alerts acknowledged, runbook |
+| T33 | M7 | Managed PG PITR, encrypted export, restore/VM rollback | Measured RPO/RTO, reconciliation and drill evidence |
+| T34 | M7 | Real-world load/soak and independent mobile/API security review | NFR gates pass, critical/high resolved |
+| T35 | M7-M8 | Privacy rights/SDK disclosure, store billing policy and signed builds | Approved legal/distribution, TestFlight/Play tracks |
+| T36 | M8 | Limited pilot, staged rollout and GA go/no-go | RELEASE-CHECKLIST signoff + monitored results |
+
+
+## M0 foundation sub-tasks (ADR-17)
+| ID | Stage | Task | Acceptance | Status |
+|---|---|---|---|---|
+| T00a | M0 | Separate git repo, structure, policies, templates, .env.example | Hygiene check passes; no secret-bearing files | Implemented |
+| T00b | M0 | GitHub Actions foundation (hygiene, actionlint, gitleaks, dependency review, gated app/docker/migration/deploy workflows) | First CI run green on GitHub; app jobs show skipped | Implemented, CI NOT RUN |
+| T00c | M0 | Shared Claude–Codex protocol, handoff checkpoint, workflows, learning docs | AGENTS.md + docs present; links valid | Implemented |
+| T00d | M0 | Personal skills for project-specific gaps (10) + native plugin mapping | 10 SKILL.md with valid frontmatter, loaded by Claude Code | Implemented |
+| T00f | M0 | Phase A agent toolkit install + docs/AGENT-TOOLKIT.md | `claude plugin list` shows each enabled | Implemented  |
+| T00e | M0 | Create GitHub repo, push, protect main | Repo exists, main protected, CI run recorded | Pending approval |

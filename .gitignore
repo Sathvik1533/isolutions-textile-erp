@@ -1,0 +1,59 @@
+# --- Secrets: never commit. Use .env.example placeholders only. ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+*.jks
+*.keystore
+*.mobileprovision
+credentials.json
+google-services.json
+GoogleService-Info.plist
+secrets/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# --- Claude Code local-only settings (shared rules live in .claude/rules) ---
+.claude/settings.local.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# --- Node / React Native / Expo ---
+node_modules/
+.expo/
+dist/
+web-build/
+*.tsbuildinfo
+coverage/
+ios/Pods/
+
+# --- .NET connector ---
+bin/
+obj/
+
+# --- Build, logs, data ---
+*.log
+logs/
+tmp/
+*.sqlite3
+*.db
+*.dump
+*.bak

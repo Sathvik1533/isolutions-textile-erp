@@ -1,0 +1,34 @@
+name: Engineering task
+description: A small, bounded task with acceptance criteria.
+labels: ["task"]
+body:
+  - type: input
+    id: task_id
+    attributes:
+      label: Task ID and milestone
+      placeholder: "T04 / M2"
+    validations:
+      required: true
+  - type: textarea
+    id: requirement
+    attributes:
+      label: Requirement
+      description: Link PRD / domain doc section. Do not invent business rules.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable, testable statements.
+    validations:
+      required: true
+  - type: input
+    id: nfr
+    attributes:
+      label: NFR IDs
+      placeholder: "N03, N08"
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
