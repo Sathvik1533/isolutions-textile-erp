@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from aisync import broker
+from aisync import broker, db
 from aisync.config import Config
 from aisync.jsonlog import request_id_var
 from aisync.problems import problem_response
@@ -25,7 +25,11 @@ QUIET_PATHS = frozenset({"/healthz", "/readyz"})
 NO_STORE = {"Cache-Control": "no-store"}
 
 
-def create_app(config: Config, client: "aioredis.Redis") -> FastAPI:
+def create_app(
+    config: Config,
+    client: "aioredis.Redis",
+    db_ping: Callable[[str], Awaitable[None]] | None = None,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
@@ -84,10 +88,11 @@ def create_app(config: Config, client: "aioredis.Redis") -> FastAPI:
 
     @app.api_route("/readyz", methods=["GET", "HEAD"], include_in_schema=False)
     async def readyz() -> JSONResponse:
-        """Readiness: the broker Valkey answers within a bounded time (work cannot be queued without it).
-        No PostgreSQL check yet: this service owns no table until slice 7."""
+        """Readiness: both the broker Valkey and PostgreSQL (idempotency store) answer within a bounded time."""
+        ping_pg = db_ping or db.ping_db
         try:
             await broker.ping(client)
+            await ping_pg(config.database_url)
         except Exception as exc:  # noqa: BLE001  a readiness probe reports, never raises
             health_log.warning("readiness check failed", extra={"error": type(exc).__name__})
             return JSONResponse({"status": "unavailable"}, status_code=503, headers=NO_STORE)

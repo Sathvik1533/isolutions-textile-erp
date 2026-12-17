@@ -47,12 +47,16 @@ x-ai: &ai
   environment:
     APP_ENV: ${APP_ENV:-local}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+    DB_ROLE: aisync_app
     AI_PROVIDER_MODE: ${AI_PROVIDER_MODE:-mock}
     AI_MONTHLY_SPEND_CAP_INR: ${AI_MONTHLY_SPEND_CAP_INR:-0}
   secrets:
+    - {source: aisync_app, target: db_password}
     - {source: broker_password, target: broker_password}
   depends_on:
     broker: {condition: service_healthy}
+    aisync-migrate: {condition: service_completed_successfully}
 
 services:
   postgres:
@@ -153,6 +157,23 @@ services:
     depends_on:
       bootstrap: {condition: service_completed_successfully}
 
+  aisync-migrate:
+    <<: *limits
+    profiles: [ai, full]
+    build: ../services/ai-sync
+    image: isolutions-ai-sync:local
+    entrypoint: [python, /opt/launch.py]
+    command: [python, -m, aisync.db]
+    volumes: ["./compose/launch.py:/opt/launch.py:ro"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+      DB_ROLE: aisync_migrator
+    secrets: [{source: aisync_migrator, target: db_password}]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
   ai-sync:
     <<: *ai
     command: [python, -m, aisync, api]
@@ -161,7 +182,24 @@ services:
     <<: *ai
     command: [python, -m, aisync, worker]
     depends_on:
-      ai-sync: {condition: service_healthy}
+      aisync-migrate:
+    <<: *limits
+    profiles: [ai, full]
+    build: ../services/ai-sync
+    image: isolutions-ai-sync:local
+    entrypoint: [python, /opt/launch.py]
+    command: [python, -m, aisync.db]
+    volumes: ["./compose/launch.py:/opt/launch.py:ro"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+      DB_ROLE: aisync_migrator
+    secrets: [{source: aisync_migrator, target: db_password}]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  ai-sync: {condition: service_healthy}
     healthcheck:
       <<: *probe
       test: [CMD-SHELL, 'python /opt/launch.py celery -A aisync.worker inspect ping --timeout=2 --destination="celery@$$HOSTNAME" | grep -q pong']
@@ -187,7 +225,24 @@ services:
     depends_on:
       core: {condition: service_healthy}
       auth: {condition: service_healthy}
-      ai-sync: {condition: service_healthy}
+      aisync-migrate:
+    <<: *limits
+    profiles: [ai, full]
+    build: ../services/ai-sync
+    image: isolutions-ai-sync:local
+    entrypoint: [python, /opt/launch.py]
+    command: [python, -m, aisync.db]
+    volumes: ["./compose/launch.py:/opt/launch.py:ro"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+      DB_ROLE: aisync_migrator
+    secrets: [{source: aisync_migrator, target: db_password}]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  ai-sync: {condition: service_healthy}
     healthcheck:
       <<: *probe
       test: [CMD, wget, -q, -T, "4", -O, /dev/null, "http://127.0.0.1:18000/healthz"]

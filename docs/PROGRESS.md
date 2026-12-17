@@ -143,3 +143,15 @@ acceptance was pending at preparation of this checkpoint.
 | Core accepts valid `X-Service-Token` (`hmac.compare_digest`) | `services/core/tests/test_internal.py` | HTTP `200`, `{"status": "ok"}`, `Cache-Control: no-store`, `X-Request-ID` echoed |
 | Auth `core_client` sends `X-Service-Token` + `X-Request-ID` with explicit timeout | `services/auth/tests/test_core_client.py` | Sends `GET /internal/v1/service-check` with headers and timeout; handles 200 and 401/5xx cleanly |
 | Container-to-container auth → core call over `isolutions_default` network | CI `Compose foundation (CI amd64)` (`infra/compose/verify.py`) | Valid secret → `200` + matching `X-Request-ID`; missing/wrong token → `401 SERVICE_UNAUTHORIZED`; Nginx host port `18000` rejects `/internal/v1/service-check` with `404 NOT_FOUND`; secret absent from `docker inspect` |
+
+**Slice 6 CI amd64 evidence (`5ac8cc1`):** 14/14 checks passed on PR #6, including `Compose foundation (CI amd64)` ([run 50166619823](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50166619823/job/154703411288)).
+
+## T01 slice 7 — Valkey 9.2.2 + Celery 5.7.0 broker acceptance and durable idempotency (18 Dec 2026)
+
+| Criterion | Test or command | Expected result |
+|---|---|---|
+| Fail-fast `DATABASE_URL` config & `/readyz` PostgreSQL + Valkey check in `ai-sync` | `services/ai-sync/tests/test_config.py`, `test_app.py` | Missing/empty/placeholder `DATABASE_URL` fails fast; `/readyz` returns `503` if either broker or DB is down |
+| Durable tenant-aware idempotency claim committed atomically with business effect | `services/ai-sync/tests/test_idempotency.py` + CI PostgreSQL | First `(tenant_id, task_name, idempotency_key)` inserts 1 claim + 1 effect; duplicate is a no-op (count stays 1); different `tenant_id` succeeds; invalid key or rollback leaves 0 rows |
+| Real Valkey 9.2.2 + Celery 5.7.0: task run, duplicate safety, countdown/ETA | CI `Compose foundation (CI amd64)` (`infra/compose/verify.py`) | Task runs via `broker` Valkey, records 1 effect; duplicate key stays 1; different tenant records 1; `countdown=2` waits before running |
+| Real Valkey 9.2.2 + Celery 5.7.0: retry with backoff + retry exhaustion | CI `Compose foundation (CI amd64)` (`infra/compose/verify.py`) | `TransientError` retries and succeeds; exhausting `max_retries` fails loudly with 0 claims/effects committed |
+| Real Valkey 9.2.2 + Celery 5.7.0: late-ack `kill -9` worker recovery + broker restart | CI `Compose foundation (CI amd64)` (`infra/compose/verify.py`) | `SIGKILL` mid-task triggers redelivery on restarted worker with 1 effect; `broker` Valkey restart preserves queued task (AOF + `noeviction`). Valkey stays CONDITIONAL (D2) until Claude reviews |

@@ -5,7 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from tests.conftest import FakeBroker, build_app
+from tests.conftest import FakeBroker, build_app, ok_db_ping
 
 pytestmark = pytest.mark.anyio
 
@@ -16,20 +16,29 @@ def _client(app: FastAPI) -> httpx.AsyncClient:
 
 async def test_healthz_never_touches_the_broker(env):
     fake = FakeBroker(error=RuntimeError("must not be called"))
-    async with _client(build_app(env, fake)) as c:
+    async with _client(build_app(env, fake, db_ping=ok_db_ping)) as c:
         response = await c.get("/healthz")
     assert response.status_code == 200 and response.json() == {"status": "ok"}
     assert response.headers["cache-control"] == "no-store"
 
 
-async def test_readyz_ready_when_broker_answers(env):
-    async with _client(build_app(env, FakeBroker())) as c:
+async def test_readyz_ready_when_broker_and_db_answer(env):
+    async with _client(build_app(env, FakeBroker(), db_ping=ok_db_ping)) as c:
         response = await c.get("/readyz")
     assert response.status_code == 200 and response.json() == {"status": "ready"}
 
 
+async def test_readyz_503_when_db_is_down(env):
+    async def dead_db(_url: str) -> None:
+        raise TimeoutError("db unreachable")
+
+    async with _client(build_app(env, FakeBroker(), db_ping=dead_db)) as c:
+        response = await c.get("/readyz")
+    assert response.status_code == 503 and response.json() == {"status": "unavailable"}
+
+
 async def test_readyz_503_with_a_really_unreachable_broker_and_no_leak(env, caplog):
-    app = build_app(env)  # real client against a port nobody listens on
+    app = build_app(env, db_ping=ok_db_ping)  # real client against a port nobody listens on
     async with _client(app) as c:
         response = await c.get("/readyz")
     assert response.status_code == 503 and response.json() == {"status": "unavailable"}
@@ -84,6 +93,7 @@ async def test_api_docs_only_on_developer_machines(env, app_env, visible):
     environ = {**env, "APP_ENV": app_env}
     if app_env == "production":
         environ["VALKEY_BROKER_URL"] = "redis://:Real-Pw-9@127.0.0.1:1/0"
+        environ["DATABASE_URL"] = "postgresql://aisync_app:Real-Db-Pw-9@127.0.0.1:1/erp"
     async with _client(build_app(environ, FakeBroker())) as c:
         codes = {(await c.get(p)).status_code for p in ["/docs", "/openapi.json"]}
     assert codes == ({200} if visible else {404})

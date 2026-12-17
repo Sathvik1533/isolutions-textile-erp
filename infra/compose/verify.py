@@ -47,8 +47,9 @@ def check_stack() -> None:
         "core": {"db_password", "django_key", "service_token_from_auth"},
         "migrate": {"db_password", "django_key", "service_token_from_auth"},
         "auth": {"db_password", "auth_signing_key.pem", "service_token_from_auth"},
-        "ai-sync": {"broker_password"},
-        "worker": {"broker_password"},
+        "ai-sync": {"db_password", "broker_password"},
+        "worker": {"db_password", "broker_password"},
+        "aisync-migrate": {"db_password"},
         "cache": {"valkey_password"},
         "broker": {"valkey_password"},
         "session": {"valkey_password"},
@@ -105,7 +106,7 @@ def check_stack() -> None:
         else:
             assert not bindings, service
         assert set(info["NetworkSettings"]["Networks"]) == networks, service
-        if service in {"bootstrap", "migrate"}:
+        if service in {"bootstrap", "migrate", "aisync-migrate"}:
             assert (
                 info["State"]["Status"] == "exited" and info["State"]["ExitCode"] == 0
             ), service
@@ -329,12 +330,127 @@ def check_valkey() -> None:
         )
 
 
+def _effect_count(tenant_id: str, key: str) -> int:
+    sql = (
+        "SELECT count(*) FROM aisync.mock_effects "
+        f"WHERE tenant_id = '{tenant_id}' AND idempotency_key = '{key}'"
+    )
+    return int(
+        execute(
+            "postgres",
+            "sh",
+            "-ec",
+            'exec psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$POSTGRES_DB" -c "$1"',
+            "sh",
+            sql,
+        )
+    )
+
+
+def _wait_effect(
+    tenant_id: str, key: str, expected: int = 1, timeout: float = 20.0
+) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _effect_count(tenant_id, key) == expected:
+            return
+        time.sleep(0.5)
+    raise AssertionError(
+        f"Expected {expected} effects for ({tenant_id}, {key}), got {_effect_count(tenant_id, key)}"
+    )
+
+
+def check_broker_and_idempotency() -> None:
+    def enqueue(expr: str) -> None:
+        execute(
+            "ai-sync",
+            "python",
+            "/opt/launch.py",
+            "python",
+            "-c",
+            f"from aisync.worker import app; from aisync.tasks import mock_ai; app.set_current(); {expr}",
+        )
+
+    k_dup = f"slice7-dup-{uuid4().hex[:16]}"
+    k_eta = f"slice7-eta-{uuid4().hex[:16]}"
+    k_retry = f"slice7-rty-{uuid4().hex[:16]}"
+    k_exhaust = f"slice7-exh-{uuid4().hex[:16]}"
+    k_kill = f"slice7-kil-{uuid4().hex[:16]}"
+    k_brk = f"slice7-brk-{uuid4().hex[:16]}"
+
+    # Queue retry exhaustion early so its ~62s backoff overlaps with the other checks.
+    enqueue(
+        f"mock_ai.delay({k_exhaust!r}, 'exhaust', tenant_id='tenant-a', fail_times=10)"
+    )
+
+    # 1. Task run, duplicate-processing safety, and tenant-aware isolation.
+    enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")
+    _wait_effect("tenant-a", k_dup, 1)
+    enqueue(f"mock_ai.delay({k_dup!r}, 'run2', tenant_id='tenant-a')")
+    time.sleep(2)
+    assert _effect_count("tenant-a", k_dup) == 1
+    enqueue(f"mock_ai.delay({k_dup!r}, 'run3', tenant_id='tenant-b')")
+    _wait_effect("tenant-b", k_dup, 1)
+
+    # 2. Countdown / ETA.
+    enqueue(
+        f"mock_ai.apply_async(({k_eta!r}, 'eta'), kwargs={{'tenant_id': 'tenant-a'}}, countdown=2)"
+    )
+    assert _effect_count("tenant-a", k_eta) == 0
+    _wait_effect("tenant-a", k_eta, 1, timeout=15.0)
+
+    # 3. Retry with backoff.
+    enqueue(f"mock_ai.delay({k_retry!r}, 'retry', tenant_id='tenant-a', fail_times=1)")
+    _wait_effect("tenant-a", k_retry, 1, timeout=20.0)
+
+    # 4. Late-ack redelivery after SIGKILL (kill -9) mid-task.
+    enqueue(
+        f"mock_ai.delay({k_kill!r}, 'kill', tenant_id='tenant-a', sleep_seconds=4.0)"
+    )
+    time.sleep(1.5)
+    worker_cid = output(*COMPOSE, "ps", "-q", "worker")
+    output("docker", "kill", "-s", "KILL", worker_cid)
+    assert _effect_count("tenant-a", k_kill) == 0
+    output(
+        *COMPOSE,
+        "up",
+        "--no-deps",
+        "--no-build",
+        "--wait",
+        "--wait-timeout",
+        "60",
+        "worker",
+    )
+    _wait_effect("tenant-a", k_kill, 1, timeout=25.0)
+
+    # 5. Broker restart preserves queued task (AOF + noeviction).
+    output(*COMPOSE, "stop", "worker")
+    enqueue(f"mock_ai.delay({k_brk!r}, 'broker-restart', tenant_id='tenant-a')")
+    output(*COMPOSE, "restart", "broker")
+    output(
+        *COMPOSE,
+        "up",
+        "--no-deps",
+        "--no-build",
+        "--wait",
+        "--wait-timeout",
+        "60",
+        "worker",
+    )
+    _wait_effect("tenant-a", k_brk, 1, timeout=25.0)
+    assert _effect_count("tenant-a", k_exhaust) == 0
+    print(
+        "Valkey 9.2.2 + Celery 5.7.0 acceptance (run, dedup, tenant, ETA, retry, exhaustion, kill -9, broker restart) passed."
+    )
+
+
 if __name__ == "__main__":
     check_stack()
     check_routes()
     check_egress()
     check_roles()
     check_valkey()
+    check_broker_and_idempotency()
     proxy_id = output(*COMPOSE, "ps", "-q", "proxy")
     print(
         "Proxy memory after light probe traffic:",

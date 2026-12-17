@@ -57,13 +57,22 @@ def test_both_roles_refuse_to_start_without_a_broker_url(role):
 
 @pytest.mark.parametrize("role", ["api", "worker"])
 def test_both_roles_refuse_live_ai_mode(role):
-    env = {"APP_ENV": "ci", "VALKEY_BROKER_URL": "redis://:change-me@127.0.0.1:1/0", "AI_PROVIDER_MODE": "live"}
+    env = {
+        "APP_ENV": "ci",
+        "VALKEY_BROKER_URL": "redis://:change-me@127.0.0.1:1/0",
+        "DATABASE_URL": "postgresql://aisync_app:change-me@127.0.0.1:1/erp_test",
+        "AI_PROVIDER_MODE": "live",
+    }
     result = _start(role, env=env)
     assert result.returncode == 1 and "AI_PROVIDER_MODE" in result.stderr
 
 
 def test_placeholder_broker_password_refused_in_production():
-    env = {"APP_ENV": "production", "VALKEY_BROKER_URL": "redis://:change-me-local-only@127.0.0.1:1/0"}
+    env = {
+        "APP_ENV": "production",
+        "VALKEY_BROKER_URL": "redis://:change-me-local-only@127.0.0.1:1/0",
+        "DATABASE_URL": "postgresql://aisync_app:Real-Db-Pw-9@127.0.0.1:1/erp",
+    }
     result = _start("api", env=env)
     assert result.returncode == 1 and "placeholder" in result.stderr and "change-me-local-only" not in result.stderr
 

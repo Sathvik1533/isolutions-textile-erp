@@ -31,6 +31,7 @@ class Config:
     app_env: str
     log_level: str
     broker_url: str = field(repr=False)  # contains the broker password: never printed
+    database_url: str = field(repr=False)  # contains the DB password: never printed
     ai_provider_mode: str
     ai_spend_cap_inr: int
     worker_concurrency: int
@@ -69,6 +70,26 @@ def _broker_url(environ: Mapping[str, str], app_env: str) -> str:
     return raw
 
 
+def _database_url(environ: Mapping[str, str], app_env: str) -> str:
+    raw = environ.get("DATABASE_URL", "").strip()
+    if not raw:
+        raise ConfigError("DATABASE_URL is required and was missing or empty")
+    try:
+        parts = urlsplit(raw)
+        _ = parts.port
+    except ValueError:
+        raise ConfigError("DATABASE_URL is not a valid URL") from None
+    name = parts.path.lstrip("/")
+    if parts.scheme not in {"postgres", "postgresql"} or not (parts.hostname and parts.username and name):
+        raise ConfigError("DATABASE_URL must look like postgresql://user:password@host:port/dbname")
+    password = unquote(parts.password or "")
+    if not password:
+        raise ConfigError("DATABASE_URL must include a password")
+    if password.startswith(PLACEHOLDER_PREFIX) and app_env not in LOCAL_ENVS:
+        raise ConfigError(f"DATABASE_URL still holds a template placeholder, which {app_env} refuses")
+    return raw
+
+
 def read_config(environ: Mapping[str, str]) -> Config:
     app_env = environ.get("APP_ENV", "").strip()
     if app_env not in APP_ENVS:
@@ -83,6 +104,7 @@ def read_config(environ: Mapping[str, str]) -> Config:
         app_env=app_env,
         log_level=log_level,
         broker_url=_broker_url(environ, app_env),
+        database_url=_database_url(environ, app_env),
         ai_provider_mode=mode,
         ai_spend_cap_inr=_bounded_int(environ, "AI_MONTHLY_SPEND_CAP_INR", SPEND_CAP_INR),
         worker_concurrency=_bounded_int(environ, "AISYNC_WORKER_CONCURRENCY", WORKER_CONCURRENCY),

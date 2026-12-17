@@ -5,6 +5,7 @@ timing only, plus the request id of the call that queued the task so one request
 """
 
 import logging
+import os
 import time
 from typing import Any
 
@@ -12,7 +13,8 @@ from celery import shared_task
 from celery.signals import task_failure, task_postrun, task_prerun, task_retry
 
 from aisync.celery_app import MAX_RETRIES, RETRY_BACKOFF_MAX_SECONDS
-from aisync.idempotency import require_idempotency_key
+from aisync.config import read_config
+from aisync.idempotency import claim_and_record_effect, require_idempotency_key, require_tenant_id
 from aisync.jsonlog import request_id_var
 
 log = logging.getLogger("aisync.task")
@@ -34,11 +36,30 @@ RETRY_POLICY: dict[str, Any] = {
 }
 
 
-@shared_task(name="aisync.mock_ai", **RETRY_POLICY)
-def mock_ai(idempotency_key: str, text: str) -> None:
-    """Deterministic stand-in for an AI call. Real providers need their own approved task (consent, caps)."""
-    require_idempotency_key(idempotency_key)  # a ValueError is not retried: bad input never succeeds on retry
-    # Intentionally no effect: slice 7 adds the durable idempotency claim and a countable effect to test against.
+@shared_task(name="aisync.mock_ai", bind=True, **RETRY_POLICY)
+def mock_ai(
+    self: Any,
+    idempotency_key: str,
+    text: str,
+    tenant_id: str = "default",
+    fail_times: int = 0,
+    sleep_seconds: float = 0.0,
+) -> bool:
+    """Deterministic stand-in for an AI call with durable tenant-aware idempotency in PostgreSQL."""
+    del text  # validated/unused in mock mode; never logged
+    require_idempotency_key(idempotency_key)  # ValueError is not retried: bad input never succeeds on retry
+    require_tenant_id(tenant_id)
+    if sleep_seconds > 0:
+        time.sleep(min(sleep_seconds, 10.0))
+    if self.request.retries < fail_times:
+        raise TransientError("simulated transient failure")
+    cfg = read_config(os.environ)
+    return claim_and_record_effect(
+        cfg.database_url,
+        tenant_id=tenant_id,
+        task_name="aisync.mock_ai",
+        idempotency_key=idempotency_key,
+    )
 
 
 def _task_id(task_id: str | None) -> str:

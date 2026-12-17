@@ -2,8 +2,16 @@ import pytest
 
 from aisync.config import ConfigError, read_config
 
-GOOD = {"APP_ENV": "local", "VALKEY_BROKER_URL": "redis://:change-me-local-only@valkey-broker:6379/0"}
-PROD = {"APP_ENV": "production", "VALKEY_BROKER_URL": "redis://:Real-Pw-9@valkey-broker:6379/0"}
+GOOD = {
+    "APP_ENV": "local",
+    "VALKEY_BROKER_URL": "redis://:change-me-local-only@valkey-broker:6379/0",
+    "DATABASE_URL": "postgresql://aisync_app:change-me-local-only@postgres:5432/erp_local",
+}
+PROD = {
+    "APP_ENV": "production",
+    "VALKEY_BROKER_URL": "redis://:Real-Pw-9@valkey-broker:6379/0",
+    "DATABASE_URL": "postgresql://aisync_app:Real-Db-Pw-9@postgres:5432/erp",
+}
 
 
 def test_defaults_are_mock_mode_zero_spend_one_worker():
@@ -31,7 +39,7 @@ def test_bounded_values_cannot_be_widened(name, value):
         read_config({**GOOD, name: value})
 
 
-@pytest.mark.parametrize("name", ["VALKEY_BROKER_URL", "APP_ENV"])
+@pytest.mark.parametrize("name", ["VALKEY_BROKER_URL", "DATABASE_URL", "APP_ENV"])
 def test_missing_required_value_fails_fast(name):
     with pytest.raises(ConfigError, match=name):
         read_config({k: v for k, v in GOOD.items() if k != name})
@@ -46,9 +54,17 @@ def test_bad_broker_url_refused(url):
         read_config({**GOOD, "VALKEY_BROKER_URL": url})
 
 
+@pytest.mark.parametrize("url", ["mysql://u:p@h/db", "postgresql://h/db", "postgresql://u@h/db", "postgresql://u:p@h"])
+def test_bad_database_url_refused(url):
+    with pytest.raises(ConfigError, match="DATABASE_URL"):
+        read_config({**GOOD, "DATABASE_URL": url})
+
+
 def test_placeholder_refused_in_production_allowed_in_ci():
     with pytest.raises(ConfigError, match="placeholder"):
         read_config({**GOOD, "APP_ENV": "production"})
+    with pytest.raises(ConfigError, match="placeholder"):
+        read_config({**PROD, "DATABASE_URL": GOOD["DATABASE_URL"]})
     assert read_config({**GOOD, "APP_ENV": "ci"}).app_env == "ci"
     assert read_config(PROD).app_env == "production"
 

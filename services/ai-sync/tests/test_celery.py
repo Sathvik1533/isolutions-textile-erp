@@ -12,7 +12,13 @@ from aisync.config import read_config
 from aisync.idempotency import require_idempotency_key
 from aisync.jsonlog import logging_config, request_id_var
 
-CFG = read_config({"APP_ENV": "ci", "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0"})
+CFG = read_config(
+    {
+        "APP_ENV": "ci",
+        "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+        "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+    }
+)
 
 
 @pytest.fixture
@@ -62,7 +68,19 @@ def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
         with pytest.raises(ValueError, match="idempotency_key"):
             tasks.mock_ai.apply(kwargs={"idempotency_key": "short", "text": "x"}).get()
         check.assert_called_once_with("short")  # ValueError is not in autoretry_for: exactly one attempt
-        assert tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x"}).get() is None
+        with mock.patch("aisync.tasks.claim_and_record_effect", return_value=True) as claim:
+            with mock.patch.dict(
+                "os.environ",
+                {
+                    "APP_ENV": "ci",
+                    "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+                    "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+                },
+            ):
+                assert (
+                    tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x"}).get() is True
+                )
+            claim.assert_called_once()
 
 
 def _flaky_task(app, error: type[Exception]):

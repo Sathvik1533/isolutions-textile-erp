@@ -25,7 +25,7 @@ def main() -> None:
         os.environ["DJANGO_SECRET_KEY"] = secret("django_key")
     if Path("/run/secrets/service_token_from_auth").exists():
         os.environ["SERVICE_TOKEN_FROM_AUTH"] = secret("service_token_from_auth")
-    if not role:
+    if Path("/run/secrets/broker_password").exists():
         password = quote(secret("broker_password"), safe="")
         os.environ["VALKEY_BROKER_URL"] = f"redis://:{password}@broker:6379/0"
     os.execvp(sys.argv[1], sys.argv[1:])
