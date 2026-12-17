@@ -19,7 +19,7 @@ def test_claim_validates_inputs_before_connecting():
             "postgresql://u:p@127.0.0.1:1/db",
             tenant_id="",
             task_name="aisync.mock_ai",
-            idempotency_key="valid-key-12345678",
+            idempotency_key="test-idempotency-key-0001",
         )
     with pytest.raises(ValueError, match="idempotency_key"):
         claim_and_record_effect(
@@ -28,4 +28,4 @@ def test_claim_validates_inputs_before_connecting():
             task_name="aisync.mock_ai",
             idempotency_key="short",
         )
-    assert require_idempotency_key("valid-key-12345678") == "valid-key-12345678"
+    assert require_idempotency_key("test-idempotency-key-0001") == "test-idempotency-key-0001"

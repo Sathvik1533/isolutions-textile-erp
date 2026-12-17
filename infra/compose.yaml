@@ -61,7 +61,7 @@ x-ai: &ai
 services:
   postgres:
     <<: *limits
-    profiles: [core, auth, full]
+    profiles: [core, auth, ai, full]
     image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
     user: postgres
     mem_limit: 384m
@@ -78,7 +78,7 @@ services:
 
   bootstrap:
     <<: *limits
-    profiles: [core, auth, full]
+    profiles: [core, auth, ai, full]
     image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
     user: postgres
     entrypoint: [sh, /opt/bootstrap.sh]
@@ -182,24 +182,9 @@ services:
     <<: *ai
     command: [python, -m, aisync, worker]
     depends_on:
-      aisync-migrate:
-    <<: *limits
-    profiles: [ai, full]
-    build: ../services/ai-sync
-    image: isolutions-ai-sync:local
-    entrypoint: [python, /opt/launch.py]
-    command: [python, -m, aisync.db]
-    volumes: ["./compose/launch.py:/opt/launch.py:ro"]
-    environment:
-      APP_ENV: ${APP_ENV:-local}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
-      DB_ROLE: aisync_migrator
-    secrets: [{source: aisync_migrator, target: db_password}]
-    depends_on:
-      bootstrap: {condition: service_completed_successfully}
-
-  ai-sync: {condition: service_healthy}
+      broker: {condition: service_healthy}
+      aisync-migrate: {condition: service_completed_successfully}
+      ai-sync: {condition: service_healthy}
     healthcheck:
       <<: *probe
       test: [CMD-SHELL, 'python /opt/launch.py celery -A aisync.worker inspect ping --timeout=2 --destination="celery@$$HOSTNAME" | grep -q pong']
@@ -225,24 +210,7 @@ services:
     depends_on:
       core: {condition: service_healthy}
       auth: {condition: service_healthy}
-      aisync-migrate:
-    <<: *limits
-    profiles: [ai, full]
-    build: ../services/ai-sync
-    image: isolutions-ai-sync:local
-    entrypoint: [python, /opt/launch.py]
-    command: [python, -m, aisync.db]
-    volumes: ["./compose/launch.py:/opt/launch.py:ro"]
-    environment:
-      APP_ENV: ${APP_ENV:-local}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
-      DB_ROLE: aisync_migrator
-    secrets: [{source: aisync_migrator, target: db_password}]
-    depends_on:
-      bootstrap: {condition: service_completed_successfully}
-
-  ai-sync: {condition: service_healthy}
+      ai-sync: {condition: service_healthy}
     healthcheck:
       <<: *probe
       test: [CMD, wget, -q, -T, "4", -O, /dev/null, "http://127.0.0.1:18000/healthz"]
