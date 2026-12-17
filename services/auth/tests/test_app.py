@@ -84,6 +84,7 @@ async def test_api_docs_only_on_developer_machines(env, app_env, visible):
     if app_env == "production":
         environ["DATABASE_URL"] = "postgresql://u:Real-Pw-9@127.0.0.1:1/x"
         environ["AUTH_SIGNING_KID"] = "prod-1"
+        environ["SERVICE_TOKEN_FROM_AUTH"] = "Real-Service-Token-9"
     app = build_app(environ)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://auth") as c:
         codes = {(await c.get(p)).status_code for p in ["/docs", "/openapi.json"]}

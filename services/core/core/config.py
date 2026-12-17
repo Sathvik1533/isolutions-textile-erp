@@ -29,6 +29,7 @@ class Config:
     allowed_hosts: list[str]
     database: dict[str, Any]
     log_level: str
+    service_token_from_auth: str
 
 
 def _require(environ: Mapping[str, str], name: str, app_env: str) -> str:
@@ -78,4 +79,5 @@ def read_config(environ: Mapping[str, str]) -> Config:
         allowed_hosts=hosts,
         database=_database(_require(environ, "DATABASE_URL", app_env), app_env),
         log_level=log_level,
+        service_token_from_auth=_require(environ, "SERVICE_TOKEN_FROM_AUTH", app_env),
     )

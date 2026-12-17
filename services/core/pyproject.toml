@@ -36,6 +36,7 @@ env = [
   "D:DJANGO_SECRET_KEY=change-me-test-only",
   "D:DJANGO_ALLOWED_HOSTS=testserver,localhost",
   "D:DATABASE_URL=postgresql://postgres:change-me-test@127.0.0.1:54330/core_test",
+  "D:SERVICE_TOKEN_FROM_AUTH=change-me-test-only",
 ]
 
 [tool.ruff]
@@ -57,6 +58,10 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "core.health"
 disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+module = "core.internal"
+disallow_subclassing_any = false
 
 # Tests are type-checked (bodies included) but need not annotate every test function and fixture.
 [[tool.mypy.overrides]]

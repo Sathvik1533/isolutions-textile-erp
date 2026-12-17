@@ -9,6 +9,7 @@ Error messages name the variable and the allowed range, never the value.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -39,6 +40,8 @@ class Config:
     absolute_lifetime_seconds: int
     signing_key_file: str
     signing_kid: str
+    service_token_from_auth: str
+    core_base_url: str
 
     @property
     def is_local(self) -> bool:
@@ -82,6 +85,14 @@ def _database_url(raw: str, app_env: str) -> URL:
     return url.set(drivername="postgresql+psycopg")  # psycopg 3, async-capable
 
 
+def _core_base_url(raw: str) -> str:
+    value = (raw or "http://core:8000").strip().rstrip("/")
+    parts = urlsplit(value)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ConfigError("CORE_BASE_URL must be an http:// or https:// URL with a hostname")
+    return value
+
+
 def read_config(environ: Mapping[str, str]) -> Config:
     app_env = environ.get("APP_ENV", "").strip()
     if app_env not in APP_ENVS:
@@ -101,4 +112,6 @@ def read_config(environ: Mapping[str, str]) -> Config:
         absolute_lifetime_seconds=_bounded_int(environ, "AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS", ABSOLUTE_LIFETIME),
         signing_key_file=_require(environ, "AUTH_SIGNING_KEY_FILE", app_env),
         signing_kid=kid,
+        service_token_from_auth=_require(environ, "SERVICE_TOKEN_FROM_AUTH", app_env),
+        core_base_url=_core_base_url(environ.get("CORE_BASE_URL", "")),
     )

@@ -23,7 +23,7 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY authsvc ./authsvc
 # Build fails here, not at first deploy, if a runtime dependency is missing from the locked main group.
-RUN python -c "import authsvc.app, authsvc.__main__"
+RUN python -c "import httpx, authsvc.app, authsvc.core_client, authsvc.__main__"
 USER 10001:10001
 EXPOSE 8000
 # Exec form: python (uvicorn) is PID 1 and receives SIGTERM directly, so `docker stop` drains gracefully.

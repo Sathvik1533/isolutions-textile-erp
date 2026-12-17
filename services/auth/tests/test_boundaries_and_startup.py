@@ -46,6 +46,7 @@ def test_process_refuses_to_start_without_signing_key(tmp_path):
             "DATABASE_URL": "postgresql://u:change-me@127.0.0.1:1/x",
             "AUTH_SIGNING_KEY_FILE": str(tmp_path / "absent.pem"),
             "AUTH_SIGNING_KID": "k1",
+            "SERVICE_TOKEN_FROM_AUTH": "change-me-test-only",
         }
     )
     assert result.returncode == 1
@@ -61,6 +62,7 @@ def test_process_refuses_widened_token_lifetime(tmp_path):
             "DATABASE_URL": "postgresql://u:change-me@127.0.0.1:1/x",
             "AUTH_SIGNING_KEY_FILE": str(key),
             "AUTH_SIGNING_KID": "k1",
+            "SERVICE_TOKEN_FROM_AUTH": "change-me-test-only",
             "AUTH_ACCESS_LIFETIME_SECONDS": "86400",
         }
     )

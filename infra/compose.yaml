@@ -118,7 +118,7 @@ services:
     command: [python, manage.py, migrate, --noinput]
     volumes: ["./compose/launch.py:/opt/launch.py:ro"]
     environment: {<<: *core-env, DB_ROLE: core_migrator}
-    secrets: [{source: core_migrator, target: db_password}, django_key]
+    secrets: [{source: core_migrator, target: db_password}, django_key, service_token_from_auth]
     depends_on:
       bootstrap: {condition: service_completed_successfully}
 
@@ -129,7 +129,7 @@ services:
     image: isolutions-core:local
     command: [gunicorn, -c, gunicorn.conf.py, core.wsgi:application]
     environment: {<<: *core-env, DB_ROLE: core_app}
-    secrets: [{source: core_app, target: db_password}, django_key]
+    secrets: [{source: core_app, target: db_password}, django_key, service_token_from_auth]
     depends_on:
       migrate: {condition: service_completed_successfully}
 
@@ -148,7 +148,8 @@ services:
       AUTH_ACCESS_LIFETIME_SECONDS: ${AUTH_ACCESS_LIFETIME_SECONDS:-300}
       AUTH_SESSION_IDLE_TIMEOUT_SECONDS: ${AUTH_SESSION_IDLE_TIMEOUT_SECONDS:-900}
       AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS: ${AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS:-43200}
-    secrets: [{source: auth_app, target: db_password}, auth_signing_key.pem]
+      CORE_BASE_URL: http://core:8000
+    secrets: [{source: auth_app, target: db_password}, auth_signing_key.pem, service_token_from_auth]
     depends_on:
       bootstrap: {condition: service_completed_successfully}
 
@@ -213,3 +214,4 @@ secrets:
   session_password: {file: "./secrets/session_password"}
   django_key: {file: "./secrets/django_key"}
   auth_signing_key.pem: {file: "./secrets/auth_signing_key.pem"}
+  service_token_from_auth: {file: "./secrets/service_token_from_auth"}

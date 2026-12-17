@@ -6,6 +6,8 @@ from django.http import HttpRequest, JsonResponse
 
 MESSAGES = {
     "NOT_FOUND": "We couldn't find that.",
+    "METHOD_NOT_ALLOWED": "This request is not allowed.",
+    "SERVICE_UNAUTHORIZED": "Service authentication failed.",
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
 }
 

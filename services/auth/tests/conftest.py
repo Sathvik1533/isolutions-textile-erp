@@ -48,6 +48,7 @@ def env(key_file: Path) -> dict[str, str]:
         "DATABASE_URL": TEST_DATABASE_URL,
         "AUTH_SIGNING_KEY_FILE": str(key_file),
         "AUTH_SIGNING_KID": "test-1",
+        "SERVICE_TOKEN_FROM_AUTH": "change-me-test-only",
     }
 
 

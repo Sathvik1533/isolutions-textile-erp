@@ -14,6 +14,7 @@ def test_production_settings_pass_django_deploy_check():
         "DJANGO_SECRET_KEY": "fake-test-value-not-a-secret-" * 3,
         "DJANGO_ALLOWED_HOSTS": "api.example.test",
         "DATABASE_URL": "postgresql://u:realpassword@db.example.test:5432/d",
+        "SERVICE_TOKEN_FROM_AUTH": "real-service-token-not-a-placeholder",
     }
     result = subprocess.run(
         [sys.executable, "manage.py", "check", "--deploy", "--fail-level", "WARNING"],
@@ -34,6 +35,7 @@ def test_service_refuses_to_start_with_placeholder_secret_in_production():
         "DJANGO_SECRET_KEY": "change-me-local-only",
         "DJANGO_ALLOWED_HOSTS": "api.example.test",
         "DATABASE_URL": "postgresql://u:realpassword@db.example.test:5432/d",
+        "SERVICE_TOKEN_FROM_AUTH": "real-service-token-not-a-placeholder",
     }
     result = subprocess.run(
         [sys.executable, "manage.py", "check"],
@@ -64,6 +66,7 @@ def test_loading_the_wsgi_app_creates_no_database_pool_before_fork():
         "DJANGO_ALLOWED_HOSTS": "localhost",
         # port 1 is unreachable, so any connection attempt during app load would fail the probe
         "DATABASE_URL": "postgresql://u:change-me@127.0.0.1:1/unreachable",
+        "SERVICE_TOKEN_FROM_AUTH": "change-me-test-only",
     }
     result = subprocess.run(  # noqa: S603  fixed probe source, fixed env
         [sys.executable, "-c", probe], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, check=False

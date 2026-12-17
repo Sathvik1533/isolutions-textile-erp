@@ -131,3 +131,15 @@ Slice 5 implementation committed as `66a4abf`. The CI test includes authorized
 DML, attempted unauthorized SQL, and a recovery check after Auth recreation.
 The two commits and feature-branch push were authorized together. Runtime
 acceptance was pending at preparation of this checkpoint.
+
+**Slice 5 verification (18 Dec 2026):** Verified commit `66a4abf` and checkpoint `7777a6b` against all Slice 5 acceptance criteria. All 14 CI checks on PR #6 passed on `7777a6b`, including `Compose foundation (CI amd64)` ([run 50161999328](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50161999328/job/154687218802)), confirming proxy health (5.34 s), memory (3.672 MiB / 48 MiB), backend egress block, role grants, Valkey policies, and Auth recreation recovery. No gaps found.
+
+## T01 slice 6 — service credential between auth and core (18 Dec 2026)
+
+| Criterion | Test or command | Expected result |
+|---|---|---|
+| Fail-fast config for `SERVICE_TOKEN_FROM_AUTH` (core and auth) | `services/core/tests/test_config.py`, `services/auth/tests/test_config.py` | Missing/empty token raises `ImproperlyConfigured` / `ConfigError`; `change-me*` refused in `staging`/`production` |
+| Core rejects missing, wrong, or bearer-only credential on `/internal/v1/service-check` | `services/core/tests/test_internal.py` and CI `verify.py` | HTTP `401`, `application/problem+json`, `code: "SERVICE_UNAUTHORIZED"`, `X-Request-ID` echoed; token never logged |
+| Core accepts valid `X-Service-Token` (`hmac.compare_digest`) | `services/core/tests/test_internal.py` | HTTP `200`, `{"status": "ok"}`, `Cache-Control: no-store`, `X-Request-ID` echoed |
+| Auth `core_client` sends `X-Service-Token` + `X-Request-ID` with explicit timeout | `services/auth/tests/test_core_client.py` | Sends `GET /internal/v1/service-check` with headers and timeout; handles 200 and 401/5xx cleanly |
+| Container-to-container auth → core call over `isolutions_default` network | CI `Compose foundation (CI amd64)` (`infra/compose/verify.py`) | Valid secret → `200` + matching `X-Request-ID`; missing/wrong token → `401 SERVICE_UNAUTHORIZED`; Nginx host port `18000` rejects `/internal/v1/service-check` with `404 NOT_FOUND`; secret absent from `docker inspect` |

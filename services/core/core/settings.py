@@ -7,6 +7,7 @@ from core.config import LOCAL_ENVS, read_config
 _cfg = read_config(os.environ)
 
 SECRET_KEY = _cfg.secret_key
+SERVICE_TOKEN_FROM_AUTH = _cfg.service_token_from_auth
 DEBUG = False  # never enabled by configuration; tracebacks go to the JSON log, not the browser
 ALLOWED_HOSTS = _cfg.allowed_hosts
 DATABASES = {"default": _cfg.database}

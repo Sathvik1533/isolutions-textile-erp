@@ -44,9 +44,9 @@ def check_stack() -> None:
             "aisync_app",
             "aisync_migrator",
         },
-        "core": {"db_password", "django_key"},
-        "migrate": {"db_password", "django_key"},
-        "auth": {"db_password", "auth_signing_key.pem"},
+        "core": {"db_password", "django_key", "service_token_from_auth"},
+        "migrate": {"db_password", "django_key", "service_token_from_auth"},
+        "auth": {"db_password", "auth_signing_key.pem", "service_token_from_auth"},
         "ai-sync": {"broker_password"},
         "worker": {"broker_password"},
         "cache": {"valkey_password"},
@@ -157,6 +157,7 @@ def check_routes() -> None:
             "/internal/v1/sessions/introspect",
             "/internal/v1/identity/resolve",
             "/internal/v1/jwks",
+            "/internal/v1/service-check",
             "/docs",
             "/openapi.json",
             "/admin/",
@@ -165,18 +166,33 @@ def check_routes() -> None:
             probe(port, path, 404, code="NOT_FOUND")
         probe(port, "/readyz", 405, method="POST", code="METHOD_NOT_ALLOWED")
 
-    # A transport probe originating in the auth container. Slice 6 owns service credentials.
+    # Slice 6: auth -> core call over the internal Compose network with service credential & request ID.
     execute(
         "auth",
         "python",
         "-c",
         """
-from urllib.request import Request, urlopen
+import asyncio, os
+from pathlib import Path
 from uuid import uuid4
-rid = uuid4().hex
-req = Request("http://core:8000/readyz", headers={"X-Request-ID": rid})
-with urlopen(req, timeout=5) as response:
-    assert response.status == 200 and response.headers["X-Request-ID"] == rid
+import httpx
+from authsvc.config import read_config
+from authsvc.core_client import check_core_service
+
+os.environ["SERVICE_TOKEN_FROM_AUTH"] = Path("/run/secrets/service_token_from_auth").read_text().strip()
+cfg = read_config(os.environ)
+
+async def main():
+    rid = uuid4().hex
+    status, body, echoed = await check_core_service(cfg, rid)
+    assert status == 200 and body == {"status": "ok"} and echoed == rid, (status, body, echoed)
+    async with httpx.AsyncClient(timeout=3.0) as client:
+        for bad_headers in ({"X-Request-ID": rid}, {"X-Request-ID": rid, "X-Service-Token": "wrong-token"}):
+            r = await client.get(f"{cfg.core_base_url}/internal/v1/service-check", headers=bad_headers)
+            assert r.status_code == 401 and r.headers["X-Request-ID"] == rid, (r.status_code, r.text)
+            assert r.json()["code"] == "SERVICE_UNAUTHORIZED", r.json()
+
+asyncio.run(main())
 """,
     )
 

@@ -9,6 +9,7 @@ dependencies = [
   "sqlalchemy[asyncio]==2.1.10",  # 2.1 no longer bundles greenlet; async engine needs this extra
   "psycopg[binary]==3.3.10",
   "cryptography==51.0.1",
+  "httpx==0.29.0",
 ]
 
 [tool.poetry]
@@ -16,7 +17,6 @@ package-mode = false
 
 [tool.poetry.group.dev.dependencies]
 pytest = "9.2.0"
-httpx = "0.29.0"
 pip-audit = "2.10.1"
 ruff = "^0.17.8"
 mypy = "^2.5.0"

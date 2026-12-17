@@ -8,12 +8,14 @@ GOOD = {
     "DJANGO_SECRET_KEY": "change-me-local-only",
     "DJANGO_ALLOWED_HOSTS": "localhost, core",
     "DATABASE_URL": "postgresql://erp_core_app:change-me-local-only@postgres:5432/erp_local",
+    "SERVICE_TOKEN_FROM_AUTH": "change-me-local-only",
 }
 PROD = {
     **GOOD,
     "APP_ENV": "production",
     "DJANGO_SECRET_KEY": "x" * 60,
     "DATABASE_URL": "postgresql://erp_core_app:s3cretvalue@db.internal:5432/erp",
+    "SERVICE_TOKEN_FROM_AUTH": "s3cret-service-token-value",
 }
 
 
@@ -26,7 +28,10 @@ def test_reads_good_config_and_bounds_database_waits():
     assert db["CONN_MAX_AGE"] == 0
 
 
-@pytest.mark.parametrize("name", ["DJANGO_SECRET_KEY", "DJANGO_ALLOWED_HOSTS", "DATABASE_URL", "APP_ENV"])
+@pytest.mark.parametrize(
+    "name",
+    ["DJANGO_SECRET_KEY", "DJANGO_ALLOWED_HOSTS", "DATABASE_URL", "APP_ENV", "SERVICE_TOKEN_FROM_AUTH"],
+)
 def test_missing_required_value_fails_fast(name):
     env = {k: v for k, v in GOOD.items() if k != name}
     with pytest.raises(ImproperlyConfigured, match=name if name != "APP_ENV" else "APP_ENV"):
@@ -38,7 +43,7 @@ def test_empty_value_counts_as_missing():
         read_config({**GOOD, "DJANGO_SECRET_KEY": "  "})
 
 
-@pytest.mark.parametrize("key", ["DJANGO_SECRET_KEY", "DATABASE_URL"])
+@pytest.mark.parametrize("key", ["DJANGO_SECRET_KEY", "DATABASE_URL", "SERVICE_TOKEN_FROM_AUTH"])
 def test_placeholder_refused_outside_local_and_ci(key):
     env = dict(PROD)
     env[key] = GOOD[key]
