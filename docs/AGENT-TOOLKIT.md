@@ -20,6 +20,8 @@ Rule: install only approved tools, prefer native plugins for general workflows, 
 | playwright | unknown | **project** | claude-plugins-official (Microsoft) | Microsoft | none / MCP via `npx @playwright/mcp@latest` (unpinned) | Web browser testing (web app only; Maestro for mobile) | Playwright MCP tools |
 | ponytail | 5.4.0 | **project** | github.com/DietrichGebert/ponytail | Dietrich Gebert / MIT | SessionStart, SubagentStart, UserPromptSubmit (local Node scripts, no network; writes a local task ledger in `~/.config/ponytail`) / none | "Lazy senior dev" mode: simplest solution, stdlib first, no unrequested abstractions | `/ponytail`, `/ponytail-review`, `/ponytail-audit`, `/ponytail-debt`, `/ponytail-gain`, `/ponytail-task-to-pr`, `/ponytail-help` |
 | ecc | 2.2.3 | **project**, **hooks disabled** | github.com/affaan-m/ECC | affaan-m / MIT | 28 hooks available; turned off with `pluginConfigs.ecc@ecc.options.hooks_enabled=false` in `~/.claude/settings.json` (backup: `settings.json.bak-pre-ecc-hooks`) / none | Large library of skills, commands and agents (328 / 99 / 72) | namespaced `ecc:*` commands; browse with `/plugin` |
+| claude-mem | 17.13.0 | **project** | github.com/thedotmack/claude-mem | thedotmack / Apache-2.0 | 11 hooks (session start/end, every prompt, tool use, stop) / local worker on localhost | Supplementary session memory: captures tool activity, compresses it with Claude Haiku (your sign-in), injects relevant context next session. Data in `~/.claude-mem` (SQLite). **Telemetry disabled** (`~/.claude-mem/telemetry.json`), cloud sync off, deliverable copies off | memory search tools; web viewer via `npx claude-mem status` port |
+| graphify (CLI + skill) | 0.9.110 | user (uv tool `graphifyy`) | github.com/Graphify-Labs/graphify (PyPI) | Graphify Labs / Apache-2.0 | optional git hooks (not installed) / optional MCP (not configured) | Codebase relationship graph; code parsed locally with tree-sitter (no LLM); docs semantic pass uses the session model | `/graphify`, `graphify query`, `graphify path`, `graphify explain`, `graphify update .` |
 | rederive (skill) | local copy at 7f43edc (Oct 25; upstream f8f4629) | user skill symlink | github.com/EricJujianZou/rederive | MIT | none | Socratic re-derivation of design decisions | `/rederive` |
 
 Already present and relevant: `superpowers` (systematic-debugging, TDD, verification), `code-simplifier`, built-in `/security-review`, the existing `/code-review` skill, `graphify`, and the Playwright MCP server.
@@ -78,10 +80,21 @@ claude plugin list   # verification
 ```
 Not used: `curl … | bash`, `npx … setup` third-party installers. Hook scripts of ponytail, understand-anything, ECC and security-guidance were read before install.
 
+## 5b. Overlaps resolved (use the first, ignore the rest)
+| Job | Use | Ignore (duplicates) |
+|---|---|---|
+| Session start / end | `/resume-development`, `/session-handoff` | `ecc:resume-session`, `ecc:save-session`, `ecc:checkpoint`, gsd pause/resume, `checkpoint` skill |
+| Code review | `/review-pr` | `ecc:code-review`, `ecc:review-pr`, existing `/code-review` (fine for quick spec checks) |
+| Feature workflow | `/feature-dev` | `ecc:feature-dev`, `ecc:orch-add-feature` |
+| Model choice | `/model-advisor` | `ecc:model-route` |
+| Session memory | Claude-Mem | `ecc:ck`, `ecc:unified-memory`, `ecc:continuous-learning-v2` |
+| Code map | graphify (or understand-anything for the visual dashboard/tours) | `ecc:update-codemaps` |
+Claude-Mem's own skills (`make-plan`, `do`, `smart-explore`) can be hidden with `CLAUDE_MEM_SKILLS_DISABLED` in `~/.claude-mem/settings.json` if they crowd the list.
+
 ## 6. Which tool, when (the productivity playbook)
 | Moment | Use | Why |
 |---|---|---|
-| Open a session | `/resume-development` | Rebuild context from git + HANDOFF, not memory |
+| Open a session | `/resume-development` (reads git + HANDOFF; graph/memory only when useful) | Rebuild context from git + HANDOFF, not memory |
 | New to a part of the code | `/understand` once, then `/understand-chat`, `/understand-explain`, `/understand-dashboard` | Graph answers "where is X" cheaply |
 | Understand a design decision (learning) | `/engineering-mentor`, `/explain-code`, `/trace-data-flow`; `/rederive` to test yourself | Builds your ownership of the code |
 | Pick model/effort | `/model-advisor` | Don't pay Opus prices for a rename |
@@ -94,7 +107,7 @@ Not used: `curl … | bash`, `npx … setup` third-party installers. Hook script
 | Before PR | `/review-pr`, `/production-check` | |
 | Big design / doc drift | `egm-review`, `egm-drift-report` (milestone ends only) | |
 | Risky resilience code | `/production-patterns`; AI code: `/ai-feature-review` | |
-| Stopping | `/session-handoff` | Codex can continue |
+| Stopping | `/session-handoff` (tests → docs → graph refresh if structural → commit → checkpoint) | Codex can continue |
 Honest note on "10x": tools remove waste (rework, wrong context, big reviews); they do not replace measuring. Track real numbers in docs/PROGRESS.md (time per task, defects found in review) and drop any tool that does not pay back its tokens.
 
 ## 7. Usage guidelines
@@ -107,6 +120,7 @@ Honest note on "10x": tools remove waste (rework, wrong context, big reviews); t
 ## 8. Security and privacy
 - Plugins run with your local user permissions; hooks execute code on your machine. Read hooks before enabling (done for everything installed above).
 - No customer data, secrets or production credentials in prompts, graphs or reviews. Synthetic fixtures only.
+- claude-mem sends captured tool activity to Claude Haiku for compression under your own sign-in (same vendor). Wrap sensitive text in `<private>…</private>` — it is stripped before storage. Do not paste customer data or secrets into sessions at all.
 - Remote calls: context7 (library-name queries), understand-anything (GitHub release check only; disable with `UA_NO_UPDATE_CHECK=1`). Any tool that sends code to an extra model (security-guidance) needs explicit approval first.
 - The GitHub MCP token is currently invalid (ADR-22); `gh` CLI is used instead.
 
@@ -117,6 +131,7 @@ Honest note on "10x": tools remove waste (rework, wrong context, big reviews); t
 | security-guidance | Extra model review at the end of each turn and on commit (tokens + a few seconds) |
 | ponytail | Short instruction block each session/prompt/subagent (small) |
 | ecc | Skill/command descriptions only (hooks off); large list |
+| claude-mem | A Haiku compression call per captured tool batch (your subscription) + a local worker process; context injected at session start (bounded) |
 | understand-anything | Two small node scripts at session start and after each Bash call; the graph build is a multi-agent run (high tokens) only when invoked |
 | pr-review-toolkit, EGM | Zero until invoked; review runs are multi-agent (high tokens) |
 | custom skills | Only the descriptions sit in context; the body loads on use |

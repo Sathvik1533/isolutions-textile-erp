@@ -3,18 +3,16 @@
 ## Engineering checkpoint
 | Field | Value |
 |---|---|
-| Updated | 2026-12-17 IST by Claude Code (Opus) |
-| Milestone / task | M0 / T00a–T00d implemented locally; T00e (create GitHub repo + push + protect main) pending Sathvik's approval |
-| Branch / latest commit | `main` @ `cf358cb` on https://github.com/Sathvik1533/isolutions-textile-erp (PUBLIC). Protected: required checks (repo hygiene, actionlint, Gitleaks), no force-push, no deletion. |
-| Files changed | New: `.gitignore`, `.gitattributes`, `.editorconfig`, `.env.example`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/**` (CODEOWNERS, PR + issue templates, 6 workflows, dependabot), `scripts/check_repo.py` + tests, `docs/ENGINEERING-WORKFLOWS.md`, `docs/LEARNING.md`, `docs/DATA-FLOWS.md`, `docs/PRODUCTION-PATTERNS.md`, `docs/SERVICE-INTEGRATION.md`, `docs/DESIGN-SYSTEM.md`, `docs/adr/*`, placeholder READMEs in `apps/ services/ packages/ connector/ infra/ tests/`. Updated: `AGENTS.md`, `CLAUDE.md`, `README.md`, `HANDOFF.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `docs/TASKS.md`, `docs/CICD.md`, `docs/UX-DESIGN.md`. `docs/AGENT-TOOLKIT.md`, `.claude/settings.json` (project plugins). Outside repo: 10 personal skills in `~/.claude/skills/`; plugins per docs/AGENT-TOOLKIT.md (user: pr-review-toolkit, claude-code-setup, feature-dev, commit-commands, plugin-dev; project: learning-output-style, understand-anything, security-guidance, playwright, ponytail, ecc). |
-| Decisions | ADR-17 to ADR-24 in docs/DECISIONS.md |
-| Tests actually run | `python3 -m unittest discover -s scripts -v` → 12/12 OK. `python3 scripts/check_repo.py .` → all 5 checks PASS. YAML parse of all `.github` files → OK. |
-| NOT RUN | actionlint locally (blocked locally; runs in CI); any GitHub Actions run; branch protection; first real use of new plugins (active from next session) |
-| Known defects / blockers | GitHub MCP token invalid (use `gh`). Repo visibility (public) awaiting final confirmation. Confirm in a new session that ECC hooks are off (`/hooks`). Business open decisions O01–O16 unchanged. |
-| Uncommitted changes | None |
-| CI result (cf358cb) | CI success, Security success. Commit 9f0ddc5 Security failed on a fake test key (false positive) — fixed by `.gitleaks.toml`. |
-| OPEN ISSUE | Commit `cf358cb` was authored with a college email address (exposed publicly). Commit `9f0ddc5` uses the GitHub noreply address. A force-push to rewrite cf358cb was blocked by the auto-mode classifier; needs Sathvik's explicit OK, or accept it. |
-| **Exact next action** | Sathvik decides on the college-email commit (rewrite `cf358cb` author with `--reset-author` + `--force-with-lease`, or accept). Then propose M1 task T01 for approval. |
+| Updated | 2026-12-17 IST by Claude Code (Opus 5.5) |
+| Milestone / task | M0 foundation complete pending PR merge: T00a–T00g |
+| Branch / latest commit | `chore/T00g-session-workflow` (see PR) on top of `main` @ `49d5665`. Repo: https://github.com/Sathvik1533/isolutions-textile-erp (PUBLIC, `main` protected: hygiene + actionlint + Gitleaks required, no force-push/deletion) |
+| This session's changes | `AGENTS.md` (concise session discipline, API style), `docs/ENGINEERING-WORKFLOWS.md` §13–14, `docs/DECISIONS.md` ADR-25/26/27, `docs/AGENT-TOOLKIT.md` (claude-mem, graphify, overlap table), `docs/TASKS.md`, `docs/PROGRESS.md`, `.graphifyignore`, `.claude/settings.json` (claude-mem). Outside repo: `~/.claude/skills/{resume-development,session-handoff}` extended; `~/.claude-mem/{telemetry,settings}.json`; graphify upgraded 0.9.75 → 0.9.110 |
+| Decisions | ADR-17 … ADR-27 |
+| Tests actually run | unit tests 12/12 OK; `scripts/check_repo.py` 5/5 PASS; `claude plugin list` (all enabled); CI on `main` @ 49d5665: CI ✔, Security ✔ |
+| NOT RUN | Claude-Mem first capture (next session); graphify graph build (deferred until code exists, M1); `/hooks` check that ECC hooks are off (next session); real use of other new plugins |
+| Known issues / blockers | Commit `cf358cb` on `main` shows a college email (force-push rewrite blocked; Sathvik to decide). GitHub MCP token invalid (`gh` used). Business decisions O01–O16 open. Mama has not reviewed the public release of internal docs. |
+| Uncommitted changes | None after this commit |
+| **Exact next action** | 1) Sathvik reviews/merges the T00g PR. 2) New session: `/hooks` → confirm no `ecc` hooks; confirm Claude-Mem worker starts. 3) Propose M1 task **T01** (local monorepo scaffold: Django core + FastAPI ai-sync + Postgres/Redis Docker Compose, health checks, first real CI jobs) — wait for approval before starting. |
 
 ## What to tell Mama
 One app ecosystem: desktop Textile ERP on SQL Server; cloud PostgreSQL for read models and app-owned data; Android/iOS React Native Expo; React TypeScript website. One identity, one permission model, one reporting contract, shared preferences and AI credits. Desktop source remains authoritative. Bidirectional sync is **data ownership aware**, not unrestricted database mirroring. Mobile reports are read-only; AI Smart Entry saves verified application-owned drafts/approved spreadsheet staging, not posted ERP stock. ERP write commands stay disabled until signed transaction contract and parity/security tests.

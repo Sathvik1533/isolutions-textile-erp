@@ -55,3 +55,4 @@ Each task must have acceptance evidence and update PROGRESS.md; all initially Pl
 | T00d | M0 | Personal skills for project-specific gaps (10) + native plugin mapping | 10 SKILL.md with valid frontmatter, loaded by Claude Code | Implemented |
 | T00f | M0 | Phase A agent toolkit install + docs/AGENT-TOOLKIT.md | `claude plugin list` shows each enabled | Implemented  |
 | T00e | M0 | Create GitHub repo, push, protect main | Repo exists, main protected, CI run recorded | Done: public repo, protected main, CI green on cf358cb (open: author email in cf358cb) |
+| T00g | M0 | Session discipline: memory tools (Claude-Mem, graphify, EGM), session start/end workflows, API/domain ADRs | Plugins enabled + opt-outs verified; skills valid; CI green on PR | Implemented |

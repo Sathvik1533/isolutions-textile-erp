@@ -110,13 +110,10 @@ Scope (only AI-01/02/03), allowlisted tools, typed outputs, deterministic number
 For a proposed pattern: the concrete failure it prevents, why simpler options are not enough, configuration and resource trade-offs, how it fails, how we test it, NFR IDs. Implement only with a real need. Record in docs/PRODUCTION-PATTERNS.md.
 
 ## 13. Session handoff
-Update the checkpoint block at the top of HANDOFF.md: date/time, assistant, milestone + task ID, branch, latest commit SHA, files changed, decisions, tests run (command + actual result), defects/blockers, uncommitted changes, **exact next action**. Update PROGRESS.md. Commit on the task branch.
+Session end. 1) Run relevant tests/gates; record command + actual result (else NOT RUN + reason). 2) `git status`, branch, `git log -3`, `git diff --stat`. 3) Update only affected docs: PROGRESS, TASKS; DECISIONS if a decision changed; LEARNING (`checked` only after a correct answer), DATA-FLOWS / SERVICE-INTEGRATION if flows changed. 4) Refresh the code graph (`graphify update .`) if modules were added/moved/re-wired. 5) Commit completed work or labelled `wip:`; ask before committing; PR for protected branches. 6) HANDOFF checkpoint: date/time, assistant/model, milestone + task, branch, commit SHA, files changed, decisions, tests (actual), NOT RUN, defects/blockers, uncommitted changes, notable resource use, **exact next action**.
 
 ## 14. Resume development
-1. Session-start checks from AGENTS.md (git status/branch/log, stash).
-2. Read HANDOFF checkpoint, PROGRESS, TASKS. Compare to actual git state — trust git over notes when they differ, and say so.
-3. Run the existing test suite to confirm the baseline.
-4. Summarise for the human: where we are, what is unverified, the next action. Wait for go-ahead on anything outside the recorded next action.
+Session start. 1) `git status`, branch, `git log -5`, stash, `git fetch` + ahead/behind. 2) Uncommitted work you did not create → ask. 3) Read HANDOFF checkpoint + task row; trust git over notes. 4) Only if useful: `graphify-out/GRAPH_REPORT.md` / `graphify query`, memory search for the task ID — then read the real files. 5) Choose model tier (§15) and the 1–3 tools needed. 6) Write scope, out-of-scope, acceptance criteria, NFR IDs, tests. 7) Branch `<type>/<task-id>-<name>`. 8) Run baseline checks. 9) Summarise in ≤6 lines, then start.
 
 ## 15. Model advisor
 Score the task 1–3 on: complexity, services touched, security sensitivity, data-integrity risk, architectural uncertainty, debugging difficulty, context size, learning value, cost of being wrong. Recommend the lowest tier that can meet the quality gates (see AGENTS.md table) and the reasoning effort, with one sentence of why. Escalate after two failed attempts or real uncertainty. Never change subscriptions or assume access to a model.

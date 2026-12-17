@@ -1,0 +1,19 @@
+# graphify exclusions (in addition to .gitignore). Never index secrets, customer data or backups.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+*.jks
+*.keystore
+secrets/
+*.dump
+*.bak
+*.sql.gz
+backups/
+fixtures/real/
+**/customer-data/**
+# Large historical snapshot: excluded from the semantic pass to save tokens; read it directly when needed.
+reference/notion-erp-module-requirements.md
