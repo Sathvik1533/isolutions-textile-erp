@@ -53,6 +53,14 @@ Before a significant task, rate complexity, number of services touched, security
 | Exceptional, repeated failure at the tier above | top tier (e.g. Fable) only if available and justified | top tier only if available |
 Escalate one tier after two failed attempts on the same problem, or on real architectural uncertainty. Never switch paid plans or assume a model is available — check what the account offers. Model names change; choose by tier, not by hard-coded version.
 
+### Implementation efficiency (minimum *sufficient* implementation)
+- Before new code: search for an existing component, service or utility and reuse it.
+- Simplicity never removes: approved architecture/PRD scope, security and tenant isolation, transactions and data integrity, idempotency, retries/circuit breakers/recovery, tests and acceptance criteria, accessibility, observability, AI guardrails, production gates, or an explanation the human asked for.
+- Deliberate shortcuts are marked in code as `shortcut: <limit>, <upgrade trigger>` and listed in [docs/TECH-DEBT.md](docs/TECH-DEBT.md); review the list at every milestone end.
+- One review pass per change, matched to risk (routine: one self-review; critical: one full review) — not several overlapping reviewers.
+- Judge by evidence: tokens/cost, defects found, rework — recorded per task in PROGRESS.md. Shorter code is not automatically better.
+- Claude Code uses the ponytail plugin for this; the level per task type is in [docs/AGENT-TOOLKIT.md](docs/AGENT-TOOLKIT.md#ponytail-policy).
+
 ### Production patterns
 Use a pattern only when a real failure mode needs it (retry with backoff + jitter, idempotency keys, circuit breaker, timeouts, outbox, optimistic concurrency, cursor pagination, rate limits, RBAC/tenant isolation, correlation IDs, feature flags, health/readiness, etc.). Naming a pattern is not evidence. Each implemented pattern gets an entry in docs/PRODUCTION-PATTERNS.md: problem, why, files, textile scenario, failure behaviour, trade-offs, automated test, NFR IDs.
 
