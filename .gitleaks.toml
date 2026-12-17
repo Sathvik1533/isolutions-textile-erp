@@ -1,0 +1,9 @@
+# Gitleaks configuration. Extends the default rules; adds narrow, documented exceptions only.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known fake fixtures used by unit tests (not real credentials)"
+regexes = [
+  '''sk-live-abc123''',   # scripts/test_check_repo.py: proves the env checker rejects a real-looking key
+]
