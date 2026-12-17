@@ -65,6 +65,9 @@ jobs:
     env:
       APP_ENV: ci
       DATABASE_URL: postgresql://erp_ci:erp_ci_only@localhost:5432/erp_ci
+      # services fail fast without these; "change-me" placeholders are accepted only when APP_ENV is ci or local
+      DJANGO_SECRET_KEY: change-me-ci-only
+      DJANGO_ALLOWED_HOSTS: localhost,testserver
       REDIS_CACHE_URL: redis://localhost:6379/0
       REDIS_BROKER_URL: redis://localhost:6379/1
     steps:
@@ -116,6 +119,8 @@ jobs:
     env:
       APP_ENV: ci
       DATABASE_URL: postgresql://erp_ci:erp_ci_only@localhost:5432/erp_ci
+      DJANGO_SECRET_KEY: change-me-ci-only
+      DJANGO_ALLOWED_HOSTS: localhost,testserver
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

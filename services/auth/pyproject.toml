@@ -20,6 +20,7 @@ httpx = "0.29.0"
 pip-audit = "2.10.1"
 ruff = "^0.17.8"
 mypy = "^2.5.0"
+pytest-cov = "^7.1.0"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -38,3 +39,11 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF", "SIM", "BLE", "ASYNC"]
 [tool.mypy]
 python_version = "3.13"
 strict = true
+
+# Tests are type-checked (bodies included) but need not annotate every test function and fixture.
+[[tool.mypy.overrides]]
+module = ["tests.*", "conftest"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_subclassing_any = false
+check_untyped_defs = true

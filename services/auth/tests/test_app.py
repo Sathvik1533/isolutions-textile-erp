@@ -56,14 +56,15 @@ async def test_unknown_path_and_wrong_method_are_problem_json(client):
     assert wm.status_code == 405 and wm.json()["code"] == "METHOD_NOT_ALLOWED"
 
 
-async def test_unhandled_error_is_sanitized_500_with_request_id(client, caplog):
-    app = client._transport.app  # type: ignore[attr-defined]
+async def test_unhandled_error_is_sanitized_500_with_request_id(env):
+    app = build_app(env)
 
-    @app.get("/boom")
     async def boom() -> None:
         raise RuntimeError("password=hunter2 leaked in an exception")
 
-    response = await client.get("/boom", headers={"X-Request-ID": "abcd1234efgh5678"})
+    app.add_api_route("/boom", boom)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://auth") as c:
+        response = await c.get("/boom", headers={"X-Request-ID": "abcd1234efgh5678"})
     assert response.status_code == 500 and response.json()["code"] == "INTERNAL_ERROR"
     assert "hunter2" not in response.text and response.headers["x-request-id"] == "abcd1234efgh5678"
 

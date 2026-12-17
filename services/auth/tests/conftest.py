@@ -15,8 +15,11 @@ from authsvc.config import Config, read_config
 from authsvc.db import create_engine
 from authsvc.keys import load_signing_key
 
-TEST_DATABASE_URL = os.environ.get(
-    "AUTH_TEST_DATABASE_URL", "postgresql://postgres:change-me-test@127.0.0.1:54330/auth_test"
+# Order: explicit test URL, then the CI job's DATABASE_URL, then the local private PostgreSQL.
+TEST_DATABASE_URL = (
+    os.environ.get("AUTH_TEST_DATABASE_URL")
+    or os.environ.get("DATABASE_URL")
+    or "postgresql://postgres:change-me-test@127.0.0.1:54330/auth_test"
 )
 
 
