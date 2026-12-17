@@ -1,5 +1,70 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## Latest T01 checkpoint — 18 Dec 2026, Codex -> Claude
+
+**Branch and PR.** `feat/T01-local-foundation` tracks `origin/feat/T01-local-foundation`.
+Implementation commit `66a4abf` contains Compose, bootstrap, secrets, Nginx and runtime
+acceptance checks. At checkpoint preparation the branch was ahead one, with only
+HANDOFF, PROGRESS and LEARNING modified, no untracked files. The user authorized this
+separate checkpoint commit and an explicit push of the pair to draft PR #6.
+
+**Done.** Slices 1–4 and Slice 5 implementation. Decision 46 permits only Nginx
+on both networks. **Pending.** Actual full-stack CI amd64 acceptance of Slice 5.
+`git show --stat 66a4abf` lists the 13 implementation, CI and architecture files.
+
+**CI amd64 evidence.** `gh pr checks 6` returned 13 passes, zero failures and zero
+skips on the prior head `3b6178d` (image builds, Python, security, migration, workflow and
+repository checks). See [PR checks](https://github.com/Sathvik1533/isolutions-textile-erp/pull/6/checks).
+New Compose job and live acceptance: NOT RUN when this checkpoint was prepared.
+
+**Development evidence only.** These checks passed:
+- `for profile in core auth ai cache session full; do docker compose -f infra/compose.yaml --profile "$profile" config -q || exit 1; done`
+- `sh -n infra/compose/bootstrap.sh && sh -n infra/compose/init-secrets.sh && sh -n infra/compose/valkey.sh`
+- `python3 -m py_compile infra/compose/launch.py infra/compose/verify.py`
+- `python3 scripts/check_repo.py` (5 checks), `python3 -m unittest discover -s scripts` (12 tests), `git diff --check`.
+- Fixture smoke: ran `sh <temporary-directory>/compose/init-secrets.sh` twice in
+  a disposable copy. Verified 12 distinct files, 0700 parent, and expected refusal
+  on the second invocation with contents preserved. No credentials created in the checkout.
+- `docker buildx imagetools inspect postgres:17.11` and
+  `docker buildx imagetools inspect valkey/valkey:9.2.2` supplied the index digests in Compose.
+- `docker buildx imagetools inspect nginx:stable-alpine` yielded the multi-platform index pinned in Compose.
+- `memory_pressure` and `vm_stat` before/after the proxy-only run. Reported free percentage 32%/36%.
+  With `COMPOSE_FILE=infra/compose.yaml COMPOSE_PROFILES=full` exported:
+  `docker compose -p isolutions up --no-deps --no-build -d proxy`,
+  `docker compose -p isolutions exec -T proxy nginx -t`. A Python smoke invoked
+  `verify.probe` on each port 18000–18002 for GET /internal/v1/sessions/introspect (404),
+  POST /readyz (405) and GET /readyz (503 with upstream absent). All nine passed including
+  request ID, content type and body checks.
+- `docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' isolutions-proxy-1`:
+  2.621 MiB / 48 MiB on arm64, upstreams absent. This is one sample.
+  `docker compose -p isolutions down` completed. No project containers remain.
+  Docker retained the project volumes isolutions_pgdata and isolutions_brokerdata.
+- `services/core/.venv/bin/ruff check infra/compose/*.py` and
+  `services/core/.venv/bin/ruff format --check infra/compose/*.py` passed after correcting
+  an import order, an implicit subprocess check argument and Python formatting.
+- NOT RUN: local full stack, image builds, service unit suites, local actionlint.
+  At checkpoint preparation the new Compose job had not run. No existing host database was used.
+
+**Exact next action.** Push the approved pair if still local, otherwise read
+`gh pr checks 6` for the published head and inspect actual failed job logs.
+Record CI measurements and any corrections. Further commits and pushes require approval.
+The CI job checks backend egress, private auth-to-core probe ID propagation, secret mounts,
+DB grants, Valkey policies, worker health, upstream loss, proxy memory and startup.
+The transport probe uses the existing readiness endpoint; credential verification is Slice 6.
+Proxy access logs omit paths, queries and headers. Raw Nginx request diagnostics are suppressed
+to keep sensitive inputs out of logs. Physical-device LAN access is T03, controlled AI egress M6.
+Preserve this worktree. Keep draft PR #6 open. Ask separately before each commit
+and each push. The sole permitted push command is
+`git push -u origin HEAD:feat/T01-local-foundation`. Commit the checkpoint separately.
+
+**Remaining plan.** Complete all criteria in the approved Slice 5 plan in Claude's
+checkpoint immediately below, including CI runtime probes, resource and hardening
+settings, least-privilege grants, persistence policies and secret exposure checks.
+Decision 46 is the approved network exception. Slice 6 service calls, slice 7 broker reliability, slice
+8 measurements, slice 9 security/CI and slice 10 documentation remain future work.
+Image scanning, durable task idempotency, conditional D2 and spike lint debt remain open.
+Two new learning questions await answers in LEARNING.md.
+
 ## Latest T01 checkpoint — 18 Dec 2026, Claude → Codex (read first)
 
 **Claude's usage window is ending. Codex continues the SAME T01 task on the SAME branch. Do not recreate the branch, redo slices 1–4, or restart planning. Do not merge PR #6.**

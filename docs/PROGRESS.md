@@ -108,3 +108,26 @@ Updated HANDOFF.md and CLAUDE.md to preserve completed T00.2 security work and m
 **CI (CI amd64 evidence):** draft PR #6 passed all 11 checks on `e6dc69a` (slices 1–3). On `0761c21` (slice 4 plus handoff) all 13 checks passed, now including the ai-sync lint/type/test job and its amd64 image build (CI amd64 evidence; build and unit level only, no container start, no image scan, no real Valkey). First-run failures (4 of 11) were our own code/config, fixed in `0561174` and `e6dc69a`.
 **NOT RUN / limitations (all against a real Valkey, CI amd64, per DECISIONS #45):** task run on a real broker, retry-until-exhausted, ETA/countdown, late-ack redelivery, worker kill recovery, broker restart, duplicate-processing safety (slice 7); durable idempotency claim in PostgreSQL (slice 7); Valkey 9.2.2 and Celery 5.7.0 compatibility is still **conditional** (D2); the build-time import guard has not been shown to fail on a missing dependency (negative evidence is required) and CI does not yet start the containers (a start-up smoke check is required); image vulnerability scan and amd64 build (CI); readiness of the worker (Compose healthcheck, slice 5); no PostgreSQL check in `/readyz` until the service owns a table; `AISYNC_DB_APP_PASSWORD` is unused until slice 7.
 
+
+## T01 slice 5 — Compose, 18 Dec 2026, implementation in progress
+
+Restored the clean feature branch at `3b6178d`. CI amd64 evidence from `gh pr checks 6`
+was 13 passed for that commit. Slice 5 has local changes only. The Compose file defines
+eight long-running services, role bootstrap and a Django migration job. CI is set up
+to check real readiness, effective limits, role isolation, Valkey policies and secret
+handling. Development evidence only and exact commands are in the latest HANDOFF.
+Full-stack acceptance is pending. Docker needs a gateway to publish localhost ports.
+Sathvik's approval is required for the suggested loopback proxy and its second network.
+
+**18 Dec, approved topology revision.** Decision 46 adds the loopback Nginx proxy.
+The implementation and CI acceptance script are local. Development evidence only:
+nine HTTP assertions passed with the proxy alone. Nginx configuration validation
+passed. Sampled proxy usage was 2.621 MiB of 48 MiB on arm64. Project cleanup
+removed the container and networks and retained named volumes. Full stack, real
+upstream responses, backend egress, live grants, worker health and amd64 proxy
+memory/startup remain unverified until the new commit runs on draft PR #6.
+
+Slice 5 implementation committed as `66a4abf`. The CI test includes authorized
+DML, attempted unauthorized SQL, and a recovery check after Auth recreation.
+The two commits and feature-branch push were authorized together. Runtime
+acceptance was pending at preparation of this checkpoint.

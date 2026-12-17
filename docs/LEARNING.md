@@ -113,3 +113,38 @@ Textile example: at closing time the app queues "post the day's stock adjustment
 Two bugs found only by running the production image, now fixed and guarded: `packaging` was an undeclared runtime dependency (dev tools had hidden it), and a numeric gid with no group entry made Celery warn about root.
 
 Check questions — (1) A worker is killed after posting a stock adjustment but before acknowledging. What happens next, and what stops a double adjustment? (2) Why did 65 passing unit tests not catch a worker that crashed on start? **Both answered correctly by Sathvik on 18 Dec 2026; see the concept register.**
+
+## T01 slice 5 — Compose concepts taught, 18 Dec 2026
+
+1. A request for a textile report reaches the core API. Core uses its own database
+   account. The separate migration account can change table definitions. CI creates
+   a temporary test table inside a transaction and rolls it back after checking the grants.
+2. A password travels from a private host directory to a mounted file, then into
+   the service process. Docker's container configuration carries the file reference.
+   A person who controls the Docker host still controls the files and processes.
+3. A health probe asks whether a dependency can serve work. If PostgreSQL cannot
+   accept connections, Compose holds back the role bootstrap. If the bootstrap exits
+   with an error, the migration job cannot start.
+4. Compose can accept a host port declaration before Docker proves it is reachable.
+   The CI test must call each API from outside the containers. With an internal-only
+   network, Docker has no gateway for port publishing.
+
+**Questions awaiting Sathvik's answers** — Why should the core API use a different
+database account from its migration job? What could cause a healthy API inside
+Docker to be unreachable at 127.0.0.1 on the host?
+
+### Slice 5 follow-up — approved loopback proxy
+
+1. Docker publishes a host port through a network with a gateway. Nginx has that
+   connection. The API and database containers remain on their private network.
+2. Port 18001 selects auth. The path selects one of two probes. A caller supplying
+   another hostname or an internal path cannot choose a new destination.
+3. In the Nginx-only smoke test, an allowed probe returned 503 because its upstream
+   was absent. The rejected introspection path returned 404 without contacting auth.
+   Both responses carried the caller's valid request ID.
+
+Still awaiting both earlier Slice 5 learning answers.
+
+The recovery test stops Auth, checks the proxy’s 503, recreates Auth, and checks
+that the same proxy process returns 200. Database denial tests issue real SQL
+and require PostgreSQL to report insufficient privilege. Learning questions remain open.
