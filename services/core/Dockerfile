@@ -17,11 +17,16 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     DJANGO_SETTINGS_MODULE=core.settings
 # Fixed non-root user with no login shell and no home directory.
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# Real group entry for the numeric gid: USER 10001:10001 alone leaves a gid that /etc/group does not know,
+# which libraries (Celery's privilege check) misread as root.
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY manage.py gunicorn.conf.py ./
 COPY core ./core
+# Build fails here, not at first deploy, if a runtime dependency is missing from the locked main group.
+RUN python -c "import django, rest_framework, psycopg_pool, gunicorn"
 USER 10001:10001
 EXPOSE 8000
 # Exec form: gunicorn is PID 1 and receives SIGTERM directly, so `docker stop` triggers a graceful drain.

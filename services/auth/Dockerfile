@@ -15,10 +15,15 @@ FROM ${PYTHON_IMAGE} AS runtime
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# Real group entry for the numeric gid: USER 10001:10001 alone leaves a gid that /etc/group does not know,
+# which libraries (Celery's privilege check) misread as root.
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY authsvc ./authsvc
+# Build fails here, not at first deploy, if a runtime dependency is missing from the locked main group.
+RUN python -c "import authsvc.app, authsvc.__main__"
 USER 10001:10001
 EXPOSE 8000
 # Exec form: python (uvicorn) is PID 1 and receives SIGTERM directly, so `docker stop` drains gracefully.
