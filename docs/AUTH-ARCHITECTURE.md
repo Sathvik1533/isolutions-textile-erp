@@ -161,4 +161,4 @@ Auth-contract spike, 17 Dec 2026, `tests/spikes/auth-contract/run_spike.sh` on m
 | 6.1.4 | 72 passed | 72 passed |
 | 5.2.20 | 72 passed | 72 passed |
 
-Mutation check: five deliberate breakages (no epoch check, no reuse revoke, polling counted as activity, header checks removed, permission check removed) each made at least one test fail. One mutation initially survived; a missing test (`typ` check) was added. CI workflow `auth-contract.yml` runs the same suite on both versions with PostgreSQL 17.11 and Valkey 9.2.2 containers.
+Mutation check: five deliberate breakages (no epoch check, no reuse revoke, polling counted as activity, header checks removed, permission check removed) each made at least one test fail. One mutation initially survived; a missing test (`typ` check) was added. CI workflow `auth-contract.yml` runs the same suite on both versions with PostgreSQL 17.11 and Valkey 9.2.2 containers: **72 passed on each version, normal and DeprecationWarning-as-error, on PR #3 (commit c4acd25)**.
