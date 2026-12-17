@@ -20,6 +20,13 @@ Status values: `taught` (explained) → `checked` (Sathvik answered a check ques
 | 2026-12-17 | Strict rotation with one caller at a time and a random replacement | `authsvc/app.py` `refresh`, `test_sessions.py` | taught | Two refreshes arrive at the same moment. Walk through what each one sees. | |
 | 2026-12-17 | Mutation testing: break the code on purpose to prove the tests can fail; one surviving mutation revealed a missing test | AUTH-ARCHITECTURE §12 | taught | A suite is 100% green. What does that prove, and what does it not? | |
 | 2026-12-17 | Hybrid database architecture and scaling ladder: optimize → vertical → more servers with tenant routing → dedicated instances | ADR-38/39 | taught | Why is adding MySQL as a "backup" for PostgreSQL not a failover? | |
+| 2026-12-18 | Liveness vs readiness: "is the process alive?" never touches the database; "can it work?" checks PostgreSQL with a bounded timeout | `services/core/core/health.py` | checked | The database is down for 5 minutes. Which probe should fail, and what would go wrong if the other one failed too? | Measured: readyz 503 in about 2.0 s, healthz stayed 200. Sathvik (18 Dec): readyz 503 because DB-dependent work is impossible; healthz 200 because Django is alive — correct. Added: a failing liveness probe makes the orchestrator restart containers, so a DB outage would cause a restart loop and a cold start for everyone |
+| 2026-12-18 | Sanitized error logging: log the error type and safe context, not raw exception text | `core/health.py` (`extra={"error": type(exc).__name__}`) | checked | Why log `OperationalError` and not the exception message? | Sathvik (18 Dec): messages can expose connection details, credentials or infrastructure — correct. Added: exception text can also carry user input (personal data, log injection); our rule covers our own lines only — the psycopg pool logger still printed host and port, so library loggers need control too (slice 5) |
+| 2026-12-18 | Fail-fast configuration: refuse to start on a missing secret or a template placeholder outside local/ci; error text names the variable, never the value | `services/core/core/config.py` | taught | Why is a crash at start-up safer than a service that boots with `change-me` as its secret key? | Container exited 1 with a clear message |
+| 2026-12-18 | Request ID in a context variable so every log line of one request carries it; Django logs 4xx after middleware, so the ID is also read from the request object | `core/jsonlog.py`, `core/middleware.py` | taught | A clerk reports an error at 3 pm. How do you find every log line for that one request? | A real defect found by running the container |
+| 2026-12-18 | Multi-stage image, non-root user, dropped capabilities, read-only filesystem, base image pinned by digest, exec-form CMD so SIGTERM reaches the server | `services/core/Dockerfile`, `gunicorn.conf.py` | taught | What happens to in-flight requests during a deploy if CMD is written in shell form? | Stopped in 1.1 s, exit 0 |
+| 2026-12-18 | A production fix found only by running hardened: gunicorn control socket needed a writable home and is an unauthenticated management interface, so it is disabled | `gunicorn.conf.py` | taught | Why did the unit tests not catch this? | |
+| 2026-12-18 | Deny by default: a DRF view with no permission class is refused; Django does not sign tokens and has no signing key (boundary tests) | `core/settings.py`, `tests/test_boundaries.py` | taught | What would a developer have to do to accidentally expose a new endpoint? | |
 
 ## T00.2 corrected flow — taught, unchecked
 
@@ -58,3 +65,17 @@ Check question — Why do we still verify the tests on main after a PR passes?
 
 ## CodeRabbit setup — taught, unchecked
 Configuration tells the reviewer what to inspect. The GitHub App performs reviews. The Actions job checks the configuration format. A valid file does not prove a review happened. Check question — What evidence proves CodeRabbit reviewed the latest code?
+
+## T01 slice 2 — core service request path (taught, unchecked)
+
+1. A phone or the auth service calls `GET /api/v1/...` → `RequestIdMiddleware` accepts a well-formed `X-Request-ID` or makes one, and stores it in a context variable.
+2. `SecurityMiddleware` and `XFrameOptionsMiddleware` add safe headers → the URL resolver finds a view or raises 404 → our `handler404` returns problem+json with the same request ID.
+3. The middleware writes one JSON line (method, path, status, duration, request ID). Probe paths log at DEBUG only.
+4. `/readyz` opens a transaction, sets a 1.5 s statement timeout, runs `SELECT 1`. The pool wait (2 s) and connect time (2 s) are also capped, so a dead database costs about 2 s, not a hang.
+5. The first start-up runs `read_config` once (gunicorn `preload_app`): a bad or placeholder secret stops the whole container with exit code 1.
+
+Failure scenarios measured in the container (dev evidence only): DB stopped → readyz 503 in 2.0–2.4 s, healthz 200, log has the error type only; DB restarted → ready again about 5 s later without restarting the service; production with a placeholder secret → exit 1; `docker stop` → exit 0 in 1.1 s.
+
+Check questions — (1) The database is down: which of `/healthz` and `/readyz` should fail, and why must the other one stay 200? (2) Why do we log `error: OperationalError` and not the exception message? **Answered correctly by Sathvik on 18 Dec 2026; see the concept register.**
+
+Preload check (18 Dec): gunicorn `preload_app` loads the app in the master, then forks. Measured with `pg_stat_activity`: 0 connections after boot and after `/healthz`; 4 after 60 readyz calls (20 concurrent), within the budget of 2 workers × pool max 4 = 8 per core container. Each worker builds its own pool lazily on first query, after the fork. A regression test asserts that loading `core.wsgi` creates no pool.
