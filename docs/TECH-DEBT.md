@@ -7,6 +7,7 @@ Review this list at every milestone end; close, schedule or re-justify each row.
 |---|---|---|---|---|---|---|---|
 | D01 | 2026-12-17 | `.github/workflows/deploy.yml` | Deploy jobs are placeholders that fail if enabled | No staging/prod deploy possible | T24 (M7) staging approval | Sathvik | Open |
 | D02 | 2026-12-17 | CI | actionlint/Gitleaks only; app checks skip until code exists | No lint/test coverage for app code | First scaffold (T01/T03) must turn the skipped jobs green | Engineer | Open |
+| D03 | 2026-12-18 | `services/core/core/internal.py` (`ServiceCheckView`) | T01 Slice 6 proof endpoint `/internal/v1/service-check` for `auth` -> `core` service credential | Fixed health/proof payload only; no identity resolution or event ingestion | T04 replaces with `/internal/v1/identity/resolve` and `/internal/v1/identity/events` | Engineer | Open |
 
 ## T00.2 review debt — 17 Dec 2026 (N08, N13)
 
