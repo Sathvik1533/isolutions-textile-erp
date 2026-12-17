@@ -1,0 +1,60 @@
+[project]
+name = "isolutions-ai-sync"
+version = "0.1.0"
+description = "iSolutions AI orchestration and desktop sync service (FastAPI + Celery). T01 skeleton: mock AI mode only."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "fastapi==0.168.1",
+  "uvicorn==0.58.0",
+  "celery==5.7.0",
+  "redis==8.2.1",
+  "packaging (>=26.4,<27.0)",
+]
+
+[tool.poetry]
+package-mode = false
+
+[tool.poetry.group.dev.dependencies]
+pytest = "9.2.0"
+pytest-cov = "*"
+httpx = "0.29.0"
+pip-audit = "2.10.1"
+ruff = "^0.17.8"
+mypy = "^2.5.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF", "SIM", "BLE", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+
+# shortcut: Celery ships no type hints. Remove this once a verified stub package exists for Celery 5.7.
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*", "kombu", "kombu.*"]
+ignore_missing_imports = true
+
+# shortcut: Celery's decorators (task, signal receivers) are untyped for the same reason. Same removal condition.
+[[tool.mypy.overrides]]
+module = ["aisync.tasks", "aisync.celery_app"]
+disallow_untyped_decorators = false
+
+# Tests are type-checked (bodies included) but need not annotate every test function and fixture.
+[[tool.mypy.overrides]]
+module = ["tests.*", "conftest"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_subclassing_any = false
+disallow_untyped_decorators = false
+check_untyped_defs = true

@@ -1,0 +1,138 @@
+import logging
+import logging.config
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+from celery.exceptions import Retry
+from celery.utils.time import get_exponential_backoff_interval
+
+from aisync import celery_app, tasks
+from aisync.config import read_config
+from aisync.idempotency import require_idempotency_key
+from aisync.jsonlog import logging_config, request_id_var
+
+CFG = read_config({"APP_ENV": "ci", "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0"})
+
+
+@pytest.fixture
+def app():
+    app = celery_app.make_celery(CFG)
+    app.set_current()
+    return app
+
+
+def test_reliability_and_safety_settings(app):
+    c = app.conf
+    assert c.task_serializer == "json" and list(c.accept_content) == ["json"] and c.result_serializer == "json"
+    assert c.task_acks_late is True and c.task_reject_on_worker_lost is True and c.worker_prefetch_multiplier == 1
+    assert c.task_ignore_result is True and not c.result_backend  # prompts and answers are never stored in the broker
+    assert c.task_default_queue == "isolutions.aisync" and c.worker_max_tasks_per_child == 100
+    assert c.worker_hijack_root_logger is False and c.broker_connection_retry_on_startup is True
+    assert c.broker_transport_options["socket_connect_timeout"] <= 3
+
+
+def test_visibility_timeout_exceeds_the_longest_unacknowledged_period(app):
+    # Redis-type brokers redeliver after visibility_timeout. A shorter value makes a healthy long task run twice.
+    longest = app.conf.task_time_limit + celery_app.RETRY_BACKOFF_MAX_SECONDS
+    assert app.conf.broker_transport_options["visibility_timeout"] > longest
+    assert app.conf.task_soft_time_limit < app.conf.task_time_limit
+
+
+def test_broker_url_is_not_exposed_through_task_or_log_defaults(app):
+    assert "change-me-test" not in repr(CFG)
+
+
+@pytest.mark.parametrize(
+    "key", ["", "short", "x" * 129, "has space in it......", "semi;colon;;;;;;;;;", None, 12345678901234567]
+)
+def test_bad_idempotency_keys_are_refused(key):
+    with pytest.raises(ValueError, match="idempotency_key"):
+        require_idempotency_key(key)
+
+
+def test_good_idempotency_key_is_accepted():
+    assert require_idempotency_key("order-7f3a9c1e:post_stock") == "order-7f3a9c1e:post_stock"
+
+
+def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch("aisync.tasks.require_idempotency_key", wraps=require_idempotency_key) as check:
+        with pytest.raises(ValueError, match="idempotency_key"):
+            tasks.mock_ai.apply(kwargs={"idempotency_key": "short", "text": "x"}).get()
+        check.assert_called_once_with("short")  # ValueError is not in autoretry_for: exactly one attempt
+        assert tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x"}).get() is None
+
+
+def _flaky_task(app, error: type[Exception]):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+
+    @app.task(name=f"test.raises_{error.__name__}", **tasks.RETRY_POLICY)
+    def flaky() -> None:
+        raise error
+
+    return flaky
+
+
+def test_transient_errors_are_retried_with_a_capped_jittered_countdown(app):
+    # Celery's eager mode raises one Retry and stops, so it cannot show "retry until exhausted".
+    # That needs a real worker and broker: slice 7 (CI). Here we prove the arguments our policy hands to retry().
+    flaky = _flaky_task(app, tasks.TransientError)
+    with mock.patch.object(flaky, "retry", side_effect=Retry()) as retry, pytest.raises(Retry):
+        flaky.apply().get()
+    kwargs = retry.call_args.kwargs
+    assert isinstance(kwargs["exc"], tasks.TransientError)
+    assert flaky.max_retries == celery_app.MAX_RETRIES  # the retry budget lives on the task itself
+    assert 0 <= kwargs["countdown"] <= celery_app.RETRY_BACKOFF_MAX_SECONDS
+
+
+def test_non_transient_errors_are_never_retried(app):
+    flaky = _flaky_task(app, KeyError)
+    with mock.patch.object(flaky, "retry") as retry, pytest.raises(KeyError):
+        flaky.apply().get()
+    retry.assert_not_called()
+
+
+def test_backoff_doubles_up_to_the_cap_and_jitter_stays_inside_it():
+    p = tasks.RETRY_POLICY
+    plain = [get_exponential_backoff_interval(p["retry_backoff"], n, p["retry_backoff_max"], False) for n in range(10)]
+    assert plain[:4] == [2, 4, 8, 16] and max(plain) == celery_app.RETRY_BACKOFF_MAX_SECONDS
+    jittered = {
+        get_exponential_backoff_interval(p["retry_backoff"], 5, p["retry_backoff_max"], True) for _ in range(200)
+    }
+    assert len(jittered) > 1 and all(0 <= x <= 64 for x in jittered)  # random inside [0, 2*2**5]: retries spread out
+
+
+def test_retry_policy_has_exponential_backoff_with_jitter_and_a_cap():
+    p = tasks.RETRY_POLICY
+    assert p["retry_backoff"] and p["retry_jitter"] is True
+    assert p["retry_backoff_max"] == celery_app.RETRY_BACKOFF_MAX_SECONDS and p["max_retries"] == celery_app.MAX_RETRIES
+    assert p["autoretry_for"] == (tasks.TransientError,)  # only transient errors are retried
+
+
+@pytest.fixture
+def quiet_celery_loggers():
+    yield
+    for name in ("celery.app.trace", "celery.worker.strategy"):
+        logging.getLogger(name).setLevel(logging.NOTSET)
+
+
+def test_celery_lines_that_print_arguments_and_results_are_switched_off(quiet_celery_loggers):
+    logging.config.dictConfig(logging_config("INFO"))
+    for name in ("celery.app.trace", "celery.worker.strategy"):
+        assert not logging.getLogger(name).isEnabledFor(logging.ERROR)
+
+
+def test_task_log_lines_carry_request_id_and_never_arguments(caplog):
+    task = SimpleNamespace(name="aisync.mock_ai", request=SimpleNamespace(request_id="abcd1234efgh5678"))
+    with caplog.at_level(logging.INFO, logger="aisync.task"):
+        tasks._on_start(task_id="t-1", task=task)
+        assert request_id_var.get() == "abcd1234efgh5678"
+        tasks._on_failure(task_id="t-1", exception=ValueError("customer prompt text"), sender=task)
+        tasks._on_finish(task_id="t-1", task=task, state="FAILURE")
+    assert request_id_var.get() == "-"  # context restored after the task
+    lines = [vars(r) for r in caplog.records if r.name == "aisync.task"]
+    assert [x["msg"] for x in lines] == ["task started", "task failed", "task finished"]
+    assert lines[1]["error"] == "ValueError" and "customer prompt text" not in str(lines)
