@@ -1,0 +1,4 @@
+# Reviewed Gitleaks false positives. One fingerprint per line; each needs a reason. Never add a real secret here.
+# 18 Dec 2026 (Claude, T01 slice 2): the literal class name "Ed25519PrivateKey" in a list of FORBIDDEN strings.
+# The test asserts Django source never mentions signing material (ADR-37); it is not a key.
+0d136d7f30bff7419214cd7fdef7ff5a3444c781:services/core/tests/test_boundaries.py:generic-api-key:6
