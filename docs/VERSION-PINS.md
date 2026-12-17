@@ -31,7 +31,7 @@ Rules: exact versions live in lockfiles (`poetry.lock`, `bun.lock`); manifests u
 | 10 | 15-minute idle logout, stays revoked | PASS | PASS |
 | 11 | Refresh rotation; reused refresh token rejected (blacklist) | PASS | PASS |
 | 12 | Version report | PASS | PASS |
-Result: **12/12 on both.** A second run with `DeprecationWarning` and `PendingDeprecationWarning` treated as errors also passed 12/12 on both: the exercised paths use no deprecated Django 6.1 APIs.
+Result: **12/12 on both** (rev 2). After PR #3 review, 2 refresh tests were added (deleted user → 401 not 500; deactivated user cannot refresh): **14/14 on both**, normal and strict-warnings modes, re-run 17 Dec 2026. A second run with `DeprecationWarning` and `PendingDeprecationWarning` treated as errors also passed 12/12 on both: the exercised paths use no deprecated Django 6.1 APIs.
 
 **Not covered by the spike (do not assume):** Python 3.14; Django Channels; Celery; Valkey; our real models and permission rules; PostgreSQL row-level security (T06); production security settings and HTTPS; load. Passing tests show the exercised behaviour works; they do not make simplejwt "supported" on Django 6.x.
 
@@ -98,16 +98,16 @@ Permissive (BSD/MIT/Apache/ISC): Django, DRF, simplejwt, FastAPI, Pydantic, Cele
 ## 5. NOT VERIFIED / not done
 Azure PostgreSQL versions and price (O07, no purchase); EAS fees; Docker Desktop terms; real device inventory; Python 3.14; Valkey + Celery; Channels; every runtime installation of the mobile stack (T03).
 
-## 6. Decisions for Sathvik (recommendation first)
-| ID | Decision | Recommendation |
+## 6. Decisions (Sathvik review of revision 2, 17 Dec 2026)
+| ID | Decision | Outcome |
 |---|---|---|
-| D1 | Django version | **Adopt 6.1.4** with R1–R5 accepted; fallback 5.2 LTS; 6.2 LTS later |
-| D2 | Cache/broker | **Valkey 9.2 conditional.** T01 acceptance: a Celery 5.7 worker on Valkey 9.2 (redis-py 8.2.1) passes task run, retry with backoff, ETA/countdown, and survives a broker restart without losing an acknowledged task. If it fails, review Redis 8 licensing or use Redis in a way you approve |
-| D3 | Runtimes | Python 3.13, Node 24 LTS, PostgreSQL 17 |
-| D4 | Mobile stack | Expo SDK 58 via `expo install` |
-| D5 | Real-device build path | Android Studio + SDK (free) and a real phone first; iOS via Xcode 26.4+ (free, ~40 GB) or EAS after a cost check. Decide before T03 |
-| D6 | Device matrix (N12/O13) | Expo minimums plus 1 low-end Android (≤3 GB RAM) + 1 iPhone; Mama confirms real client phones |
-| D7 | NFR targets N01–N20 (T27) | Keep as proposed hypotheses |
-| D8 | Poetry replaces uv for Python projects | Approved by Sathvik; CI updated in this PR |
+| D1 | Django version | **Approved:** Django 6.1.4 is the V1 baseline; compatibility risk accepted subject to R1–R5 mitigations. Spike kept as a permanent regression suite; Django 5.2 LTS kept as a verified fallback (suite runs on both); evaluate 6.2 LTS when stable and ecosystem-compatible |
+| D2 | Cache/broker | **Conditionally approved: Valkey 9.2.** T01 acceptance: a Celery 5.7 worker on Valkey 9.2 (redis-py 8.2.1) passes task run, retry with backoff, ETA/countdown, acknowledgement (late ack: a task is not lost if the worker dies mid-task), worker recovery after kill/restart, broker restart, and duplicate-processing safety (a re-delivered task has no double effect, via idempotency key). If it fails, review Redis 8 licensing or use Redis in a way you approve |
+| D3 | Runtimes | **Approved:** Python 3.13, Node 24 LTS (tooling only), PostgreSQL 17 |
+| D4 | Mobile stack | **Approved:** Expo SDK 58 with Expo-managed compatible dependencies (`expo install`) |
+| D5 | Real-device build path | **Approved:** local-first, install on demand. Expo Go on a physical phone for the first previews; install Xcode / Android SDK only when a task needs them; EAS cloud builds only after a cost check and separate approval |
+| D6 | Device matrix (N12/O13) | **Pending Mama.** Proposal: Expo minimums plus 1 low-end Android (≤3 GB RAM) + 1 iPhone. Does not block backend work (T01, T02, T04–T06); must be answered before T03 device acceptance |
+| D7 | NFR targets N01–N20 (T27) | **Approved as provisional engineering acceptance criteria.** Production readiness needs measured evidence |
+| D8 | Poetry replaces uv for Python projects | **Presented, awaiting Sathvik's confirmation** (see PR #3 report). Poetry itself is approved by Sathvik's separate instruction; D8 records that choice formally |
 
 Question for Mama (Hinglish): "Mama, aapke clients ke paas kaunse phones hain — Android ya iPhone? Sabse purana/sasta phone kaunsa hai jo log use karte hain? Kya network kabhi kabhi jaata hai?"

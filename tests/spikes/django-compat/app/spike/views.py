@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import (
@@ -28,7 +29,10 @@ class LoginSerializer(TokenObtainPairSerializer):
 class RefreshSerializer(TokenRefreshSerializer):
     def validate(self, attrs):
         token = RefreshToken(attrs["refresh"])  # raises TokenError if bad, expired or blacklisted
-        user = get_user_model().objects.get(pk=token["user_id"])
+        # Fail closed with a generic 401: deleted or deactivated users must not refresh (never a 500).
+        user = get_user_model().objects.filter(pk=token.get("user_id"), is_active=True).first()
+        if user is None:
+            raise AuthenticationFailed("Session is not valid.")
         load_active_session(token.get("sid"), token.get("epoch"), user)
         return super().validate(attrs)
 

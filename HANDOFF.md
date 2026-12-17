@@ -4,15 +4,15 @@
 | Field | Value |
 |---|---|
 | Updated | 2026-12-17 IST by Claude Code (Opus 5.5) |
-| Milestone / task | M0 foundation pending PR merges (#1 T00g, #2 T00h); T00.2 version pins rev 2 (O11) + Django 6.1 spike on `chore/S0-version-pins` (PR #3), awaiting approval D1–D8 in docs/VERSION-PINS.md; T00.3 `/mobile-preview` skill + docs |
-| Branch / latest commit | `chore/T00g-session-workflow` (see PR) on top of `main` @ `49d5665`. Repo: https://github.com/Sathvik1533/isolutions-textile-erp (PUBLIC, `main` protected: hygiene + actionlint + Gitleaks required, no force-push/deletion) |
-| This session's changes | `AGENTS.md` (concise session discipline, API style), `docs/ENGINEERING-WORKFLOWS.md` §13–14, `docs/DECISIONS.md` ADR-25/26/27, `docs/AGENT-TOOLKIT.md` (claude-mem, graphify, overlap table), `docs/TASKS.md`, `docs/PROGRESS.md`, `.graphifyignore`, `.claude/settings.json` (claude-mem). Outside repo: `~/.claude/skills/{resume-development,session-handoff}` extended; `~/.claude-mem/{telemetry,settings}.json`; graphify upgraded 0.9.75 → 0.9.110 |
-| Decisions | ADR-17 … ADR-35 |
-| Tests actually run | unit tests 12/12 OK; `scripts/check_repo.py` 5/5 PASS; `claude plugin list` (all enabled); CI on `main` @ 49d5665: CI ✔, Security ✔ |
+| Milestone / task | M0 foundation; T00.2 rev 2 reviewed by Sathvik: D1–D7 approved (D6 pending Mama, non-blocking), D8 (Poetry) presented and awaiting confirmation; feature↔task map (STAGES.md) awaiting confirmation. PRs #1→#2→#3 reviewed, not merged. T00.2 not closed. T01 NOT started |
+| Branch / latest commit | `chore/S0-version-pins` (PR #3, stacked on #2 → #1 → `main` @ `49d5665`). Repo: https://github.com/Sathvik1533/isolutions-textile-erp (PUBLIC, `main` protected) |
+| This session's changes | Approvals recorded in docs/VERSION-PINS.md §6, DECISIONS ADR-29/31/34, TASKS T01 acceptance; PR #3 review fix: refresh for deleted user returned 500 → now generic 401, explicit inactive-user check on refresh, +2 regression tests |
+| Decisions | ADR-17 … ADR-36 |
+| Tests actually run | `tests/spikes/django-compat/run_spike.sh`: 14/14 on Django 6.1.4 and 5.2.20, normal and DeprecationWarning=error modes (17 Dec 2026); PR #1–#3 required checks green before this commit |
 | NOT RUN | Claude-Mem first capture (next session); graphify graph build (deferred until code exists, M1); `/hooks` check that ECC hooks are off (next session); real use of other new plugins |
 | Known issues / blockers | Commit `cf358cb` on `main` shows a college email (force-push rewrite blocked; Sathvik to decide). GitHub MCP token invalid (`gh` used). Business decisions O01–O16 open. Mama has not reviewed the public release of internal docs. |
 | Uncommitted changes | None after this commit |
-| **Exact next action** | 0) Sathvik answers D1–D8 in docs/VERSION-PINS.md (esp. D1: accept Django 6.1 risks R1–R5) (and asks Mama the device question). 1) Sathvik reviews/merges PR #1, then PR #2, then the S0 PR. 2) New session: `/hooks` → confirm no `ecc` hooks; confirm Claude-Mem worker starts. 3) After approval, start M1 task **T01** using the approved pins (local monorepo scaffold: Django core + FastAPI ai-sync + Postgres/Redis Docker Compose, health checks, first real CI jobs) — wait for approval before starting. |
+| **Exact next action** | 1) Sathvik confirms D8 and the feature↔task map. 2) Merge #1 → #2 → #3 with merge commits (not squash: the PRs are stacked). 3) Close T00.2, update this checkpoint. 4) Start T01 in a fresh session via `/resume-development` on `feat/T01-local-foundation` |
 
 ## What to tell Mama
 One app ecosystem: desktop Textile ERP on SQL Server; cloud PostgreSQL for read models and app-owned data; Android/iOS React Native Expo; React TypeScript website. One identity, one permission model, one reporting contract, shared preferences and AI credits. Desktop source remains authoritative. Bidirectional sync is **data ownership aware**, not unrestricted database mirroring. Mobile reports are read-only; AI Smart Entry saves verified application-owned drafts/approved spreadsheet staging, not posted ERP stock. ERP write commands stay disabled until signed transaction contract and parity/security tests.

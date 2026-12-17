@@ -68,3 +68,18 @@ def test_refresh_rotates_and_reuse_is_rejected(user):
     assert reuse.status_code == 401  # blacklisted after rotation
     bearer(c, r1.data["access"])
     assert c.get("/api/v1/ping/").status_code == 200  # new pair keeps the same session
+
+
+def test_refresh_rejected_for_deactivated_user(user):
+    refresh = login(APIClient()).data["refresh"]
+    user.is_active = False
+    user.save()
+    response = APIClient().post("/api/v1/auth/refresh/", {"refresh": refresh}, format="json")
+    assert response.status_code == 401
+
+
+def test_refresh_for_deleted_user_is_401_not_500(user):
+    refresh = login(APIClient()).data["refresh"]
+    user.delete()
+    response = APIClient().post("/api/v1/auth/refresh/", {"refresh": refresh}, format="json")
+    assert response.status_code == 401
