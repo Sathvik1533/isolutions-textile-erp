@@ -23,3 +23,11 @@ Latest revision: documented confirmed domain ownership/redirect strategy, specif
 | NOT RUN | actionlint locally (binary download blocked by local permission policy; runs in CI); all GitHub Actions runs (repo not yet pushed); branch protection (repo not yet created) |
 | Blockers | GitHub MCP bad credentials (using gh CLI); repo visibility confirmation; O01–O16 unchanged |
 | Next | M1 task proposal after M0 review (see HANDOFF) |
+
+## 2026-12-17 — T00g session discipline + memory tools
+| Field | Value |
+|---|---|
+| Status | Implemented on branch `chore/T00g-session-workflow` (PR pending review) |
+| Actually run | `claude plugin list` → claude-mem 17.13.0 enabled (project); `graphify --version` → 0.9.110; `~/.claude-mem/telemetry.json` enabled=false written before install; skill frontmatter checks OK; `scripts/check_repo.py` PASS; unit tests 12/12 OK |
+| NOT RUN | First Claude-Mem capture/injection (starts next session); graphify graph build (deferred to first code in M1 — no code yet); ECC-hooks-off confirmation via `/hooks` in a new session |
+| CI on PR #1 | repo hygiene ✔, actionlint ✔, Gitleaks ✔, dependency review ✔ (after enabling the dependency graph — first run failed `Forbidden`) |

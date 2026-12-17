@@ -28,3 +28,5 @@ Commit, build number, runtime version, image digest, schema migration version, A
 | `docker.yml` | Skips until a Dockerfile exists | buildx build, no push |
 | `deploy.yml` | Manual only, gated by `DEPLOY_ENABLED` + protected environment; no deploy steps | Placeholder for T24 (staging) and EAS preview |
 All actions pinned to full commit SHAs; Dependabot proposes updates. Scripts expected per package (`lint`, `typecheck`, `test`) are set at scaffold time (T01/T03).
+
+Repo setting required: **Dependabot alerts / dependency graph enabled** (Settings → Code security). Without it, `dependency-review` fails with `Forbidden`. Enabled on 2026-12-17.

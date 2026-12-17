@@ -21,14 +21,16 @@ Every PR maps task + NFR ID(s), provides actual test/scan/device evidence or NOT
 ## Shared engineering protocol (added M0, 17 Dec 2026) — applies to Claude, Codex and any assistant
 GitHub is the source of truth. No assistant may depend on chat memory. Everything needed to continue lives in the repo.
 
-### Session start (every assistant, every time)
-1. `git status`, `git branch --show-current`, `git log --oneline -5`, `git stash list`.
-2. Read the **Engineering checkpoint** at the top of [HANDOFF.md](HANDOFF.md), then [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/TASKS.md](docs/TASKS.md).
-3. If there are uncommitted changes you did not make: **stop and ask**. Never reset, stash, overwrite or "clean up" another assistant's work.
-4. Confirm the task ID with the human before writing code. Read only the docs that task needs.
+### Session discipline (one bounded task per session; never mix unrelated features)
+**Start** (Claude: `/resume-development`; Codex: [ENGINEERING-WORKFLOWS.md §14](docs/ENGINEERING-WORKFLOWS.md#14-resume-development)):
+1. `git status`, current branch, `git log --oneline -5`, `git stash list`. Uncommitted work you did not create → stop and ask; never reset/overwrite it.
+2. Read the **Engineering checkpoint** at the top of [HANDOFF.md](HANDOFF.md) and the task row in [docs/TASKS.md](docs/TASKS.md).
+3. Only if useful: code map (`graphify-out/GRAPH_REPORT.md` / `graphify query`), session memory (Claude-Mem search). Then open the real source files.
+4. Pick model tier and the 1–3 tools this task needs. Define scope + acceptance criteria. Work on `<type>/<task-id>-<name>`; `main` is protected (PR + green CI).
 
-### Session end (or before a context/usage limit)
-Update the HANDOFF.md checkpoint: milestone + task ID, branch + latest commit, files changed, decisions, tests run with **actual** results, known defects/blockers, uncommitted changes, and the **exact next action**. Commit it on the task branch.
+**End** (Claude: `/session-handoff`; Codex: [§13](docs/ENGINEERING-WORKFLOWS.md#13-session-handoff)): run tests/gates and record actual results → update PROGRESS/TASKS (DECISIONS only if a decision changed; LEARNING/DATA-FLOWS if relevant) → refresh the graph if structure changed → commit (completed or labelled `wip:`) → update the HANDOFF checkpoint (task, branch, commit, files, tests, blockers, uncommitted changes, **exact next action**).
+
+**Authority**: GitHub, source code, accepted decisions and verified tests are the truth. Memory tools and knowledge graphs are hints that can be stale — verify before acting. Never let them capture secrets, credentials, customer records or backups (wrap sensitive text in `<private>…</private>`; `.graphifyignore` excludes such files). Local storage only; no cloud sync or telemetry without approval.
 
 ### Feature discipline
 Requirement → acceptance criteria → relevant architecture → small task → automated tests → security/performance checks → human review → commit + docs. One bounded task or vertical slice at a time. No new frameworks, abstractions or services without a real requirement. Code that runs is not "done" — see Definition of done.
@@ -53,6 +55,9 @@ Escalate one tier after two failed attempts on the same problem, or on real arch
 
 ### Production patterns
 Use a pattern only when a real failure mode needs it (retry with backoff + jitter, idempotency keys, circuit breaker, timeouts, outbox, optimistic concurrency, cursor pagination, rate limits, RBAC/tenant isolation, correlation IDs, feature flags, health/readiness, etc.). Naming a pattern is not evidence. Each implemented pattern gets an entry in docs/PRODUCTION-PATTERNS.md: problem, why, files, textile scenario, failure behaviour, trade-offs, automated test, NFR IDs.
+
+### API style
+REST (DRF + FastAPI, versioned `/api/v1`) is the V1 API. WebSocket only for real-time needs: permission changes, account deactivation, session revocation, operational status — with polling as the fallback. The backend still checks permissions on every request; a missed or delayed event must never grant access. GraphQL deferred (ADR-25).
 
 ### Django ↔ FastAPI ↔ Celery rules
 - Django/DRF owns business rules, auth, permissions, reporting, billing and **its tables and migrations**. FastAPI never writes Django-owned tables directly; it calls versioned Django APIs.
