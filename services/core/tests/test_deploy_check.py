@@ -10,7 +10,8 @@ def test_production_settings_pass_django_deploy_check():
     env = {
         "PATH": os.environ["PATH"],
         "APP_ENV": "production",
-        "DJANGO_SECRET_KEY": "k9$Zp2!vQ7xL4@mR8#tW1&yB6^nC3*hD5(fG0)jS" * 2,
+        # Django W009 needs >= 50 chars and >= 5 distinct ones; low entropy on purpose so secret scanners stay quiet
+        "DJANGO_SECRET_KEY": "fake-test-value-not-a-secret-" * 3,
         "DJANGO_ALLOWED_HOSTS": "api.example.test",
         "DATABASE_URL": "postgresql://u:realpassword@db.example.test:5432/d",
     }
