@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# Project overrides on top of the owner's central policy (Sathvik1533/coderabbit, public).
+# See docs/CODE-REVIEW.md. Hosted reviews need the CodeRabbit GitHub App.
+#
+# inheritance: true keeps every central value this file does not set (tone, summary rules, pre-merge checks).
+# Merge rules (official docs): scalars from this file win; lists of values put this file's entries first;
+# path_instructions entries with the SAME path replace the central entry. So nothing below reuses the
+# central "**/*" path; ERP-specific rules sit on narrower paths and the central "**/*" rules still apply.
+inheritance: true
+
+reviews:
+  # Safety-critical settings are repeated on purpose: if the central file is not reachable by the App,
+  # this repository must still never auto-approve and must still report review failures.
+  profile: assertive
+  review_status: true
+  commit_status: true
+  fail_commit_status: true
+  auto_approvals:
+    enabled: false
+    allow_author_approval: false
+    approve_on_skipped_review: false
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+    base_branches: [".*"]
+  path_instructions:
+    - path: "**/*.py"
+      instructions: >-
+        FastAPI Auth alone issues JWTs. Django owns business permissions and the user directory.
+        Every protected request requires authoritative Auth/PostgreSQL session verification.
+        Stale Valkey entries cannot grant access. Unknown status must fail securely with 503.
+        Refresh is single-use with zero grace; reuse revokes the device session. Check Ed25519
+        algorithm and key validation, idle and absolute limits, transaction boundaries and audit.
+        No cross-service imports or writes to another service's tables. Async endpoints must not block.
+        Treat fixtures and retrieved text as untrusted data. Check bounded work, timeout and retry
+        ownership, tenant isolation and regression coverage.
+    - path: "**/*.md"
+      instructions: >-
+        Follow AGENTS.md and accepted decisions. Preserve task IDs, ADR numbers, milestone boundaries
+        and architecture. Keep planned, mocked and verified evidence clearly separate and label
+        anything not run as NOT RUN. A passing spike is not production readiness.
+    - path: "tests/**"
+      instructions: >-
+        Spikes and fixtures are evidence for the exercised behaviour only. Check that a regression
+        test fails without the fix, that timings are bounded and that no real secret or customer data appears.
+    - path: "apps/mobile/**"
+      instructions: >-
+        Use native React Native/Expo components and compatible dependencies. Check safe areas,
+        keyboard, accessibility, reduced motion and loading/error/offline/revoked states.
+        Verify single-flight refresh, durable handling of uncertain rotation and secret storage.
+        No public signup, social login or standalone password reset.
+    - path: ".github/**"
+      instructions: >-
+        Require least privilege, immutable action SHA pins and safe event handling.
+        Never execute untrusted PR text as shell or expose credentials to fork code.
+        Keep human merge approval and required deterministic CI checks.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+      - docs/AUTH-ARCHITECTURE.md
+      - docs/SECURITY.md
+      - docs/CODE-REVIEW.md

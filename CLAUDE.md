@@ -1,4 +1,7 @@
 # Claude Code — project instructions
+
+**Resuming after the Codex takeover** — Read the latest takeover checkpoint at the top of HANDOFF.md first. It records completed PR merges, the public central CodeRabbit policy, known Codex edits and the unresolved Agent billing gate. Do not resume an older chat plan before reconciling it with that checkpoint.
+
 Read README.md, AGENTS.md, docs/DECISIONS.md and docs/PROGRESS.md first. For any task consult PRD.md and the relevant domain/architecture/gates file. Reference snapshots are historical detailed requirements; do not treat older conflicting proposals as current commands.
 - Work in small approved tasks, one vertical slice at a time; write plan, implement, test, report diff and update progress. No fabricated test results, no blanket rewrites or silent scope changes.
 - Mobile-first React Native Expo TypeScript; Django/DRF owns business logic, reporting, billing, RBAC/tenant isolation and the user directory; FastAPI auth service is the sole JWT issuer and session owner (ADR-37, docs/AUTH-ARCHITECTURE.md); FastAPI AI and sync ingestion; PostgreSQL 17 (one cloud engine, no MySQL in V1; ADR-38/39), Valkey (cache, not session authority), Celery. Local first. Azure VM + managed PG primary, Supabase alternative. Never purchase or deploy without approval.
@@ -19,3 +22,6 @@ Read NFR-SLO, MOBILE-ENGINEERING, CICD, TEST-STRATEGY, PRIVACY-COMPLIANCE, OBSER
 - Start: follow AGENTS.md "Session start"; read the HANDOFF.md checkpoint. End: run `/session-handoff` (or follow docs/ENGINEERING-WORKFLOWS.md §13).
 - Custom personal skills: `/engineering-mentor`, `/explain-code`, `/trace-data-flow`, `/production-patterns`, `/ai-feature-review`, `/model-advisor`, `/production-check`, `/session-handoff`, `/resume-development`, `/premium-frontend`. General workflows use native plugins (review: `/review-pr`; debugging: superpowers; design review/drift: EGM; security: built-in `/security-review`) — see docs/AGENT-TOOLKIT.md. Their portable equivalents are in docs/ENGINEERING-WORKFLOWS.md — the repo, not the skill, is the source of truth for project rules.
 - Teaching explanations to Sathvik: simple plain English (ADR-19).
+
+## CodeRabbit review integration
+Repository settings and validation are implemented in .coderabbit.yaml and .github/workflows/coderabbit.yml. Follow [the shared review workflow](docs/CODE-REVIEW.md). Hosted activation remains unverified until a real review is recorded. Claude and Codex must verify findings, record the reviewed SHA and preserve human merge approval. CLI absence does not block development.

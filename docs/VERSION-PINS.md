@@ -91,7 +91,9 @@ Result: **12/12 on both** (rev 2). After PR #3 review, 2 refresh tests were adde
 | Python | 3.13.x | EOL 2029-10; Homebrew locally, `actions/setup-python` in CI, `python:3.13-slim` for images |
 | Django | **6.1.4** (conditions R1–R5); fallback 5.2.20 LTS; future 6.2 LTS | BSD-3 |
 | djangorestframework | 3.18.3 | BSD-3 |
-| djangorestframework-simplejwt | 5.5.1 | MIT. Session revocation store is our own table (SECURITY.md) |
+| ~~djangorestframework-simplejwt~~ | **removed (ADR-37)** | Do not install. Django verifies tokens; the FastAPI auth service issues them. Session state lives in PostgreSQL `auth` schema |
+| PyJWT[crypto] / cryptography | 2.15.1 / 51.0.1 | MIT / Apache-2.0 OR BSD-3. Used by `services/auth` (sign) and `services/core` (verify). EdDSA allowlist only. Checked on PyPI 17 Dec 2026; exact pins come from each `poetry.lock` |
+| httpx | 0.29.0 | BSD-3. Service-to-service HTTP client with explicit timeouts |
 | psycopg[binary,pool] | 3.3.10 | LGPL-3.0; unmodified dependency use is fine |
 | Celery | 5.7.0 | BSD-3; compatibility with Valkey proven in T01 |
 | redis-py | 8.2.1 | MIT; client for Valkey/Redis |
@@ -119,7 +121,7 @@ Web (React 19.3.x, Vite 8.4, Tailwind 4.3, Playwright 1.66) are candidates, pinn
 Supported devices from Expo SDK 58: Android 7+, iOS 16.4+, Xcode 26.4+, Node ≥22.13. bun 1.3.11 (CI) — upgrade only via PR.
 
 ## 4. Licences (summary)
-Permissive (BSD/MIT/Apache/ISC): Django, DRF, simplejwt, FastAPI, Pydantic, Celery, redis-py, Poetry, React, React Native, Expo, Reanimated, TanStack, Jest, Ruff, mypy, Playwright. LGPL-3.0: psycopg (unmodified use OK). Valkey BSD-3. PostgreSQL licence permissive. Redis 8 tri-licence needs a deliberate review; Redis ≤7.2 is end of life. CI dependency review denies AGPL/SSPL packages (not images). **Docker Desktop licence NOT VERIFIED** (check docker.com/pricing or use Colima/OrbStack; servers use Docker Engine). Fonts/icons/images: none chosen yet (palette/logo pending, O06).
+Permissive (BSD/MIT/Apache/ISC): Django, DRF, PyJWT, cryptography, httpx, FastAPI, Pydantic, Celery, redis-py, Poetry, React, React Native, Expo, Reanimated, TanStack, Jest, Ruff, mypy, Playwright. LGPL-3.0: psycopg (unmodified use OK). Valkey BSD-3. PostgreSQL licence permissive. Redis 8 tri-licence needs a deliberate review; Redis ≤7.2 is end of life. CI dependency review denies AGPL/SSPL packages (not images). **Docker Desktop licence NOT VERIFIED** (check docker.com/pricing or use Colima/OrbStack; servers use Docker Engine). Fonts/icons/images: none chosen yet (palette/logo pending, O06).
 
 ## 5. NOT VERIFIED / not done
 Azure PostgreSQL versions and price (O07, no purchase); EAS fees; Docker Desktop terms; real device inventory; Python 3.14; Valkey + Celery; Channels; every runtime installation of the mobile stack (T03).

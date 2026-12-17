@@ -55,3 +55,6 @@ _None recorded yet._
 3. Check the final files against the approved security commit with `git diff --stat cf7d4f7 669bc1c`. Empty output means identical files. The merge history differs.
 
 Check question — Why do we still verify the tests on main after a PR passes?
+
+## CodeRabbit setup — taught, unchecked
+Configuration tells the reviewer what to inspect. The GitHub App performs reviews. The Actions job checks the configuration format. A valid file does not prove a review happened. Check question — What evidence proves CodeRabbit reviewed the latest code?

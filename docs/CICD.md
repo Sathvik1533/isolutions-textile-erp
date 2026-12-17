@@ -32,3 +32,6 @@ All actions pinned to full commit SHAs; Dependabot proposes updates. Scripts exp
 Poetry (D8, approved): each service has `pyproject.toml` + committed `poetry.lock`; CI runs `poetry check --lock` then `poetry install`; pip-audit is a dev dependency of each service and runs in CI. Production images use a multi-stage build (Poetry only in the builder stage, `poetry install --only main --no-root`, runtime copies the `.venv`); Poetry never ships at runtime. Until services exist the Python jobs show **skipped**, which is not a passed service-level test. Auth-contract and fallback (Django 5.2) suites per AUTH-ARCHITECTURE run once `services/core` and `services/auth` exist (T01/T04).
 
 Repo setting required: **Dependabot alerts / dependency graph enabled** (Settings → Code security). Without it, `dependency-review` fails with `Forbidden`. Enabled on 2026-12-17.
+
+## CodeRabbit
+See [the shared review workflow](CODE-REVIEW.md). The GitHub App supplies review comments. The CodeRabbit configuration workflow validates settings only. Hosted activation is unverified.

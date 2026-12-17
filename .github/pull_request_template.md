@@ -33,3 +33,6 @@
 - [ ] docs/PROGRESS.md updated
 - [ ] HANDOFF.md checkpoint updated
 - [ ] docs/LEARNING.md / DATA-FLOWS.md updated if a concept or flow was introduced
+
+## CodeRabbit evidence
+Reviewed commit and review URL, or NOT RUN with reason. List verified findings, fixes, false positives and tracked debt. Follow docs/CODE-REVIEW.md.

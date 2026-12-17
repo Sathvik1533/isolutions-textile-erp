@@ -67,3 +67,19 @@ Research only; no installs or builds. Sources: PyPI, npm registry, endoflife.dat
 | #3 | 669bc1c6eadccfd24d00a9e64fb1375e9f07ac69 | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086741648) | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086741669) |
 
 [Final auth suite](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086742309) passed 87/87 four times (Django 6.1.4 and 5.2.20, normal and deprecation errors, 61 warnings each). Service jobs skipped. Dependency review ran on PRs only. CodeRabbit review unavailable. [Debt register](TECH-DEBT.md) assigns 12 lint findings and one typing finding to T01/T04. M0 remains open for T27 approvals. Local backend work can proceed. No paid infrastructure, deployment or migrations. Token usage unavailable.
+
+### T00 — shared CodeRabbit setup (N08, N13)
+Added repository-wide V2 settings, a schema validation workflow and Claude/Codex review instructions. Hosted review activation NOT VERIFIED. Installation inspection returned 403 for the current token. No paid plan, secrets, merge or production change. Rollback by removing configuration and guidance.
+
+Validation — official V2 JSON schema PASS; workflow YAML and least-privilege assertions PASS; repository hygiene PASS; 12 script tests PASS; git diff --check PASS. Hosted Actions/actionlint and actual CodeRabbit review NOT RUN for these uncommitted files.
+
+### 18 Dec 2026 — Claude takeover checkpoint
+Updated HANDOFF.md and CLAUDE.md to preserve completed T00.2 security work and merges, open PR #4, the pending ERP CodeRabbit files, public central policy commit 9453b07 and the verified Agent billing blocker. T01 remains unstarted. No account automation or paid usage enabled. Pending changes remain uncommitted.
+
+### 18 Dec 2026 — PR #4 merge, PR #5 preparation and T01 prerequisites
+**PR #4** merged by merge commit `f0a7fe7` after hygiene, actionlint, secret scan and dependency review passed; CI and Security on main then passed. Review found no blocking defect. Restored in PR #5: the dropped NOT RUN items (HANDOFF), the stale Simple JWT pin row in VERSION-PINS (replaced by PyJWT 2.15.1, cryptography 51.0.1, httpx 0.29.0; verified on PyPI 17 Dec).
+**CodeRabbit:** the App is installed and commented on PR #4 but skips automatic review (fewer than 10 stars); that run predates the central policy and used defaults. No actual review exists. No paid feature, Autofix or automation enabled.
+**Docker (verified, development only):** Desktop 4.50.0, engine 28.5.1, Compose v2.40.3; `hello-world` passed; VM `aarch64`, 4 CPUs, 3.83 GiB, 1 GiB swap. No `k8s_` containers or kube config; Resource Saver NOT VERIFIED from files. `postgres:17.11/17.12`, `valkey/valkey:9.2.2`, `python:3.13.16-slim` publish linux/arm64 and linux/amd64 (Azure B2als v2 is AMD x86-64 = amd64; VM size availability and price NOT VERIFIED).
+**Host:** 8 GB Mac already used ~12.5 GB swap at baseline. Measurement runs must record `memory_pressure` and treat timings as noisy. Local Docker numbers do not prove Azure capacity.
+**Gate:** Docker licence eligibility not yet stated by Sathvik. T01 not started. See the Approved T01 plan in HANDOFF.md.
+**Update 18 Dec 2026 (after approvals):** Sathvik confirmed Docker Desktop Personal eligibility (owner statement) and approved merging PR #5 by merge commit. Resource Saver is "enable if available", not a blocker. Memory-pressure handling and the rule not to weaken acceptance criteria for local hardware limits are recorded in HANDOFF.md. A missing hosted CodeRabbit review does not block work when alternative review and required CI pass.
