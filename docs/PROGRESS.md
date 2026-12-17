@@ -30,3 +30,4 @@ Latest revision: documented confirmed domain ownership/redirect strategy, specif
 | Status | Implemented on branch `chore/T00g-session-workflow` (PR pending review) |
 | Actually run | `claude plugin list` → claude-mem 17.13.0 enabled (project); `graphify --version` → 0.9.110; `~/.claude-mem/telemetry.json` enabled=false written before install; skill frontmatter checks OK; `scripts/check_repo.py` PASS; unit tests 12/12 OK |
 | NOT RUN | First Claude-Mem capture/injection (starts next session); graphify graph build (deferred to first code in M1 — no code yet); ECC-hooks-off confirmation via `/hooks` in a new session |
+| CI on PR #1 | repo hygiene ✔, actionlint ✔, Gitleaks ✔, dependency review ✔ (after enabling the dependency graph — first run failed `Forbidden`) |
