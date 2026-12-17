@@ -83,6 +83,15 @@ def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
             claim.assert_called_once()
 
 
+def test_mock_ai_raises_transient_error_when_fail_times_not_reached(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch("aisync.tasks.claim_and_record_effect") as claim:
+        with pytest.raises((tasks.TransientError, Retry)):
+            tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x", "fail_times": 1}).get()
+        claim.assert_not_called()
+
+
 def _flaky_task(app, error: type[Exception]):
     app.conf.task_always_eager = True
     app.conf.task_eager_propagates = True
