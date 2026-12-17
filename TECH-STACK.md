@@ -1,15 +1,15 @@
 # V1 technology stack
-Selection is a design lock; version pinning occurs at M0 compatibility review.
+Selection is a design lock. Exact versions, support status and licence notes: [docs/VERSION-PINS.md](docs/VERSION-PINS.md) (revision 2, awaiting approval).
 | Layer | Selected | Why |
 |---|---|---|
 | Mobile | React Native + Expo + TypeScript, Expo Router; TanStack Query candidate; SQLite for bounded cache, SecureStore for tokens | Native UI, shared Android/iOS |
 | Web | React + TypeScript (Vite candidate) | Shared APIs and report metadata |
 | Desktop | C#/.NET WPF (confirm developer runtime) | Local ERP SQL Server authority |
-| Core | Django + DRF; Simple JWT plus revocable session store | One auth/permissions/reporting/billing authority |
-| Specialized | FastAPI + Pydantic | Sync ingress and AI orchestration; no second identity system |
-| Database | Local PostgreSQL dev; Azure PostgreSQL Flexible Server primary; SQLite device cache; SQL Server ERP | Portable relational storage and bounded client cache |
+| Core | Django (6.1 proposed; 5.2 LTS fallback; 6.2 LTS future) + DRF; Simple JWT plus our revocable session store | One auth/permissions/reporting/billing authority. Django owns authorization, reporting, billing and authoritative business rules |
+| Specialized | FastAPI + Pydantic | Approved AI, asynchronous and specialized sync workloads; no second identity system, no direct writes to Django-owned tables. Integrates with Django only through versioned authenticated HTTP contracts and background jobs |
+| Database | PostgreSQL 17 baseline; local PostgreSQL dev; Azure PostgreSQL Flexible Server primary; SQLite device cache; SQL Server ERP | Portable relational storage and bounded client cache |
 | Data access | Django ORM, psycopg, SQLAlchemy only where required | Stable DTOs and transaction ownership |
-| Cache/broker | Separate Redis logical services or instances, cache evictable, broker no eviction; PostgreSQL durable job ledger | Prevent cache eviction losing jobs |
+| Cache/broker | Redis-protocol service as two separate instances: cache (evictable) and broker (no eviction). **Valkey 9.2 conditionally approved** pending the T01 Celery check; Redis 8 only after a licence review. PostgreSQL durable job ledger | Prevent cache eviction losing jobs |
 | Workers | Celery for export, apply, AI document and reconciliation jobs | Bounded concurrency |
 | Sync | .NET Worker, transactional outbox plus Change Tracking for eligible masters | Outbound secure delivery, idempotency |
 | Runtime AI | Sarvam Saaras V4 candidate; Gemini 3.5 Flash-Lite candidate; Gemini Flash fallback; hosted Whisper/independent vetted model fallback; optional OCR | Benchmark before provider lock |
@@ -17,6 +17,8 @@ Selection is a design lock; version pinning occurs at M0 compatibility review.
 | Excel/PDF | OpenPyXL or XlsxWriter; PDF renderer chosen after parity tests; native/system print | Professional outputs |
 | Hosting | Linux VM Docker Compose, Nginx TLS, managed PG, Blob, company DNS | Cost-constrained pilot |
 | Testing | Pytest, JS unit/integration, mobile end-to-end tool selected M0, k6/Locust, pgbench | Evidence gates |
+| Python tooling | Poetry 2.x: `pyproject.toml` + `poetry.lock`, one independent environment per service (Django, FastAPI), Python 3.13, system Python never modified | Reproducible, isolated environments |
+| Node.js | Node 24 LTS as development/build tooling for Expo, Metro, bun and tests — **not** an ERP backend | Expo and web tooling need it; no business logic runs on Node |
 | Dev | Git, CI, local Compose, Claude Code plus optional review agents | Small traceable changes |
 No SQLGlot; no runtime T-SQL translation. No unreviewed tool/version adoption. Verify security support and licence terms, particularly Redis/Docker Desktop and store distribution.
 

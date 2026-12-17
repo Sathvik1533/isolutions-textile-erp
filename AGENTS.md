@@ -53,6 +53,10 @@ Before a significant task, rate complexity, number of services touched, security
 | Exceptional, repeated failure at the tier above | top tier (e.g. Fable) only if available and justified | top tier only if available |
 Escalate one tier after two failed attempts on the same problem, or on real architectural uncertainty. Never switch paid plans or assume a model is available — check what the account offers. Model names change; choose by tier, not by hard-coded version.
 
+### Naming and tooling
+- Milestone/stage (M0–M8) → features (AUTH, F03–F12, AI-01..03) ↔ tasks (T00–T36) → sessions (`<TaskID>.<n>`) → PRs (task ID in branch and title). Definitions: [STAGES.md](STAGES.md#execution-model-and-naming-revision-12). Never invent or renumber IDs.
+- Python projects use **Poetry** (`pyproject.toml` + `poetry.lock`, one environment per service, never touch system Python). JavaScript uses bun; Node is tooling only. Versions: [docs/VERSION-PINS.md](docs/VERSION-PINS.md).
+
 ### Implementation efficiency (minimum *sufficient* implementation)
 - Before new code: search for an existing component, service or utility and reuse it.
 - Simplicity never removes: approved architecture/PRD scope, security and tenant isolation, transactions and data integrity, idempotency, retries/circuit breakers/recovery, tests and acceptance criteria, accessibility, observability, AI guardrails, production gates, or an explanation the human asked for.
@@ -77,6 +81,7 @@ REST (DRF + FastAPI, versioned `/api/v1`) is the V1 API. WebSocket only for real
 ### Frontend rules (mobile + web)
 - Mobile: React Native + Expo + TypeScript, native components, virtualized/bounded lists (never render a whole report), Jest + React Native Testing Library, Maestro. Never install browser-only libraries (shadcn/ui, Aceternity, Magic UI, Framer Motion for web) into the native app.
 - Web: React + TypeScript; Tailwind + shadcn/ui where approved; Lucide icons; Motion only where it helps; Playwright.
+- Live preview: use `/mobile-preview` (Claude) or [ENGINEERING-WORKFLOWS §17](docs/ENGINEERING-WORKFLOWS.md#17-mobile-preview) (Codex); workflow in [docs/MOBILE-ENGINEERING.md](docs/MOBILE-ENGINEERING.md). Keep one long-lived Metro pane, reuse it, and never claim a screen is visually verified without inspecting the render.
 - Shared tokens and component rules: [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md). Palette/logo/typography are **not approved** (O06) — use neutral candidate tokens, never present them as final.
 - Every screen: loading, empty, error, offline, permission-revoked and disabled states; accessible labels, contrast (WCAG 2.2 AA), touch targets ≥44pt/48dp; respect reduced motion. Never invent business data, testimonials, logos or metrics.
 - Add dependencies only after checking compatibility (Expo SDK), bundle size and licence; record why in the PR.

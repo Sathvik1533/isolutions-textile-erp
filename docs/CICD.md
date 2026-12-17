@@ -23,7 +23,7 @@ Commit, build number, runtime version, image digest, schema migration version, A
 |---|---|---|
 | `ci.yml` | Yes | Hygiene checker unit tests + checks (required docs, relative links, .env.example placeholders, forbidden files, action SHA pins); actionlint with checksum-verified binary |
 | `security.yml` | Yes | Gitleaks full-history secret scan (PR, main, weekly); dependency review on PRs (fail on high, deny AGPL/SSPL) |
-| `python.yml` | Skips until `services/*/pyproject.toml` + `uv.lock` exist | ruff format/lint, mypy, pytest + coverage with PostgreSQL/Redis containers, pip-audit; Django migration check + apply |
+| `python.yml` | Skips until `services/*/pyproject.toml` + `poetry.lock` exist | Poetry 2.5.1 (pipx), `poetry check --lock`, ruff format/lint, mypy, pytest + coverage with PostgreSQL/Redis containers, pip-audit; Django migration check + apply |
 | `typescript.yml` | Skips until `apps/*` or `packages/*` have `package.json` + `bun.lock` | lint, typecheck, Jest/RNTL tests, bun audit |
 | `docker.yml` | Skips until a Dockerfile exists | buildx build, no push |
 | `deploy.yml` | Manual only, gated by `DEPLOY_ENABLED` + protected environment; no deploy steps | Placeholder for T24 (staging) and EAS preview |

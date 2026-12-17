@@ -1,4 +1,5 @@
 # Task backlog (small agent tasks)
+Naming (stage/milestone, feature, task, session, PR) is defined in [STAGES.md](../STAGES.md#execution-model-and-naming-revision-12). The "Stage" column below holds the milestone ID.
 Each task must have acceptance evidence and update PROGRESS.md; all initially Planned.
 | ID | Stage | Task | Acceptance |
 |---|---|---|---|
@@ -57,4 +58,6 @@ Each task must have acceptance evidence and update PROGRESS.md; all initially Pl
 | T00e | M0 | Create GitHub repo, push, protect main | Repo exists, main protected, CI run recorded | Done: public repo, protected main, CI green on cf358cb (open: author email in cf358cb) |
 | T00g | M0 | Session discipline: memory tools (Claude-Mem, graphify, EGM), session start/end workflows, API/domain ADRs | Plugins enabled + opt-outs verified; skills valid; CI green on PR | Implemented |
 | T00h | M0 | Ponytail / implementation-efficiency policy | AGENTS + toolkit policy, TECH-DEBT.md, PROGRESS metrics columns; CI green | Implemented |
-| S0 | M0 | Version pins, licence review, NFR/device matrix prep (O11, T27) | docs/VERSION-PINS.md approved by Sathvik | Proposed — awaiting approval |
+| T00.2 | M0 | Session of T00/T27: version pins, Django 6.1 spike, licence review, NFR/device matrix prep (O11) | docs/VERSION-PINS.md rev 2 approved by Sathvik | Proposed — awaiting approval |
+| T01 (acceptance addition) | M1 | Also: Poetry projects for services/core and services/ai-sync; Valkey + Celery check (ADR-34); spike auth tests moved into services/core as regression suite; Django 6.1 pins per approved D1 | listed checks pass | Planned |
+| T03 (acceptance addition) | M1 | Also: live-preview workflow (docs/MOBILE-ENGINEERING.md "Live preview"), dev commands, Expo Go first, LAN API URL for physical devices | Expo QR works on a real phone or limitation documented | Planned |

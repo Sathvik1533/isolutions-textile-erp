@@ -1,95 +1,113 @@
-# Version pins and licence review (S0 / open decision O11)
+# Version pins, licence review and compatibility evidence (T00.2 / open decision O11)
 
-Status: **PROPOSED — needs Sathvik's approval** (then it becomes the pin source for T01/T03).
-Evidence date: 2026-12-17. Sources: PyPI JSON, npm registry, endoflife.date, Expo SDK docs (`docs.expo.dev/versions/latest`), Expo's own `bundledNativeModules.json` for SDK 58, Redis `LICENSE.txt`. Nothing here was installed or built; versions are what the registries reported today.
+Status: **PROPOSED, revision 2 — needs Sathvik's approval before T01.** Revision 2 applies Sathvik's final S0 revisions: Poetry replaces uv; Django 6.1 evaluated by a real compatibility spike; Django/FastAPI separation, Node's role and the naming model restated.
+Evidence date: 2026-12-17. Sources: PyPI metadata, npm registry, endoflife.date, Expo SDK docs and `bundledNativeModules.json`, Redis `LICENSE.txt`, and the spike in [tests/spikes/django-compat/](../tests/spikes/django-compat/). Nothing here is production evidence.
 
-Rules: exact versions go into lockfiles (`uv.lock`, `bun.lock`); manifests use the ranges shown. Expo packages are installed with `bunx expo install` so Expo picks the versions that match its SDK. Update later through reviewed Dependabot PRs (add the pip and npm ecosystems at T01/T03).
+Rules: exact versions live in lockfiles (`poetry.lock`, `bun.lock`); manifests use the ranges shown. Expo packages are installed with `bunx expo install`. Updates arrive as reviewed PRs.
 
-## 1. Findings that change our plans
+## 1. Django 6.1 compatibility spike — declared support vs locally verified
+**Declared upstream support** (package metadata, not our testing):
+| Package | Version | Declared Django | Declared Python |
+|---|---|---|---|
+| Django | 6.1.4 | — (released 2026-08-05, not LTS, supported to 2027-12-31) | 3.12 – 3.15 |
+| djangorestframework | 3.18.3 | 5.2, 6.0, **6.1** (`django>=5.2`) | ≥3.10 |
+| djangorestframework-simplejwt | 5.5.1 | 4.2 – 5.2 (**no 6.x declared**; `django>=4.2`) | ≥3.9 |
+| pytest-django | 4.14.0 | 5.2, 6.0 | ≥3.10 |
+| psycopg | 3.3.10 | driver (no Django classifier) | ≥3.10 |
+| Django Channels (candidate) | 4.3.2 | up to 6.0 | ≥3.9 |
+
+**Locally verified** — spike run 2026-12-17: Python 3.13.16, PostgreSQL 17.11 (private throw-away cluster), Poetry 2.5.1, psycopg 3.3.10 with pool. Reproduce: `tests/spikes/django-compat/run_spike.sh`.
+| # | Check | Django 6.1.4 | Django 5.2.20 (fallback) |
+|---|---|---|---|
+| 1 | Django system checks | PASS | PASS |
+| 2 | No missing migrations; all migrations (incl. simplejwt token_blacklist) apply on PostgreSQL 17 | PASS | PASS |
+| 3 | psycopg connection pool active (`OPTIONS: {"pool": True}`) | PASS | PASS |
+| 4 | Default middleware stack serves admin login with CSRF cookie | PASS | PASS |
+| 5 | Login returns access + refresh; missing token → 401 | PASS | PASS |
+| 6 | Wrong password → generic 401 | PASS | PASS |
+| 7 | Logout revokes only the current device; revoked device cannot refresh | PASS | PASS |
+| 8 | Deactivated user rejected | PASS | PASS |
+| 9 | Permission-epoch bump invalidates old tokens | PASS | PASS |
+| 10 | 15-minute idle logout, stays revoked | PASS | PASS |
+| 11 | Refresh rotation; reused refresh token rejected (blacklist) | PASS | PASS |
+| 12 | Version report | PASS | PASS |
+Result: **12/12 on both.** A second run with `DeprecationWarning` and `PendingDeprecationWarning` treated as errors also passed 12/12 on both: the exercised paths use no deprecated Django 6.1 APIs.
+
+**Not covered by the spike (do not assume):** Python 3.14; Django Channels; Celery; Valkey; our real models and permission rules; PostgreSQL row-level security (T06); production security settings and HTTPS; load. Passing tests show the exercised behaviour works; they do not make simplejwt "supported" on Django 6.x.
+
+**Recommendation: adopt Django 6.1.4**, with this explicit acceptance of an unsupported combination (simplejwt 5.5.1 on Django 6.x):
+| Risk | Mitigation |
+|---|---|
+| R1 simplejwt has no declared Django 6.x support | Exact pins in `poetry.lock`; the spike's 7 auth tests move into `services/core` as a permanent regression suite (T04) and run in CI on every dependency PR; watch simplejwt release notes and move to a declared-compatible release when one exists |
+| R2 pytest-django declares up to 6.0 | Test tooling only; passes locally; re-check at each pytest-django update |
+| R3 Channels declared up to 6.0, unverified | Only matters if Django hosts WebSockets; decided and tested in T06 |
+| R4 Django 6.1 is not LTS (ends 2027-12-31) | Plan the move to **Django 6.2 LTS** once released and verified (release not verified here) |
+| R5 If a blocking problem appears later | **Fallback: Django 5.2.20 LTS** (supported to 2028-04). The same spike passes on it, so the downgrade is a pin change plus a re-run of the suite |
+
+## 2. Findings that shape the plan
 | # | Finding | Consequence |
 |---|---|---|
-| F1 | `djangorestframework-simplejwt` 5.5.1 declares support only up to **Django 5.2**. Django 6.1 is not an LTS (support ends 2027-12). | Use **Django 5.2 LTS** (5.2.20, supported to 2028-04). Revisit 6.x when simplejwt declares it. |
-| F2 | **Expo SDK 58 pins React Native 0.88.2, React 19.3.0, Reanimated 4.7.1, Worklets 0.13.3.** npm "latest" is newer (RN 0.89.1, Reanimated 4.8.1 needs Worklets 0.14). | Never `npm install` the newest versions by hand. Use `expo install`. Mixing them breaks the native build. |
-| F3 | **Your shell may run Node v25.8.1**, which Expo 58 does not support (needs ^22.13, ^24.3 or ^26). nvm's default is Node 24.22.3. | Pin **Node 24 LTS** with an `.nvmrc` at T01; check `node -v` before every JS command. |
-| F4 | **Xcode is not installed** (only Command Line Tools). Expo 58 needs Xcode 26.4+ for iOS builds. **No Android SDK** is set up either. | T03 cannot produce a device build on this Mac yet. Options in section 5, decision D5. |
-| F5 | **Docker daemon is not running** (Docker Desktop is installed). | Start it before T01. Licence terms still to verify (section 3). |
-| F6 | **Redis 8 is no longer BSD.** It is offered under RSALv2, SSPLv1 or AGPLv3. Redis 7.2 is BSD but already past end of life. | Decision D2: use **Valkey** (BSD-3, drop-in compatible) unless you prefer to review Redis 8 licensing. |
-| F7 | Local default Python is **3.11.15**. Django 5.2 supports 3.10–3.13. | Use **Python 3.13** installed by `uv` (does not touch the system Python). |
+| F1 | Expo SDK 58 pins React Native 0.88.2, React 19.3.0, Reanimated 4.7.1, Worklets 0.13.3; npm "latest" is newer (RN 0.89.1) | Use `expo install`; never hand-pick newer native packages |
+| F2 | The shell can run **Node v25.8.1**, which Expo 58 does not support (needs ^22.13, ^24.3 or ^26). nvm default is Node 24.22.3 | Pin Node 24 LTS (`.nvmrc` at T01) |
+| F3 | **Xcode is not installed** (Command Line Tools only); Expo 58 needs Xcode 26.4+. No Android SDK. | No simulator or device build on this Mac yet (decision D5) |
+| F4 | Docker daemon is not running (Docker Desktop installed) | Not needed for the spike (used Homebrew PostgreSQL); start it before T01 Compose |
+| F5 | Redis 8 is RSALv2 / SSPLv1 / AGPLv3; Redis 7.2 is BSD but end of life. Homebrew Redis 8.10.2 is installed here (not used by the project) | Valkey conditionally approved (D2) |
+| F6 | Python: Homebrew `python@3.13` (3.13.16) is installed; Poetry 2.5.1 is installed; system Python is untouched | Poetry creates a project-local `.venv` from the Homebrew 3.13; no system Python changes |
 
-## 2. Proposed pins
+## 3. Proposed pins
+### Python tooling (Poetry replaces uv)
+- **Poetry 2.5.1** (2.5.3 exists; CI pins 2.5.1 until a reviewed upgrade PR). `pyproject.toml` + `poetry.lock` per service, `package-mode = false`, `POETRY_VIRTUALENVS_IN_PROJECT=true`, `poetry env use <python3.13 path>`. System Python is never modified.
+- **Independent environments:** `services/core` (Django) and `services/ai-sync` (FastAPI) each own their pyproject, lock file and virtualenv. They share **no Python imports**; they communicate only through versioned HTTP contracts in `packages/contracts`.
+- CI (`python.yml`) now uses Poetry (`pipx install poetry==2.5.1`, `poetry check --lock`, `poetry install`, `poetry run …`, `poetry run pip-audit`). `pip-audit` becomes a dev dependency of each service.
 ### Backend
-| Component | Pin | Support / licence | Note |
-|---|---|---|---|
-| Python | 3.13.x (uv-managed) | EOL 2029-10 | Django 5.2's newest supported Python |
-| Django | 5.2.20 LTS (`~=5.2.20`) | BSD-3, EOL 2028-04 | F1 |
-| Django REST Framework | 3.18.3 | BSD-3, declares Django 5.2–6.1 | |
-| djangorestframework-simplejwt | 5.5.1 | MIT | Session revocation store is our own table (SECURITY.md) |
-| psycopg (3, with pool extra) | 3.3.10 | LGPL-3.0 | Unmodified library used from Python: fine. Never vendor-modify. |
-| Celery | 5.7.0 | BSD-3 | |
-| redis-py | 8.2.1 | MIT | Client for Redis or Valkey |
-| FastAPI | 0.168.1 | MIT | ai-sync service |
-| Pydantic | 2.14.4 | MIT | |
-| Uvicorn | 0.58.0 | BSD-3 | |
-| SQLAlchemy | 2.1.10 | MIT | Only where the FastAPI service truly needs it (TECH-STACK) |
-| Django Channels (candidate) | 4.3.2 | BSD | For ADR-25 WebSocket; final placement (Django vs FastAPI) is decided in T06 |
-| pytest / pytest-django | 9.2.0 / 4.14.0 | MIT / BSD | pytest-django declares Django 5.2 and 6.0 |
-| Ruff / mypy | 0.17.7 / 2.5.0 | MIT | |
-| Locust (M7) | 2.48.0 | MIT | k6 is the other load tool (separate binary) |
-| LangGraph / LangChain / Langfuse | **not pinned yet** | MIT | Pin at M6 (T20) after provider benchmark |
+| Component | Pin | Licence / note |
+|---|---|---|
+| Python | 3.13.x | EOL 2029-10; Homebrew locally, `actions/setup-python` in CI, `python:3.13-slim` for images |
+| Django | **6.1.4** (conditions R1–R5); fallback 5.2.20 LTS; future 6.2 LTS | BSD-3 |
+| djangorestframework | 3.18.3 | BSD-3 |
+| djangorestframework-simplejwt | 5.5.1 | MIT. Session revocation store is our own table (SECURITY.md) |
+| psycopg[binary,pool] | 3.3.10 | LGPL-3.0; unmodified dependency use is fine |
+| Celery | 5.7.0 | BSD-3; compatibility with Valkey proven in T01 |
+| redis-py | 8.2.1 | MIT; client for Valkey/Redis |
+| FastAPI / Pydantic / Uvicorn | 0.168.1 / 2.14.4 / 0.58.0 | MIT / MIT / BSD-3 |
+| SQLAlchemy | 2.1.10 | MIT; only where FastAPI truly needs it |
+| pytest / pytest-django / ruff / mypy | 9.2.0 / 4.14.0 / 0.17.7 / 2.5.0 | MIT / BSD / MIT / MIT |
+| Locust (M7) | 2.48.0 | MIT |
+| LangGraph / LangChain / Langfuse | not pinned | Pin at M6 (T20) after provider benchmark |
 ### Data services
 | Component | Pin | Note |
 |---|---|---|
-| PostgreSQL | 17.12 for local Compose (`postgres:17-alpine`), supported to 2029-11 | 18.7 also exists. **Azure Flexible Server version support NOT VERIFIED** — check at the Azure quote (O07) and keep local and Azure on the same major version. |
-| Valkey (proposed) | 9.2.2 | BSD-3. Must be proven with Celery + redis-py in T01 before we commit (cache and broker run as two separate instances, per TECH-STACK) |
-### Mobile (Expo SDK 58 set — let `expo install` choose the exact patch)
-| Component | Pin | Licence |
-|---|---|---|
-| Expo SDK / `expo` | ~58.1.4 | MIT |
-| React Native / React | 0.88.2 / 19.3.0 (from Expo) | MIT |
-| expo-router | ~58.1.1 | MIT |
-| react-native-reanimated + worklets | 4.7.1 + 0.13.3 (from Expo) | MIT |
-| expo-secure-store, expo-sqlite | ~58.0.4, ~58.0.19 | MIT |
-| @shopify/flash-list | ~2.3.2 | MIT |
-| lucide-react-native (needs react-native-svg 15.16.0) | 1.93.0 | ISC |
-| @tanstack/react-query | 5.108.7 | MIT |
-| Jest (jest-expo) + React Native Testing Library | jest-expo ~58.0.17, RNTL 14.1.1 | MIT |
-| Maestro | verify at T03 | Apache-2.0 (CLI) |
-| TypeScript, ESLint, Prettier | take the versions the SDK 58 template ships; do not jump to TypeScript 7 / ESLint 10 by hand | Apache-2.0 / MIT |
-**Supported devices from Expo SDK 58 itself:** Android 7+, iOS 16.4+, Xcode 26.4+, Node ≥22.13.
-### Web (candidates only — pinned when the web app is scaffolded, after the mobile shell)
-React 19.3.x, Vite 8.4, Tailwind 4.3, Playwright 1.66 (Apache-2.0), Lucide (ISC).
-### Tooling
-Node 24 LTS (nvm), bun 1.3.11 (CI pins this; 1.4.5 exists, upgrade only via a PR), uv 0.9.x, Docker Engine on Linux VM (Apache-2.0).
-
-## 3. Licence review (summary)
-| Item | Result |
+| PostgreSQL | **17** (17.12 current; 17.11 used in the spike) | Supported to 2029-11. Azure Flexible Server version support NOT VERIFIED (O07); keep local and Azure on the same major version |
+| Valkey | 9.2.2 — **conditionally approved** | BSD-3. Becomes final only when the T01 Celery check passes (below). Cache and broker run as separate instances. |
+### Mobile and Node
+| Component | Pin |
 |---|---|
-| Django, DRF, simplejwt, FastAPI, Pydantic, Celery, redis-py, React, RN, Expo, Reanimated, TanStack, Jest, Ruff, mypy | Permissive (BSD/MIT/Apache/ISC): OK for commercial use |
-| psycopg | LGPL-3.0: OK when used unmodified as a dependency |
-| PostgreSQL | PostgreSQL licence (permissive) |
-| Valkey | BSD-3 |
-| Redis 8 | RSALv2 / SSPLv1 / AGPLv3, your choice. RSAL and SSPL restrict offering it as a service; AGPL has a network clause. Fine for private internal use, but needs a deliberate review. Not recommended while Valkey works. |
-| Redis ≤7.2 | BSD but end of life: do not use |
-| CI dependency review | Denies AGPL/SSPL **packages** (`security.yml`). It does not scan Docker images. |
-| Docker Desktop | **NOT VERIFIED.** Commercial use may need a paid plan above certain company size. Check docker.com/pricing, or use Colima/OrbStack. Servers use Docker Engine, not Desktop. |
-| Fonts, icons, images | None chosen yet (palette/logo pending with Mama, O06). Record each licence when chosen. |
+| Node.js | 24 LTS — **development and build tooling only** (Metro, Expo CLI, bun, tests). It is not an ERP backend and never runs in production for business logic |
+| Expo SDK / expo | 58 (~58.1.4) via `expo install` |
+| React Native / React | 0.88.2 / 19.3.0 (supplied by Expo) |
+| expo-router, reanimated + worklets, secure-store, sqlite | ~58.1.1; 4.7.1 + 0.13.3; ~58.0.4; ~58.0.19 |
+| @shopify/flash-list, lucide-react-native (+ react-native-svg 15.16.0), TanStack Query | ~2.3.2, 1.93.0, 5.108.7 |
+| jest-expo + React Native Testing Library; Maestro | ~58.0.17 + 14.1.1; verify at T03 |
+| TypeScript, ESLint, Prettier | Versions shipped by the SDK 58 template; no hand jumps to TypeScript 7 / ESLint 10 |
+Web (React 19.3.x, Vite 8.4, Tailwind 4.3, Playwright 1.66) are candidates, pinned when the web app is scaffolded.
+Supported devices from Expo SDK 58: Android 7+, iOS 16.4+, Xcode 26.4+, Node ≥22.13. bun 1.3.11 (CI) — upgrade only via PR.
 
-## 4. NOT VERIFIED / not done
-- Azure Database for PostgreSQL supported versions and price (needs the Azure calculator, O07). No purchase made.
-- EAS Build/Submit/Update fees and quotas (D5).
-- Docker Desktop licence terms.
-- Real device inventory (D6).
-- Any actual install/build/compatibility run — that is T01/T03 acceptance, not S0.
+## 4. Licences (summary)
+Permissive (BSD/MIT/Apache/ISC): Django, DRF, simplejwt, FastAPI, Pydantic, Celery, redis-py, Poetry, React, React Native, Expo, Reanimated, TanStack, Jest, Ruff, mypy, Playwright. LGPL-3.0: psycopg (unmodified use OK). Valkey BSD-3. PostgreSQL licence permissive. Redis 8 tri-licence needs a deliberate review; Redis ≤7.2 is end of life. CI dependency review denies AGPL/SSPL packages (not images). **Docker Desktop licence NOT VERIFIED** (check docker.com/pricing or use Colima/OrbStack; servers use Docker Engine). Fonts/icons/images: none chosen yet (palette/logo pending, O06).
 
-## 5. Decisions needed from Sathvik (recommendation first)
+## 5. NOT VERIFIED / not done
+Azure PostgreSQL versions and price (O07, no purchase); EAS fees; Docker Desktop terms; real device inventory; Python 3.14; Valkey + Celery; Channels; every runtime installation of the mobile stack (T03).
+
+## 6. Decisions for Sathvik (recommendation first)
 | ID | Decision | Recommendation |
 |---|---|---|
-| D1 | Django version | **5.2 LTS** (F1) |
-| D2 | Cache/broker server | **Valkey 9.2**, proven in T01; fall back to Redis 8 (AGPL) only after a licence review |
-| D3 | Runtime versions | Python 3.13 (uv), Node 24 LTS, PostgreSQL 17 |
-| D4 | Mobile stack | Expo SDK 58 via `expo install`; no hand-picked newer packages |
-| D5 | How to get a real-device build | Android first: install Android Studio + SDK (free) and test on a real phone. iOS: install Xcode 26.4+ (free, ~40 GB) **or** use EAS cloud builds after a cost check. Decide before S3 (T03). |
-| D6 | Supported device matrix (N12/O13) | Start from Expo's minimums (Android 7+, iOS 16.4+) and add 1 low-end Android (≤3 GB RAM) + 1 iPhone for real tests. Mama to say which phones her clients actually use. |
-| D7 | NFR targets (N01–N20 in NFR-SLO.md, T27) | Keep as proposed; approve or edit. They stay hypotheses until measured. |
+| D1 | Django version | **Adopt 6.1.4** with R1–R5 accepted; fallback 5.2 LTS; 6.2 LTS later |
+| D2 | Cache/broker | **Valkey 9.2 conditional.** T01 acceptance: a Celery 5.7 worker on Valkey 9.2 (redis-py 8.2.1) passes task run, retry with backoff, ETA/countdown, and survives a broker restart without losing an acknowledged task. If it fails, review Redis 8 licensing or use Redis in a way you approve |
+| D3 | Runtimes | Python 3.13, Node 24 LTS, PostgreSQL 17 |
+| D4 | Mobile stack | Expo SDK 58 via `expo install` |
+| D5 | Real-device build path | Android Studio + SDK (free) and a real phone first; iOS via Xcode 26.4+ (free, ~40 GB) or EAS after a cost check. Decide before T03 |
+| D6 | Device matrix (N12/O13) | Expo minimums plus 1 low-end Android (≤3 GB RAM) + 1 iPhone; Mama confirms real client phones |
+| D7 | NFR targets N01–N20 (T27) | Keep as proposed hypotheses |
+| D8 | Poetry replaces uv for Python projects | Approved by Sathvik; CI updated in this PR |
 
-Question for Mama (Hinglish, to send): "Mama, aapke clients ke paas kaunse phones hain — Android ya iPhone? Sabse purana/sasta phone kaunsa hai jo log use karte hain? Kya sabko WhatsApp aur internet usually chalta rehta hai ya network kabhi kabhi jaata hai?"
+Question for Mama (Hinglish): "Mama, aapke clients ke paas kaunse phones hain — Android ya iPhone? Sabse purana/sasta phone kaunsa hai jo log use karte hain? Kya network kabhi kabhi jaata hai?"

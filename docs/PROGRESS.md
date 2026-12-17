@@ -35,5 +35,7 @@ Latest revision: documented confirmed domain ownership/redirect strategy, specif
 ## 2026-12-17 — T00h ponytail/efficiency policy
 AGENTS.md efficiency rules, AGENT-TOOLKIT ponytail policy (levels mapped to real plugin semantics), TECH-DEBT.md, PROGRESS template gains model/tokens/review/rework columns. Checks: see PR. Tokens for this session: NOT MEASURED (no cost tool run yet).
 
-## 2026-12-17 — S0 version pins (O11)
+## 2026-12-17 — T00.2 version pins (O11) and Django 6.1 spike
 Research only; no installs or builds. Sources: PyPI, npm registry, endoflife.date, Expo docs. Key findings: Django 5.2 LTS (simplejwt limit), Expo SDK 58 pins RN 0.88.2 (not npm latest), local Node 25 unsupported by Expo, no Xcode/Android SDK, Docker daemon stopped, Redis 8 licence change. NOT VERIFIED: Azure PG versions, EAS fees, Docker Desktop licence, real devices. Model: Sonnet 5.5, ponytail off. Tokens: NOT MEASURED.
+| T00.2 revision 2 | Poetry replaces uv; Django 6.1.4 spike **12/12 PASS** on 6.1.4 and 5.2.20 (also with DeprecationWarning=error) on Python 3.13.16 + PostgreSQL 17.11 (private cluster) via `tests/spikes/django-compat/run_spike.sh`. Declared vs verified support recorded in VERSION-PINS.md. NOT RUN: Python 3.14, Channels, Celery/Valkey (T01), any mobile install. `python.yml` migrated to Poetry (not yet exercised: no service exists; actionlint runs in CI). |
+| T00.3 `/mobile-preview` | Skill + docs created; no preview run yet (nothing to preview before T03). cmux not installed; Xcode and Android SDK absent. |

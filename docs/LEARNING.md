@@ -23,4 +23,4 @@ Status values: `taught` (explained) → `checked` (Sathvik answered a check ques
 _None recorded yet._
 
 ## Learning path (planned, adjusts with progress)
-1. Git + CI basics (M0) → 2. Python packaging with uv, Django project layout (M1) → 3. Auth: JWT, sessions, revocation (M2) → 4. Multi-tenant RBAC + PostgreSQL RLS (M2) → 5. Query design, indexes, pagination, JSON aggregation (M3) → 6. Outbox, idempotency, reconciliation (M4) → 7. Celery, async vs sync, background jobs (M5) → 8. AI harness, tools, evals (M6) → 9. Deployment, observability, recovery (M7).
+1. Git + CI basics (M0) → 2. Python packaging with Poetry, Django project layout (M1) → 3. Auth: JWT, sessions, revocation (M2) → 4. Multi-tenant RBAC + PostgreSQL RLS (M2) → 5. Query design, indexes, pagination, JSON aggregation (M3) → 6. Outbox, idempotency, reconciliation (M4) → 7. Celery, async vs sync, background jobs (M5) → 8. AI harness, tools, evals (M6) → 9. Deployment, observability, recovery (M7).
