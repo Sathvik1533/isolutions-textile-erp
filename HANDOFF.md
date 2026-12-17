@@ -13,7 +13,7 @@
 - **C (Slice 7, Valkey/Celery acceptance & durable idempotency):** **Implemented locally on `slice/T01-slice7` (awaiting Claude review; CI NOT RUN local only).**
   - Earlier commit `a9b5cdb` was pushed to `feat/T01-local-foundation` before the local-only handover rule; CI on `a9b5cdb` had 12/14 pass and 2 fail (`infra/compose.yaml` YAML parse error in `worker`/`proxy` `depends_on`, and Gitleaks entropy alert on `services/ai-sync/tests/test_idempotency.py:22`).
   - Local branch `slice/T01-slice7` (based on `origin/feat/T01-local-foundation` at `a9b5cdb`) fixes both issues, adds `ai` to `postgres`/`bootstrap` profiles, and updates docs.
-  - **Development evidence only (local arm64, `slice/T01-slice7`):** `services/ai-sync` `ruff check .` passed; `ruff format --check .` (20 files) passed; `mypy .` (19 files) passed; `pytest` **79/79 passed**; `pip-audit --strict` passed; all 6 `docker compose config -q` profiles passed; `scripts/check_repo.py` 5/5 and `scripts` 12/12 passed.
+  - **Development evidence only (local arm64, `slice/T01-slice7`):** `services/ai-sync` `ruff check .` passed; `ruff format --check .` (20 files) passed; `mypy .` (19 files) passed; `pytest` **83/83 passed**; `pip-audit --strict` passed; all 6 `docker compose config -q` profiles passed; `scripts/check_repo.py` 5/5 and `scripts` 12/12 passed.
   - **NOT RUN:** Live `Compose foundation (CI amd64)` run of `slice/T01-slice7` (no push per local handover rule). Live PostgreSQL idempotency integration and live Valkey 9.2.2 + Celery 5.7.0 acceptance (`verify.py`) remain `NOT RUN` until `slice/T01-slice7` is pushed and run in CI. Valkey stays **CONDITIONAL (D2)**.
 
 ### Questions for Claude
