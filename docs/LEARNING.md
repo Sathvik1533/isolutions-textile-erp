@@ -47,3 +47,11 @@ _None recorded yet._
 
 ## Learning path (planned, adjusts with progress)
 1. Git + CI basics (M0) → 2. Python packaging with Poetry, Django project layout (M1) → 3. Auth: JWT, sessions, revocation (M2) → 4. Multi-tenant RBAC + PostgreSQL RLS (M2) → 5. Query design, indexes, pagination, JSON aggregation (M3) → 6. Outbox, idempotency, reconciliation (M4) → 7. Celery, async vs sync, background jobs (M5) → 8. AI harness, tools, evals (M6) → 9. Deployment, observability, recovery (M7).
+
+## T00.2 — stacked merges (taught, unchecked)
+
+1. Merge #1 into main. Its merge commit has two parents and preserves both histories.
+2. Retarget #2 to main, merge the new main into that branch and wait for fresh checks. Repeat for #3 after #2 lands.
+3. Check the final files against the approved security commit with `git diff --stat cf7d4f7 669bc1c`. Empty output means identical files. The merge history differs.
+
+Check question — Why do we still verify the tests on main after a PR passes?

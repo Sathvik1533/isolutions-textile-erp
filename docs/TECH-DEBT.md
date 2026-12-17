@@ -7,3 +7,15 @@ Review this list at every milestone end; close, schedule or re-justify each row.
 |---|---|---|---|---|---|---|---|
 | D01 | 2026-12-17 | `.github/workflows/deploy.yml` | Deploy jobs are placeholders that fail if enabled | No staging/prod deploy possible | T24 (M7) staging approval | Sathvik | Open |
 | D02 | 2026-12-17 | CI | actionlint/Gitleaks only; app checks skip until code exists | No lint/test coverage for app code | First scaffold (T01/T03) must turn the skipped jobs green | Engineer | Open |
+
+## T00.2 review debt — 17 Dec 2026 (N08, N13)
+
+Reproduced at cf7d4f7 under `tests/spikes/auth-contract/app`. No finding grants access, changes schema or blocks the spike. Production gates remain mandatory. Owners are the engineers implementing the named tasks.
+
+| Task | Classification and scope | Acceptance before carrying into services |
+|---|---|---|
+| T01 | Low, I001 ×2 in identity/views.py and generated migration imports | Sort maintained imports. Verify generated-file policy and pass import checks. |
+| T01 | Low, RUF012 ×7 on three model constraint lists, two DRF policy lists and two generated migration lists. Static framework declarations, no request mutation found | Use immutable or typed declarations where supported and document generated-file handling. Pass system checks, migration drift checks and service credential denial tests. |
+| T01 | Low, mypy var-annotated on generated 0001_initial.py empty dependencies | Type the list or document a narrow generated-code exception. Pass mypy, migrate a fresh database and verify no schema drift. |
+| T04 | Low, PLC3002 ×2 in test_tokens.py | Extract named token fixture helpers. HS256 confusion and tampering must still return 401 on both Django versions. |
+| T04 | Moderate maintenance risk, BLE001 in authsvc/app.py. Final exception boundary returns a sanitized error and never grants access | Keep explicit expected error mappings and a reviewed final boundary. Verify 401/429/503, sanitized unexpected 500, request ID and no secret exposure. Require passing service lint and tests. |
