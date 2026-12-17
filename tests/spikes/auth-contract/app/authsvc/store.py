@@ -1,11 +1,9 @@
 """Session state. PostgreSQL (schema `auth`) is authoritative; Valkey is only a cache (D10).
 
 Valkey key auth:sess:{sid} -> hash {uid, tid, cep, idle, throttle, last}; TTL = remaining idle time.
-A missing key is NOT proof of logout (Valkey may have restarted); callers fall back to PostgreSQL.
+Valkey never grants access or updates durable activity.
 """
 import hashlib
-import hmac
-import base64
 import time
 import uuid
 from dataclasses import dataclass
@@ -85,11 +83,6 @@ def token_hash(raw: str) -> bytes:
     return hashlib.sha256(raw.encode()).digest()
 
 
-def successor_of(raw: str) -> str:
-    """Deterministic next refresh token: two concurrent refreshes of the same token get the same successor."""
-    return base64.urlsafe_b64encode(hmac.new(settings.refresh_secret, raw.encode(), hashlib.sha256).digest()).decode()
-
-
 def audit(conn, event: str, user_id=None, sid=None, request_id=None, detail=None) -> None:
     conn.execute(
         "insert into auth.audit_event (event, user_id, sid, request_id, detail) values (%s, %s, %s, %s, %s)",
@@ -98,7 +91,7 @@ def audit(conn, event: str, user_id=None, sid=None, request_id=None, detail=None
 
 
 def cache_put(sid, uid, tid, cep: int, ttl: int) -> None:
-    """Best effort: if Valkey is down, Django will introspect instead."""
+    """Best-effort mirror only. PostgreSQL decides even when this key exists."""
     if ttl <= 0:
         return
     def op(r):
@@ -126,7 +119,9 @@ class SessionRow:
 
 def load_session(conn, sid, lock: bool = False) -> SessionRow | None:
     sql = ("select sid, user_id, tenant_id, cep, extract(epoch from created_at), extract(epoch from last_activity_at),"
-           " revoked_at is not null from auth.device_session where sid = %s" + (" for update" if lock else ""))
+           " revoked_at is not null from auth.device_session where sid = %s")
+    if lock:
+        sql += " for update"
     row = conn.execute(sql, (sid,)).fetchone()
     if row is None:
         return None
@@ -152,39 +147,14 @@ def alive(conn, s: SessionRow, request_id=None) -> tuple[bool, str]:
     now = time.time()
     if s.revoked:
         return False, "revoked"
-    if now - s.created_at > settings.absolute_session:
+    if now - s.created_at >= settings.absolute_session:
         revoke(conn, s.sid, "absolute_lifetime", request_id)
         return False, "expired"
-    try:
-        ttl = vk(lambda r: r.ttl(key(s.sid)))
-        if ttl and ttl > 0:
-            return True, "valkey"
-    except (CircuitOpen, redis.RedisError):
-        pass
-    # Cache miss or Valkey down: decide from PostgreSQL. last_activity_at is never newer than the real last
-    # activity, so this can only log out earlier than 15 minutes, never later.
     remaining = settings.idle_seconds - (now - s.last_activity_at)
     if remaining <= 0:
         revoke(conn, s.sid, "idle", request_id)
         return False, "expired"
-    cache_put(s.sid, s.user_id, s.tenant_id, s.cep, int(remaining))
     return True, "postgres"
-
-
-def flush_activity() -> int:
-    """Copy Valkey 'last' activity times to PostgreSQL in one batch (production: every ~5 minutes)."""
-    n = 0
-    with db() as conn:
-        for (sid,) in conn.execute("select sid from auth.device_session where revoked_at is null").fetchall():
-            try:
-                last = vk(lambda r: r.hget(key(sid), "last"))
-            except (CircuitOpen, redis.RedisError):
-                return n
-            if last:
-                conn.execute("update auth.device_session set last_activity_at = to_timestamp(%s)"
-                             " where sid = %s and last_activity_at < to_timestamp(%s)", (int(last), sid, int(last)))
-                n += 1
-    return n
 
 
 def replay_invalidations() -> int:
@@ -193,7 +163,7 @@ def replay_invalidations() -> int:
     with db() as conn:
         for (sid,) in conn.execute("select sid from auth.pending_cache_invalidation").fetchall():
             try:
-                vk(lambda r: r.delete(key(sid)))
+                vk(lambda r, session_id=sid: r.delete(key(session_id)))
             except (CircuitOpen, redis.RedisError):
                 return n
             conn.execute("delete from auth.pending_cache_invalidation where sid = %s", (sid,))

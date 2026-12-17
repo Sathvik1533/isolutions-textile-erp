@@ -1,5 +1,5 @@
 # Authentication architecture and identity/session contract (ADR-37)
-Status (17 Dec 2026): **direction approved by Sathvik; D9, D10, D11 approved; D12 pending Mama; D13 and D14 proposed.** Validated by the auth-contract spike: **72/72 tests pass on Django 6.1.4 and 5.2.20** ([evidence](#12-evidence)). Production implementation is T01/T04–T06.
+Status (17 Dec 2026) — Sathvik approved D9–D11, D13, D14 and the R8/R10 corrections. D12 awaits Mama. [Spike evidence](#12-evidence) applies to T00.2 only. Production implementation belongs to T01/T04–T06.
 
 This is the single authoritative contract for identity, tokens and sessions. If another document disagrees, this one wins for authentication; open a decision instead of working around it.
 
@@ -11,9 +11,9 @@ This is the single authoritative contract for identity, tokens and sessions. If 
 | AI workflows and cross-platform synchronization | **`services/ai-sync`** (FastAPI) | Being in the login or reporting path |
 | Passwords | **Desktop ERP only** | Storing, logging or replicating passwords or hashes in the cloud |
 | Authoritative session state | **PostgreSQL schema `auth`** (written only by `services/auth`) | Anyone else writing it |
-| Fast session cache | **Valkey** (D10: optimization, not authority) | Treating a missing key as proof of logout |
+| Session mirror | **Valkey** (D10: optimization, not authority) | Granting or denying access from a cache entry |
 
-Rules: **one user directory** (Django), **one issuer** (auth), **no cross-service Python imports**, no cross-service table writes. Services talk through versioned HTTP contracts (`/internal/v1/...`) with a service credential, plus the Valkey keys in §6.
+Rules: **one user directory** (Django), **one issuer** (auth), **no cross-service Python imports**, no cross-service table writes. Services talk through versioned HTTP contracts (`/internal/v1/...`) with a service credential.
 
 ### Deployment (D9, approved)
 Three separate containers in Docker Compose on the single planned Azure VM, each with its own Poetry project, lockfile, CI checks and **resource limits** (CPU/memory caps per container, separate worker processes, separate Celery queues for AI and exports). No extra infrastructure and no budget increase without approval.
@@ -28,21 +28,22 @@ Three separate containers in Docker Compose on the single planned Azure VM, each
 
 Access-token claims (all required): `iss`, `aud` (one audience: `isolutions-core`), `sub` (user UUID), `tid` (tenant UUID), `sid` (device session UUID), `cep` (credential epoch), `pep` (permission epoch, a hint only), `iat`, `nbf`, `exp`, `jti`. No roles or permissions are in the token; Django evaluates them live.
 
-### Proposed lifetimes (D13 — values documented, not final until approved)
-| Value | Proposed | Why |
+### Approved lifetimes (D13)
+| Value | Approved | Why |
 |---|---|---|
+| Access | 300 seconds | Hard expiration |
 | Inactivity logout | 15 minutes (mandatory) | PRD / SECURITY.md |
 | Absolute session lifetime | **12 hours** after login | One working day; a stolen device session cannot live forever even with constant activity |
 | Refresh token | Single use; successor issued on each refresh | Rotation + reuse detection |
-| Concurrent-refresh grace | 10 seconds | Phone resume sends parallel refreshes |
+| Concurrent-refresh grace | None | Clients share one in-flight request per session |
 | JWKS cache in Django | 60 seconds; unknown-`kid` refetch at most once per 30 seconds | Emergency key removal takes effect within 60 s; no fetch storms |
-| Clock leeway | 30 seconds | Small clock differences between containers |
+| Clock leeway | 30 seconds | Only for iat/nbf, never extends expiration |
 
-### Signing algorithm and keys (D14 — proposed)
-EdDSA (Ed25519) is used now. A security advisory raised by tooling recommends ML-DSA-87, or ECDSA P-384 until ML-DSA is available, for some regulated environments; it has **not been reviewed** here. Recommendation: keep EdDSA for V1 and keep **algorithm agility**: the algorithm is chosen per key in JWKS, Django accepts only an allowlist from configuration, and a change of algorithm is a normal planned key rotation (§ below), not a redesign. Revisit when JWT libraries support ML-DSA.
+### Signing algorithm and keys (D14, approved)
+Only FastAPI signs with Ed25519. Django pins EdDSA in the header and decoder. Require an unambiguous public signing key with a unique nonempty `kid`, `kty=OKP`, `crv=Ed25519`, `use=sig` and `alg=EdDSA`. Reject malformed sets and private material. Any future algorithm requires a reviewed verifier allowlist, key type checks, new key IDs and overlap tests before activation. Token headers cannot expand the policy.
 
-- Private keys live only in the auth service's secret store. Django holds only public keys (JWKS from `GET /internal/v1/jwks`; entries containing private material are ignored).
-- **Planned rotation:** publish the new key → wait for the JWKS cache (60 s) → start signing with it → retire the old key after its last token expired (5 min + leeway). Nobody is logged out (tested).
+- Fetch public keys from `GET /internal/v1/jwks`. Serialize updates. If a required refresh fails, return 503. Never extend an expired cache during an outage.
+- **Planned rotation:** publish the new key → wait for the JWKS cache (60 s) → start signing with it → retire the old key after its last token expired (5 min plus operational clock margin). Nobody is logged out (tested).
 - **Emergency rotation:** retire the leaked key immediately; Django rejects its tokens within 60 s; clients refresh with their opaque refresh token and get tokens under the new key (tested).
 
 ## 3. Login flow (success and failure paths)
@@ -61,44 +62,24 @@ EdDSA (Ed25519) is used now. A security advisory raised by tooling recommends ML
 ```
 After login the PRD workflow continues unchanged in Django: company → branch → outlet → financial year, showing only authorized options, dependent selection, and auto-selection when exactly one option exists. Django validates the selected context on every request; client-supplied tenant or company identifiers are never trusted. How the login screen identifies the tenant (D12) waits for Mama.
 
-## 4. Refresh: rotation, reuse detection, concurrency
-- Every refresh marks the token used and issues a successor. Refresh is **not** user activity and never extends the idle timer (tested).
-- Before issuing, the auth service asks Django whether the user is still active and the credential epoch still matches; if not, the session is revoked and 401 is returned (deleted or inactive users never cause 500 — tested, including a hard-deleted user row).
-- **Reuse detection:** an already-used token presented after its successor was used, or after the grace window, revokes the session and writes a `refresh_reuse_detected` audit event (tested).
-- **Concurrent refresh:** the successor is derived deterministically (`HMAC(secret, old token)`), and the token row is locked (`SELECT … FOR UPDATE`), so two simultaneous refreshes of the same token both receive the same successor and the session survives (tested with two threads).
+## 4. Refresh rotation and client recovery (R8)
+1. Auth looks up the token hash. For an unused token, check live identity through Django before locking. A known replay can be revoked even if Django is offline.
+2. Lock the device session, verify durable limits and atomically mark the token used only if `used_at IS NULL`. On success store the hash of a fresh random successor in the same transaction. Refresh never extends activity.
+3. Reuse revokes the entire device session and commits a `refresh_reuse_detected` audit event before 401. Concurrent duplicates yield one 200 and one 401. Even the winner's credentials stop working after that commit. Other devices keep their own sessions.
 
-## 5. Django verification of every request
-```
-Bearer token
-  │ 1 header: alg must be EdDSA, typ must be at+jwt, kid must be known ── else 401 AUTH_TOKEN_INVALID
-  │ 2 signature + iss + aud (strict, single) + exp/nbf (30 s leeway) + all claims present and typed
-  │ 3 session alive?  Valkey hit ── compare uid + cep
-  │                   Valkey miss or down ── POST /internal/v1/sessions/introspect (PostgreSQL)
-  │                   both unavailable ── 503 AUTH_UNAVAILABLE (never "signature only")
-  │ 4 Django's own tables: user active, not deleted, credential epoch == cep, membership in tid active
-  │ 5 throttled activity touch (skipped for background endpoints)
-  ▼
-view: permission check (403 PERMISSION_DENIED), tenant taken from the token, never from headers
-```
-Two independent revocation checks: the session state (auth-owned) and Django's credential epoch (Django-owned). If the auth service is down when an ERP password changes, Django still rejects old tokens at once (tested).
+**Client contract for T04.** Share one in-flight refresh per device session across all callers. A late caller with an older access token uses the updated pair. Before sending, durably mark the old refresh credential spent. Disable HTTP retries. Atomically save the replacement before releasing waiters. Discard late results after logout or session change. Resume only safe requests once, never blindly repeat a write.
 
-## 6. Sessions, idle rule and activity-write optimization (D10, approved)
-- **PostgreSQL `auth.device_session` is authoritative** (revoked flag, last activity, created time). **Valkey is a cache**: `auth:sess:{sid}` → `{uid, tid, cep, idle, throttle, last}` with TTL = remaining idle time.
-- A **missing key is not a logout** (Valkey may have restarted): Django asks the auth service, which decides from PostgreSQL and repopulates the cache only for sessions that are still valid (tested).
-- **Activity touch:** Django extends the TTL only when it has dropped by more than 60 s, using an atomic script that only touches an *existing* key: at most one write per session per minute, never a new key (tested: five requests → zero writes). The auth service copies the last-activity time to PostgreSQL in batches (production: every ~5 minutes). Because PostgreSQL's copy is never newer than real activity, any fallback decision logs out **earlier, never later**, than 15 minutes.
-- Background endpoints (polling) and refresh never extend the idle timer (tested).
+**Lost response, interrupted storage or restart mid-rotation.** Treat the outcome as unknown. Clear credentials and protected content, cancel waiting work and require a fresh online sign-in. Do not resubmit the old token or log either token. Local clearing cannot guarantee server revocation. A stranded session remains subject to server expiry or explicit revocation.
 
-**Outage behaviour:**
-| Situation | Result |
-|---|---|
-| Valkey down | Django uses introspection; its Valkey circuit breaker opens after 3 failures so it stops waiting on Valkey (no retry storm; tested) |
-| Valkey data lost | Introspection; user stays signed in; cache rebuilt (tested) |
-| Valkey and auth service down | 503 `AUTH_UNAVAILABLE`, `retryable: true` (tested) |
-| No cached public keys and auth down | 503 (tested) |
-| Login while Valkey down | Works; rate limiting falls back to a bounded in-process limiter (tested) |
-| Introspection calls | 0.5 s timeout, **no automatic retry**, circuit breaker; clients retry with exponential backoff and jitter |
+## 5. Django verification of every protected request
+1. Verify token type, signing key, signature, issuer, exact audience, required claims and times. Reject expired tokens and lifetimes over 300 seconds.
+2. Send `POST /internal/v1/sessions/introspect` with service credentials, request ID and `{sid, uid, tid, cep, touch}`. Auth checks the PostgreSQL session, owner, tenant, credential epoch, revocation, absolute age and idle time. Require an active response matching owner, tenant and epoch.
+3. Django checks the live user, credential epoch and membership, then the requested permission. Tenant comes from the verified token. A permission denial is 403.
 
-**R10 remains open.** Auth records revocation in PostgreSQL and attempts to delete the Valkey key. If deletion fails, it queues the session ID in `auth.pending_cache_invalidation`. Refresh stops immediately. Django can still accept a cached session until cleanup or access-token expiry. The spike invokes `replay_invalidations()` manually in a test. It provides no scheduled replay or measured recovery bound.
+## 6. Sessions and outages (D10, R10)
+- Every check following committed revocation returns 401 for that session when Auth can verify it. Unavailable Auth or PostgreSQL, an open circuit, invalid service credential or malformed response means 503 `AUTH_UNAVAILABLE`. No protected data is returned. Introspection uses a 0.5 s HTTP timeout and no automatic retry.
+- Auth records foreground activity in PostgreSQL at most once per minute under the session lock. Polling and refresh cannot extend idle time. Throttling may shorten the effective 15-minute window by up to one minute. The 12-hour cap never slides.
+- Valkey holds a best-effort mirror and rate limits. Missing or stale keys never decide session status. Failed deletion queues `auth.pending_cache_invalidation` for cleanup. Replay is manual in the spike and has no bearing on access. Login uses a bounded local limiter during Valkey outages.
 
 ## 7. Global invalidation and Desktop ERP identity
 | Event | Path | Result |
@@ -141,33 +122,30 @@ See [TASKS.md](TASKS.md) "auth acceptance" rows (T01, T04, T05/T06, T13/T20/T32)
 | ID | Item | Status / recommendation |
 |---|---|---|
 | D9 | Separate `services/auth` | **Approved** |
-| D10 | Valkey as cache; PostgreSQL fallback; 503 if unknown | **Approved** |
+| D10 | PostgreSQL check every time, Valkey mirror only, 503 if unknown | **Approved** |
 | D11 | 5-minute access tokens | **Approved** |
 | D12 | How login identifies the tenant | **Pending Mama**; does not block |
-| D13 | Absolute session 12 h; grace 10 s; JWKS cache 60 s | **Proposed** |
-| D14 | Keep EdDSA with algorithm agility; revisit ML-DSA / P-384 | **Proposed** |
+| D13 | 12 h absolute, 15 min idle, 5 min access, 60 s JWKS, zero grace | Approved |
+| D14 | Ed25519 with strict EdDSA validation and controlled algorithm migration | Approved |
 | R6 | Two services in the login path | Health checks, restart policies, runbook (T32) |
-| R7 | Introspection load if Valkey is down for long | Breaker + timeouts; measure in T32 |
-| R8 | Grace window replays the same successor for ≤10 s | A second client can use that successor and receives a valid access token. D13 pending review. |
+| R7 | Introspection load on every request | Breaker + timeouts; measure in T32 |
+| R8 | Reuse during parallel refresh | Corrected in spike. Single-flight required in T04 |
 | R9 | Single VM: no HA | As in NFR-SLO |
-| R10 | Revoked session's live access token accepted until cache replay (Valkey down at revoke time) | Refresh denied immediately. No guaranteed cleanup interval in the spike. |
+| R10 | Stale cache after revoke | Corrected in spike. Measure dependency latency under load in T32 |
 | R11 | Spike runs both services in one process; real network, containers and limits not yet exercised | T01 Compose + T32 load tests |
 
-### T00.2 follow-up for N08 (17 Dec 2026, synthetic fixtures at 1563744)
-
-Two temporary checks reproduced the risks. These observations describe current behaviour. They are **not** security acceptance criteria.
-
-1. **R10** — Extend the outage case in `test_resilience.py`. With only Auth cut off from Valkey, logout returned 204 and refresh returned 401. Django returned 200 on the report both before and after connectivity returned. Explicit invalidation replay removed one key, then the same access token returned 401.
-2. **R8** — Repeat the first refresh from another test client within the proposed 10 seconds, before using the successor. It received the same successor, read the report and rotated the successor. Reusing the original after that returned 401. A row lock prevents branching but cannot tell two callers apart.
-
-**Review before sign-off.** For R10, evaluate checking authoritative session state through Auth on every protected request, including cache hits. Require 401 after committed logout and 503 if status cannot be established. Measure the added latency and outage impact. For R8, prefer one in-flight refresh per app session and deny reuse without grace unless the caller can prove device ownership. A lost response may require signing in again. Neither change is approved or implemented. Add regression tests for the selected policies before closing these findings.
-
 ## 12. Evidence
-Auth-contract spike, 17 Dec 2026, `tests/spikes/auth-contract/run_spike.sh` on macOS, Python 3.13.16, PostgreSQL 17.11 (private cluster), Valkey 9.2.2 (built from verified source), Poetry 2.5.1:
+Six permanent regression cases failed on the original implementation at `baa8681` (Django 6.1.4). They cover stale logout before replay, Auth outage with a warm cache, absolute and idle expiry with live cache entries, immediate second-client reuse and a simultaneous refresh race. See `test_resilience.py` and `test_sessions.py` under [the spike](../tests/spikes/auth-contract/). The client tests use a synthetic client. Real mobile storage and restart tests remain T04.
 
-| Django | Normal run | DeprecationWarning as error |
-|---|---|---|
-| 6.1.4 | 72 passed | 72 passed |
-| 5.2.20 | 72 passed | 72 passed |
+### Protected stock report latency (17 Dec 2026)
+Local macOS, Python 3.13.16, PostgreSQL 17.11 and Valkey 9.2.2. Using the same synthetic clerk and warm session, discard 20 requests then time 200 sequential `env.api(access)` calls with `perf_counter`. All returned 200. Times in ms, inclusive p95.
 
+| Django | Before median / p95 | After median / p95 | Median increase |
+|---|---|---|---|
+| 6.1.4 | 4.48 / 11.29 | 9.58 / 10.92 | 5.10 |
+| 5.2.20 | 3.66 / 6.44 | 9.50 / 10.56 | 5.84 |
+
+One run per configuration using in-process HTTP transports and a new Auth database connection per check. Tail variation in this sample does not establish an improvement. Measure network, lock contention and bounded pooling on target infrastructure before release. Preserve authoritative checks under load. [Current matrix](PROGRESS.md) covers both Django versions.
+
+### Historical baseline
 Mutation check: five deliberate breakages (no epoch check, no reuse revoke, polling counted as activity, header checks removed, permission check removed) each made at least one test fail. One mutation initially survived; a missing test (`typ` check) was added. CI workflow `auth-contract.yml` runs the same suite on both versions with PostgreSQL 17.11 and Valkey 9.2.2 containers: **72 passed on each version, normal and DeprecationWarning-as-error, on PR #3 (commit c4acd25)**.

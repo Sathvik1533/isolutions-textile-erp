@@ -27,4 +27,6 @@ Per implemented pattern record: problem solved, why this pattern, code paths, te
 | API and schema versioning (`/api/v1`, expand–contract migrations) | Old mobile builds breaking on new API | T02 | N18 | Planned |
 
 ## Implemented
-_None yet._
+### T00.2 spike only — AUTH (N08, N01, N03)
+- **Authoritative session checks.** A clerk whose logout missed Valkey could still see stock. Django `coresvc/identity/authn.py` calls Auth `authsvc/app.py` on every request. Auth checks PostgreSQL even on cache hits. A committed revoke denies access, outages block reports with 503. The added latency is measured in [§12](AUTH-ARCHITECTURE.md#12-evidence). Covered by `test_resilience.py`.
+- **Single-flight and one-time rotation.** Parallel reports must share one refresh. Auth consumes a token once under a session lock and audits and revokes on reuse. A lost reply costs another login. See `test_sessions.py` for the race, synthetic client and recovery tests. Mobile implementation belongs to T04.

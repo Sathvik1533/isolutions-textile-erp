@@ -63,6 +63,6 @@ AUTH_CONTRACT = {
     "LEEWAY": 30,
     "JWKS_TTL": 60,
     "JWKS_MIN_REFETCH": 30,
-    "VALKEY_URL": os.environ.get("SPIKE_VALKEY_URL", "redis://127.0.0.1:63799/0"),
+    "ACCESS_TTL": 300,
     "SERVICE_TOKEN": "",  # set by the environment; spike tests set a random value
 }

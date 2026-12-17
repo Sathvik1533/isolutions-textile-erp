@@ -15,7 +15,7 @@ FastAPI now owns JWT issuance and the token lifecycle; Django only verifies. Con
 | pip-audit | Dev dependency of every service (`poetry run pip-audit --strict` in CI) | — |
 | Remaining Django 6.1 risks | R2 pytest-django declares ≤6.0 (test tool only); R3 Channels unverified; R4 6.1 is not LTS | D1 unchanged |
 | Fallback 5.2 LTS | Kept because of R4 (non-LTS), the reason D1 gave, not because of the old auth design. Run on a schedule and on dependency PRs, not every PR | Cheap insurance |
-| Compatibility spike | **Done (revision 4).** `tests/spikes/auth-contract/` (FastAPI issuer + Django verifier) replaced the simplejwt spike, which was removed; platform tests kept | 72/72 on 6.1.4 and 5.2.20 (below) |
+| Compatibility spike | **Done (revision 4).** `tests/spikes/auth-contract/` (FastAPI issuer + Django verifier) replaced the simplejwt spike, which was removed; platform tests kept | 87/87 on 6.1.4 and 5.2.20 after R8/R10 |
 
 Poetry in production: Poetry is a **build-time** tool. Docker images use a multi-stage build: the builder stage installs Poetry 2.5.1 and runs `poetry install --only main --no-root` from the committed `poetry.lock` into an in-project `.venv`; the runtime stage copies only that `.venv` and the code. Poetry itself never ships in a production image. The lockfile is what makes production reproducible.
 
@@ -25,9 +25,9 @@ Poetry in production: Poetry is a **build-time** tool. Docker images use a multi
 **Locally verified** (macOS, Python 3.13.16, PostgreSQL 17.11 private cluster, Valkey 9.2.2 built from source with checksum verified, Poetry 2.5.1):
 | Django | Normal | DeprecationWarning as error |
 |---|---|---|
-| 6.1.4 | 72 passed | 72 passed |
-| 5.2.20 (fallback) | 72 passed | 72 passed |
-What the 72 tests cover: [AUTH-ARCHITECTURE §12](AUTH-ARCHITECTURE.md#12-evidence) and the spike README. Passing tests prove the exercised behaviour, not upstream support.
+| 6.1.4 | 87 passed | 87 passed |
+| 5.2.20 (fallback) | 87 passed | 87 passed |
+What the 87 tests cover: [AUTH-ARCHITECTURE §12](AUTH-ARCHITECTURE.md#12-evidence) and the spike README. Passing tests prove the exercised behaviour, not upstream support.
 
 Tooling notes: Starlette emits a `StarletteDeprecationWarning` that using `httpx` with its test client is deprecated in favour of `httpx2` (test-only; review when scaffolding services in T01). Locally, Homebrew `valkey` conflicts with an installed `redis` formula, so the spike used a source build in a scratch folder; the machine's Redis was not changed. CI uses the official `valkey/valkey:9.2.2` and `postgres:17.11` images.
 

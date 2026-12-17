@@ -4,7 +4,7 @@ Status: **candidate structure, not approved.** Final palette, logo and typograph
 
 ## Mobile sign-in direction (planned, AUTH)
 
-M1/T03 provides the shell and reusable tokens. Defer the screen to M2/T04 after the shell and mock auth contract are available. T05 owns workspace selection. O06 and the tenant identification question D12 remain open.
+Sathvik approved the original sign-in direction and System, Light and Dark modes on 17 Dec 2026. M1/T03 provides the shell and reusable tokens. Defer the screen to M2/T04 after the shell and mock auth contract are available. T05 owns workspace selection. O06 and the tenant identification question D12 remain open.
 
 Use the **center sign-in screen** of Sathvik's Dribbble reference (reviewed 17 Dec 2026) for visual direction. Leave out the automotive artwork, onboarding carousel, account creation and alternate sign-in section. Show a back button only when there is a previous destination.
 

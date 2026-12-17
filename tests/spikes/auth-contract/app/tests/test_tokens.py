@@ -5,12 +5,12 @@ import hmac
 import json
 import time
 
+import httpx
 import jwt
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
 from authsvc.keys import keyring
 from coresvc.identity import runtime
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from .conftest import problem
 
@@ -108,10 +108,11 @@ def test_planned_key_rotation_keeps_users_signed_in(env, settings):
 
 def test_emergency_key_removal_and_refresh_recovers(env):
     t = env.tokens()
+    assert env.api(t["access"]).status_code == 200
     leaked = jwt.get_unverified_header(t["access"])["kid"]
     keyring.rotate()
     keyring.retire(leaked)
-    runtime.jwks.clear()  # takes effect within JWKS_TTL (60 s) in production
+    runtime.jwks.fetched_at -= 60  # simulate expiry without clearing the cached key
     problem(env.api(t["access"]), 401, "AUTH_TOKEN_INVALID")
     again = env.refresh(t["refresh"])  # opaque refresh token is unaffected by the signing-key leak
     assert again.status_code == 200 and env.api(again.json()["access"]).status_code == 200
@@ -125,3 +126,32 @@ def test_unknown_kid_does_not_cause_jwks_fetch_storm(env):
         env.api(jwt.encode({"a": 1}, keyring._private[keyring.active_kid], algorithm="EdDSA",
                            headers={"kid": "random-kid", "typ": "at+jwt"}))
     assert runtime.jwks.last_attempt == first_attempt  # no refetch within JWKS_MIN_REFETCH
+
+
+def test_expired_keys_cannot_be_used_on_jwks_outage(env, monkeypatch):
+    t = env.tokens()
+    assert env.api(t["access"]).status_code == 200
+    runtime.jwks.fetched_at -= 60
+    original = runtime.auth_http.request
+
+    def fail_jwks(method, path, **kwargs):
+        if path.endswith("/jwks"):
+            raise httpx.ConnectError("offline")
+        return original(method, path, **kwargs)
+
+    monkeypatch.setattr(runtime.auth_http, "request", fail_jwks)
+    problem(env.api(t["access"]), 503, "AUTH_UNAVAILABLE")
+
+
+@pytest.mark.parametrize("change", [{"crv": "Ed448"}, {"alg": "HS256"}, {"use": "enc"}, {"d": "private"}])
+def test_bad_jwks_fails_closed(env, monkeypatch, change):
+    t = env.tokens()
+    key = next(k for k in keyring.jwks()["keys"] if k["kid"] == keyring.active_kid)
+    monkeypatch.setattr(keyring, "jwks", lambda: {"keys": [{**key, **change}]})
+    problem(env.api(t["access"]), 503, "AUTH_UNAVAILABLE")
+
+
+def test_access_lifetime_hard_limit(env):
+    now = int(time.time())
+    problem(env.api(env.mint(exp=now + 301, iat=now)), 401, "AUTH_TOKEN_INVALID")
+    problem(env.api(env.mint(exp=now, iat=now - 300, nbf=now - 300)), 401, "AUTH_TOKEN_INVALID")

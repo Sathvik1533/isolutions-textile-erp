@@ -1,8 +1,7 @@
 """Authorization stays in Django: 403 for missing permission, tenant from the token, live permission changes."""
-from django.db.models import F
-
 from authsvc.config import settings as auth_settings
 from coresvc.identity.models import Grant, IdentityUser, Membership
+from django.db.models import F
 
 from .conftest import problem
 
@@ -54,8 +53,8 @@ def test_internal_endpoints_require_service_credential(env):
                           headers={"Authorization": f"Bearer {t['access']}"}), 401, "SERVICE_UNAUTHORIZED")
     problem(env.core.post("/internal/v1/identity/resolve", json=body, headers={"X-Service-Token": "guess"}),
             401, "SERVICE_UNAUTHORIZED")
-    problem(env.auth.post("/internal/v1/sessions/introspect", json={"sid": str(env.ta.pk), "uid": str(env.ta.pk)}),
-            401, "SERVICE_UNAUTHORIZED")
+    check = {"sid": str(env.ta.pk), "uid": str(env.ta.pk), "tid": str(env.ta.pk), "cep": 1}
+    problem(env.auth.post("/internal/v1/sessions/introspect", json=check), 401, "SERVICE_UNAUTHORIZED")
     problem(env.auth.post(f"/internal/v1/users/{env.people['clerk'].pk}/revoke-all",
                           json={"reason": "x", "event_id": "e"}, headers={"Authorization": f"Bearer {t['access']}"}),
             401, "SERVICE_UNAUTHORIZED")

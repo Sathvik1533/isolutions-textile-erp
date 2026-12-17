@@ -2,12 +2,11 @@
 import threading
 import time
 
-from fastapi.testclient import TestClient
-
 from authsvc import app as auth_module
 from authsvc.config import settings as auth_settings
 from coresvc.identity import runtime
 from coresvc.identity.models import IdentityOutbox, IdentityUser
+from fastapi.testclient import TestClient
 
 from .conftest import failing_client, problem
 
@@ -69,30 +68,35 @@ def test_reuse_after_successor_used_revokes_session(env):
     assert env.pg("select count(*) from auth.audit_event where event = 'refresh_reuse_detected'")[0][0] == 1
 
 
-def test_reuse_after_grace_window_revokes_session(env):
-    auth_settings.refresh_grace = 1
+def test_immediate_replay_from_second_client_ends_session(env):
     t = env.tokens()
-    assert env.refresh(t["refresh"]).status_code == 200
-    time.sleep(1.3)
-    problem(env.refresh(t["refresh"]), 401, "AUTH_SESSION_ENDED")
+    first = env.refresh(t["refresh"]).json()
+    with TestClient(auth_module.app, base_url="http://auth") as other:
+        duplicate = other.post("/api/v1/auth/refresh", json={"refresh": t["refresh"]})
+    problem(duplicate, 401, "AUTH_SESSION_ENDED")
+    problem(env.api(first["access"]), 401, "AUTH_SESSION_ENDED")
+    problem(env.refresh(first["refresh"]), 401, "AUTH_SESSION_ENDED")
+    assert env.pg("select count(*) from auth.audit_event where event = 'refresh_reuse_detected'") == [(1,)]
 
 
-def test_concurrent_refresh_gets_same_successor(env):
+def test_concurrent_refresh_has_one_winner_then_revokes_family(env):
     t = env.tokens()
     results, barrier = [], threading.Barrier(2)
 
     def worker():
-        client = TestClient(auth_module.app, base_url="http://auth")
-        barrier.wait()
-        results.append(client.post("/api/v1/auth/refresh", json={"refresh": t["refresh"]}))
+        with TestClient(auth_module.app, base_url="http://auth") as client:
+            barrier.wait(timeout=5)
+            results.append(client.post("/api/v1/auth/refresh", json={"refresh": t["refresh"]}))
 
     threads = [threading.Thread(target=worker) for _ in range(2)]
     [th.start() for th in threads]
     [th.join() for th in threads]
-    assert [r.status_code for r in results] == [200, 200]
-    assert results[0].json()["refresh"] == results[1].json()["refresh"]   # one successor, session kept
-    nxt = env.refresh(results[0].json()["refresh"])
-    assert nxt.status_code == 200 and env.api(nxt.json()["access"]).status_code == 200
+    assert sorted(r.status_code for r in results) == [200, 401]
+    winner, duplicate = sorted(results, key=lambda r: r.status_code)
+    problem(duplicate, 401, "AUTH_SESSION_ENDED")
+    problem(env.api(winner.json()["access"]), 401, "AUTH_SESSION_ENDED")
+    problem(env.refresh(winner.json()["refresh"]), 401, "AUTH_SESSION_ENDED")
+    assert env.pg("select count(*) from auth.refresh_token") == [(2,)]
 
 
 # ---------- logout ----------
@@ -176,15 +180,14 @@ def test_background_polling_and_refresh_do_not_extend_idle(env):
 
 def test_activity_writes_are_throttled(env):
     t = env.tokens()
-    sid = __import__("jwt").decode(t["access"], options={"verify_signature": False})["sid"]
-    key = f"auth:sess:{sid}"
-    last = env.valkey.hget(key, "last")
+    query = "select last_activity_at from auth.device_session"
+    initial = env.pg(query)
     for _ in range(5):
         assert env.api(t["access"]).status_code == 200
-    assert env.valkey.hget(key, "last") == last      # no write: still inside the 60 s throttle
-    env.valkey.expire(key, 800)                       # simulate > 60 s since the last write
+    assert env.pg(query) == initial
+    env.pg("update auth.device_session set last_activity_at = now() - interval '61 seconds' returning sid")
     assert env.api(t["access"]).status_code == 200
-    assert env.valkey.ttl(key) > 890                  # one write: idle window reset to 15 minutes
+    assert env.pg(query) > initial
 
 
 def test_absolute_session_lifetime(env):
@@ -192,3 +195,61 @@ def test_absolute_session_lifetime(env):
     t = env.tokens()
     time.sleep(2.3)
     problem(env.refresh(t["refresh"]), 401, "AUTH_SESSION_EXPIRED")
+
+
+class SpikeClient:
+    """One synthetic client per device session. Production mobile storage belongs to T04."""
+
+    def __init__(self, pair, send):
+        self.pair = pair
+        self.send = send
+        self.lock = threading.Lock()
+
+    def refresh_once(self, expired_access):
+        with self.lock:
+            if self.pair is None:
+                return None  # reauthentication required
+            if self.pair["access"] == expired_access:
+                raw = self.pair["refresh"]
+                self.pair = None  # never retry an uncertain rotation, even after a timeout
+                response = self.send(raw)
+                if response.status_code != 200:
+                    return None
+                self.pair = response.json()
+            return self.pair["access"]
+
+
+def test_client_single_flight_on_resume(env):
+    from concurrent.futures import ThreadPoolExecutor
+
+    pair = env.tokens()
+    client = SpikeClient(pair, env.refresh)
+    barrier = threading.Barrier(4)
+
+    def resume():
+        barrier.wait(timeout=5)
+        return client.refresh_once(pair["access"])
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        calls = [pool.submit(resume) for _ in range(4)]
+        access = {call.result() for call in calls}
+    assert len(access) == 1 and pair["access"] not in access
+    assert env.api(access.pop()).status_code == 200
+    assert env.pg("select count(*) from auth.refresh_token") == [(2,)]
+
+
+def test_client_lost_response_requires_new_login(env):
+    import pytest
+
+    def lose_response(raw):
+        assert env.refresh(raw).status_code == 200
+        raise TimeoutError
+
+    pair = env.tokens()
+    client = SpikeClient(pair, lose_response)
+    with pytest.raises(TimeoutError):
+        client.refresh_once(pair["access"])
+    assert client.pair is None
+    assert client.refresh_once(pair["access"]) is None
+    assert env.pg("select count(*) from auth.audit_event where event = 'refresh_reuse_detected'") == [(0,)]
+    assert env.api(env.tokens()["access"]).status_code == 200

@@ -1,9 +1,10 @@
-"""Clients Django uses to reach the auth service and Valkey. Tests swap these; no auth-service code is imported."""
+"""Clients Django uses to reach the auth service. Tests swap these; no auth-service code is imported."""
+import threading
 import time
 
 import httpx
 import jwt
-import redis
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from django.conf import settings
 
 from .breaker import CircuitBreaker, CircuitOpen
@@ -11,23 +12,6 @@ from .problems import Problem
 
 auth_http: httpx.Client | None = None  # production: httpx.Client(base_url=AUTH_URL, timeout=0.5)
 auth_breaker = CircuitBreaker("auth-introspect")
-valkey_breaker = CircuitBreaker("valkey")
-_valkey: redis.Redis | None = None
-
-
-def valkey() -> redis.Redis:
-    global _valkey
-    if _valkey is None:
-        _valkey = redis.Redis.from_url(settings.AUTH_CONTRACT["VALKEY_URL"], socket_timeout=0.2,
-                                       socket_connect_timeout=0.2)
-    return _valkey
-
-
-def set_valkey_url(url: str) -> None:
-    global _valkey
-    settings.AUTH_CONTRACT["VALKEY_URL"] = url
-    _valkey = None
-    valkey_breaker.reset()
 
 
 def call_auth(method: str, path: str, request_id: str, **kwargs) -> httpx.Response:
@@ -48,6 +32,7 @@ class JwksCache:
     """Public keys from the auth service. Unknown kid triggers at most one refetch per JWKS_MIN_REFETCH seconds."""
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self.clear()
 
     def clear(self) -> None:
@@ -55,31 +40,40 @@ class JwksCache:
         self.fetched_at = 0.0
         self.last_attempt = 0.0
 
-    def _refresh(self, request_id: str, required: bool) -> None:
+    def _refresh(self, request_id: str) -> None:
         self.last_attempt = time.monotonic()
+        response = call_auth("GET", "/internal/v1/jwks", request_id)
+        if response.status_code != 200:
+            raise Problem(503, "AUTH_UNAVAILABLE")
         try:
-            data = call_auth("GET", "/internal/v1/jwks", request_id).json()
             keys = {}
-            for jwk in data.get("keys", []):
-                if "d" in jwk or jwk.get("alg") != "EdDSA":  # never accept private material or other algorithms
-                    continue
-                keys[jwk["kid"]] = jwt.PyJWK(jwk).key
-            self.keys, self.fetched_at = keys, time.monotonic()
-        except Problem:
-            if required:
-                raise  # no usable keys at all -> 503
-            # keep the previous keys; tokens they signed expire within 5 minutes anyway
+            for jwk in response.json()["keys"]:
+                kid = jwk["kid"]
+                if (not isinstance(kid, str) or not kid or kid in keys or "d" in jwk
+                        or jwk["alg"] != "EdDSA" or jwk["kty"] != "OKP"
+                        or jwk["crv"] != "Ed25519" or jwk["use"] != "sig"):
+                    raise ValueError("invalid signing key")
+                key = jwt.PyJWK(jwk).key
+                if not isinstance(key, Ed25519PublicKey):
+                    raise TypeError("unexpected key type")
+                keys[kid] = key
+            if not keys:
+                raise ValueError("no signing keys")
+        except (ValueError, KeyError, TypeError, AttributeError, jwt.PyJWTError):
+            raise Problem(503, "AUTH_UNAVAILABLE")
+        self.keys, self.fetched_at = keys, self.last_attempt
 
-    def key_for(self, kid, request_id: str):
+    def key_for(self, kid: str, request_id: str):
         cfg = settings.AUTH_CONTRACT
-        now = time.monotonic()
-        if not self.keys or now - self.fetched_at > cfg["JWKS_TTL"]:
-            self._refresh(request_id, required=not self.keys)
-        if kid not in self.keys and time.monotonic() - self.last_attempt > cfg["JWKS_MIN_REFETCH"]:
-            self._refresh(request_id, required=False)
-        if kid not in self.keys:
-            raise Problem(401, "AUTH_TOKEN_INVALID")
-        return self.keys[kid]
+        # Serialize publication so a slow older response cannot restore retired keys.
+        with self._lock:
+            now = time.monotonic()
+            if (not self.keys or now - self.fetched_at >= cfg["JWKS_TTL"]
+                    or (kid not in self.keys and now - self.last_attempt >= cfg["JWKS_MIN_REFETCH"])):
+                self._refresh(request_id)
+            if kid not in self.keys:
+                raise Problem(401, "AUTH_TOKEN_INVALID")
+            return self.keys[kid]
 
 
 jwks = JwksCache()

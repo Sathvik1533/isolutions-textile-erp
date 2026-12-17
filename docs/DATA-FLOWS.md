@@ -20,10 +20,19 @@ sequenceDiagram
   Auth->>PG: Store device session and refresh token hash
   Auth-->>App: Access token and rotating refresh token
   App->>Core: GET /api/v1/context (company → branch → outlet → FY)
-  Core->>Core: Verify signature, session and live permissions
+  Core->>Core: Verify Ed25519 signature and claims
+  Core->>Auth: Introspect every protected request
+  Auth->>PG: Check committed session, identity and time limits
+  Auth-->>Core: Active identity or stop (inactive or unavailable)
+  Core->>Core: Check live membership and permissions
   Core-->>App: Authorized choices only
 ```
 Failure: verifier unavailable → fail closed (no login). Password never stored or logged.
+
+### Session renewal (T00.2 spike, mobile implementation T04)
+1. The clerk resumes the app. Stock and inward reports share one refresh operation.
+2. Auth locks the PostgreSQL session and consumes the token once. The app stores the new pair atomically before resuming safe requests.
+3. Lost response → clear protected state and sign in again. Reuse → revoke the device session and audit. Logout → the next protected check denies access even before cache cleanup.
 
 ## F-02 Report Search (manual) — Planned (M3)
 User fills filters → taps **Search** (no auto-load) → Core checks permission + tenant → runs approved parameterised report query → stores ordered result IDs as a stable snapshot → returns summary first + first page (25–50 rows) → next pages by cursor within the snapshot, permissions re-checked each page. Stale responses discarded.

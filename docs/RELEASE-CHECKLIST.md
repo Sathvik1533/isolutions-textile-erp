@@ -5,7 +5,7 @@ All boxes unchecked at revision 1.1; release gate, not a guarantee. Evidence rec
 - [ ] Signed ERP integration contract/bidirectional ownership, test source parity, no ERP write commands; temporary adapter replacement verified.
 - [ ] Diagrams, failure modes, provider exit strategy, versioned API and mobile update compatibility documented.
 ## Security/privacy
-- [ ] Auth contract (AUTH-ARCHITECTURE §10): cross-service JWT validation/rejection, deleted/inactive users → 401 never 500, refresh reuse detection, concurrent refresh, current and global logout, live permission invalidation, direct Django access attempts, rate limiting (429), DB/Valkey outage behaviour (503), problem+json errors with request ID and user-friendly client messages.
+- [ ] Auth contract (AUTH-ARCHITECTURE §10): cross-service JWT validation/rejection, deleted/inactive users → 401 never 500, refresh reuse detection, single-flight refresh, lost-response reauthentication, zero grace, stale-cache rejection after logout, current and global logout, live permission invalidation, direct Django access attempts, rate limiting (429), Auth/DB outage (503), Valkey-only outage with authoritative checks, problem+json errors with request ID and user-friendly client messages.
 - [ ] Database performance evidence (ADR-38/39): 1M/10M synthetic datasets, p95/p99, resources, sync lag, PostgreSQL health metrics, repeated on production-equivalent infrastructure.
 - [ ] JWT/device logout/global revoke, RBAC + RLS/no tenant leaks, secure storage, network TLS, least privilege secrets/rotation, account recovery/delete request.
 - [ ] Input/upload limits, idempotency, rate/abuse controls, dependency/SBOM scans, independent MASVS/ASVS review and remediated critical/high findings.

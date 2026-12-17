@@ -17,5 +17,5 @@ Run locally: `./run_spike.sh` (both Django versions) or `./run_spike.sh v61`. Se
 | `app/tests/test_boundaries.py` | No cross-service imports, Django cannot sign, auth has no AI dependency (code level) |
 | `app/tests/test_platform.py` | Django system checks, migrations, PostgreSQL 17 + pool, middleware |
 
-Idle and grace timings are scaled down to seconds in tests; production values are 15 minutes and 10 seconds.
+Idle and absolute limits are scaled down in timing tests. The defaults are 15 minutes and 12 hours. Refresh is strictly single-use with zero grace. The synthetic client tests cover shared refresh and lost responses. All protected requests require Auth and PostgreSQL even with a warm Valkey entry. See [local measurements](../../../docs/AUTH-ARCHITECTURE.md#12-evidence).
 Moves into `services/auth` and `services/core` as their regression suite in T04.

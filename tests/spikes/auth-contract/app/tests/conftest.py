@@ -12,10 +12,6 @@ import httpx
 import psycopg
 import pytest
 import redis
-from django.core.wsgi import get_wsgi_application
-from django.db import connection
-from fastapi.testclient import TestClient
-
 from authsvc import app as auth_module
 from authsvc import clients as auth_clients
 from authsvc import store as auth_store
@@ -24,6 +20,9 @@ from authsvc.config import settings as auth_settings
 from authsvc.keys import keyring
 from coresvc.identity import runtime
 from coresvc.identity.models import Grant, IdentityUser, Membership, Report, Tenant
+from django.core.wsgi import get_wsgi_application
+from django.db import connection
+from fastapi.testclient import TestClient
 
 VALKEY_URL = os.environ.get("SPIKE_VALKEY_URL", "redis://127.0.0.1:63799/0")
 DEAD_VALKEY = "redis://127.0.0.1:1/0"  # nothing listens here: simulates a Valkey outage
@@ -53,12 +52,11 @@ def env(transactional_db, auth_dsn, settings):
         setattr(auth_settings, f.name, getattr(Settings(), f.name))
     token = secrets.token_hex(16)
     auth_settings.db_dsn, auth_settings.valkey_url = auth_dsn, VALKEY_URL
-    auth_settings.service_token, auth_settings.refresh_secret = token, secrets.token_bytes(32)
-    settings.AUTH_CONTRACT = {**settings.AUTH_CONTRACT, "SERVICE_TOKEN": token, "VALKEY_URL": VALKEY_URL}
+    auth_settings.service_token = token
+    settings.AUTH_CONTRACT = {**settings.AUTH_CONTRACT, "SERVICE_TOKEN": token}
     auth_store.reset_valkey_client()
     auth_clients.core_breaker.reset()
     auth_module._fallback_hits.clear()
-    runtime.set_valkey_url(VALKEY_URL)
     runtime.auth_breaker.reset()
     runtime.jwks.clear()
     redis.Redis.from_url(VALKEY_URL).flushdb()

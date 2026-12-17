@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 
+import psycopg
 import redis
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -26,6 +27,8 @@ async def request_id_middleware(request: Request, call_next):
     request.state.request_id = incoming if 8 <= len(incoming) <= 64 and incoming.isalnum() else uuid.uuid4().hex
     try:
         response = await call_next(request)
+    except psycopg.OperationalError:
+        return problem_response(request.state.request_id, 503, "AUTH_UNAVAILABLE")
     except Exception:  # genuine fault: sanitized 500, details only in server logs
         return problem_response(request.state.request_id, 500, "INTERNAL_ERROR")
     response.headers["X-Request-ID"] = request.state.request_id
@@ -120,42 +123,39 @@ def login(body: LoginIn, request: Request):
 
 @app.post("/api/v1/auth/refresh")
 def refresh(body: RefreshIn, request: Request):
-    """Rotation + reuse detection + concurrent-refresh grace. Refresh is not user activity: never extends idle."""
+    """Strict single-use rotation. Refresh is not user activity: never extends idle."""
     rid = request.state.request_id
     h = store.token_hash(body.refresh)
     with store.db() as conn:
-        row = conn.execute("select sid from auth.refresh_token where token_hash = %s", (h,)).fetchone()
+        row = conn.execute("select sid, used_at from auth.refresh_token where token_hash = %s", (h,)).fetchone()
         session = store.load_session(conn, row[0]) if row else None
-    if session is None:
+    if session is None or session.revoked:
         raise Problem(401, "AUTH_SESSION_ENDED")
-    # Identity check before taking row locks (no lock is held during the HTTP call).
-    state = clients.identity_state(session.user_id, session.tenant_id, rid)
+    # Known replays must still revoke if the identity service is offline. Never hold locks across HTTP.
+    state = clients.identity_state(session.user_id, session.tenant_id, rid) if row[1] is None else None
     with store.db() as conn:
-        if not state.get("active") or state.get("cep") != session.cep:
-            store.revoke(conn, session.sid, "identity_changed", rid)
-            conn.commit()  # keep the revoke: leaving the block with an exception would roll it back
-            raise Problem(401, "AUTH_SESSION_ENDED")
-        used_at = conn.execute("select extract(epoch from used_at) from auth.refresh_token where token_hash = %s"
-                               " for update", (h,)).fetchone()[0]
         session = store.load_session(conn, session.sid, lock=True)
+        if session is None:
+            raise Problem(401, "AUTH_SESSION_ENDED")
         ok, reason = store.alive(conn, session, rid)
         if not ok:
             conn.commit()
             raise Problem(401, "AUTH_SESSION_EXPIRED" if reason == "expired" else "AUTH_SESSION_ENDED")
-        successor = store.successor_of(body.refresh)
-        if used_at is not None:
-            succ_used = conn.execute("select used_at is not null from auth.refresh_token where token_hash = %s",
-                                     (store.token_hash(successor),)).fetchone()
-            within_grace = time.time() - float(used_at) <= settings.refresh_grace
-            if not (within_grace and succ_used is not None and succ_used[0] is False):
-                store.revoke(conn, session.sid, "refresh_reuse", rid)
-                store.audit(conn, "refresh_reuse_detected", session.user_id, session.sid, rid)
-                conn.commit()
-                raise Problem(401, "AUTH_SESSION_ENDED")
-        else:
-            conn.execute("update auth.refresh_token set used_at = now() where token_hash = %s", (h,))
-            conn.execute("insert into auth.refresh_token (token_hash, sid) values (%s, %s)",
-                         (store.token_hash(successor), session.sid))
+        # Serialize on the device session, then consume once. A racing caller sees zero updated rows.
+        consumed = conn.execute("update auth.refresh_token set used_at = now()"
+                                " where token_hash = %s and used_at is null", (h,))
+        if not consumed.rowcount:
+            store.revoke(conn, session.sid, "refresh_reuse", rid)
+            store.audit(conn, "refresh_reuse_detected", session.user_id, session.sid, rid)
+            conn.commit()  # persist revocation and audit before returning the error
+            raise Problem(401, "AUTH_SESSION_ENDED")
+        if not state or not state.get("active") or state.get("cep") != session.cep:
+            store.revoke(conn, session.sid, "identity_changed", rid)
+            conn.commit()
+            raise Problem(401, "AUTH_SESSION_ENDED")
+        successor = secrets.token_urlsafe(32)
+        conn.execute("insert into auth.refresh_token (token_hash, sid) values (%s, %s)",
+                     (store.token_hash(successor), session.sid))
     access = issue_access(session.user_id, session.tenant_id, session.sid, session.cep, state["pep"])
     return token_pair(access, successor)
 
@@ -207,20 +207,23 @@ def jwks():
 class IntrospectIn(BaseModel):
     sid: uuid.UUID
     uid: uuid.UUID
+    tid: uuid.UUID
+    cep: int
     touch: bool = False
 
 
 @app.post("/internal/v1/sessions/introspect")
 def introspect(body: IntrospectIn, request: Request):
-    """Django's fallback when Valkey is unavailable or missing the key. Reads durable PostgreSQL state."""
+    """Check the durable session on every protected request. Never authorize from cache."""
     require_service(request)
     with store.db() as conn:
         s = store.load_session(conn, body.sid, lock=body.touch)
-        if s is None or s.user_id != body.uid:
+        if s is None or (s.user_id, s.tenant_id, s.cep) != (body.uid, body.tid, body.cep):
             return {"active": False}
         ok, _ = store.alive(conn, s, request.state.request_id)
         if ok and body.touch and time.time() - s.last_activity_at >= settings.touch_throttle:
-            conn.execute("update auth.device_session set last_activity_at = now() where sid = %s", (s.sid,))
+            conn.execute("update auth.device_session set last_activity_at = clock_timestamp() where sid = %s", (s.sid,))
+            store.cache_put(s.sid, s.user_id, s.tenant_id, s.cep, settings.idle_seconds)
         return {"active": ok, "uid": str(s.user_id), "tid": str(s.tenant_id), "cep": s.cep} if ok else {"active": False}
 
 

@@ -39,5 +39,5 @@ for v in "${VARIANTS[@]}"; do
   echo "--- run 1: normal (must pass) ---"
   poetry run pytest "$HERE/app/tests" -q -p no:cacheprovider
   echo "--- run 2: DeprecationWarning = error ---"
-  poetry run pytest "$HERE/app/tests" -q -p no:cacheprovider -W error::DeprecationWarning -W error::PendingDeprecationWarning || echo "(run 2 had failures: see above)"
+  poetry run pytest "$HERE/app/tests" -q -p no:cacheprovider -W error::DeprecationWarning -W error::PendingDeprecationWarning
 done
