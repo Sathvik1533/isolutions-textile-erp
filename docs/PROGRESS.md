@@ -34,3 +34,6 @@ Latest revision: documented confirmed domain ownership/redirect strategy, specif
 
 ## 2026-12-17 — T00h ponytail/efficiency policy
 AGENTS.md efficiency rules, AGENT-TOOLKIT ponytail policy (levels mapped to real plugin semantics), TECH-DEBT.md, PROGRESS template gains model/tokens/review/rework columns. Checks: see PR. Tokens for this session: NOT MEASURED (no cost tool run yet).
+
+## 2026-12-17 — S0 version pins (O11)
+Research only; no installs or builds. Sources: PyPI, npm registry, endoflife.date, Expo docs. Key findings: Django 5.2 LTS (simplejwt limit), Expo SDK 58 pins RN 0.88.2 (not npm latest), local Node 25 unsupported by Expo, no Xcode/Android SDK, Docker daemon stopped, Redis 8 licence change. NOT VERIFIED: Azure PG versions, EAS fees, Docker Desktop licence, real devices. Model: Sonnet 5.5, ponytail off. Tokens: NOT MEASURED.

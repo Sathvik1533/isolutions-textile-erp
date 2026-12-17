@@ -57,3 +57,4 @@ Each task must have acceptance evidence and update PROGRESS.md; all initially Pl
 | T00e | M0 | Create GitHub repo, push, protect main | Repo exists, main protected, CI run recorded | Done: public repo, protected main, CI green on cf358cb (open: author email in cf358cb) |
 | T00g | M0 | Session discipline: memory tools (Claude-Mem, graphify, EGM), session start/end workflows, API/domain ADRs | Plugins enabled + opt-outs verified; skills valid; CI green on PR | Implemented |
 | T00h | M0 | Ponytail / implementation-efficiency policy | AGENTS + toolkit policy, TECH-DEBT.md, PROGRESS metrics columns; CI green | Implemented |
+| S0 | M0 | Version pins, licence review, NFR/device matrix prep (O11, T27) | docs/VERSION-PINS.md approved by Sathvik | Proposed — awaiting approval |
