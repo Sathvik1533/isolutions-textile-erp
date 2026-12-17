@@ -170,16 +170,16 @@ def check_routes() -> None:
     execute(
         "auth",
         "python",
+        "/opt/launch.py",
+        "python",
         "-c",
         """
 import asyncio, os
-from pathlib import Path
 from uuid import uuid4
 import httpx
 from authsvc.config import read_config
 from authsvc.core_client import check_core_service
 
-os.environ["SERVICE_TOKEN_FROM_AUTH"] = Path("/run/secrets/service_token_from_auth").read_text().strip()
 cfg = read_config(os.environ)
 
 async def main():
