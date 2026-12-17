@@ -56,3 +56,34 @@ jobs:
           set -euo pipefail
           ctx=$(dirname "${{ matrix.dockerfile }}")
           docker buildx build --file "${{ matrix.dockerfile }}" --tag "ci-validate:${{ github.sha }}" --load "$ctx"
+
+  compose:
+    name: Compose foundation (CI amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      COMPOSE_FILE: infra/compose.yaml
+      COMPOSE_PROFILES: full
+      APP_ENV: ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start the isolated stack
+        run: |
+          set -eu
+          test "$(uname -m)" = x86_64
+          sh infra/compose/init-secrets.sh
+          docker compose -p isolutions build core auth ai-sync
+          docker compose -p isolutions up --no-build --pull missing --wait --wait-timeout 180
+      - name: Verify live Slice 5 acceptance
+        run: |
+          set -eo pipefail
+          python3 infra/compose/verify.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record service states and stop this project
+        if: always()
+        run: |
+          docker compose -p isolutions ps -a
+          docker compose -p isolutions down

@@ -1,0 +1,215 @@
+name: isolutions
+
+x-limits: &limits
+  mem_limit: 256m
+  cpus: 0.5
+  pids_limit: 128
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 40s
+  tmpfs: ["/tmp:size=16m,mode=1777"]
+
+x-probe: &probe
+  interval: 10s
+  timeout: 5s
+  retries: 6
+  start_period: 15s
+
+x-http: &http
+  <<: *limits
+  entrypoint: [python, /opt/launch.py]
+  volumes: ["./compose/launch.py:/opt/launch.py:ro"]
+  healthcheck:
+    <<: *probe
+    test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=4).close()"]
+
+x-valkey: &valkey
+  <<: *limits
+  image: valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+  user: valkey
+  entrypoint: [sh, /opt/valkey.sh]
+  healthcheck:
+    <<: *probe
+    test: [CMD-SHELL, 'VALKEYCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG']
+
+x-core-env: &core-env
+  APP_ENV: ${APP_ENV:-local}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,core}
+  POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+
+x-ai: &ai
+  <<: *http
+  build: ../services/ai-sync
+  image: isolutions-ai-sync:local
+  profiles: [ai, full]
+  environment:
+    APP_ENV: ${APP_ENV:-local}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    AI_PROVIDER_MODE: ${AI_PROVIDER_MODE:-mock}
+    AI_MONTHLY_SPEND_CAP_INR: ${AI_MONTHLY_SPEND_CAP_INR:-0}
+  secrets:
+    - {source: broker_password, target: broker_password}
+  depends_on:
+    broker: {condition: service_healthy}
+
+services:
+  postgres:
+    <<: *limits
+    profiles: [core, auth, full]
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    user: postgres
+    mem_limit: 384m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [postgres_admin]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    tmpfs: ["/tmp:size=16m,mode=1777", "/var/run/postgresql:size=1m,mode=1777"]
+    healthcheck:
+      <<: *probe
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U postgres -d "$$POSTGRES_DB"']
+
+  bootstrap:
+    <<: *limits
+    profiles: [core, auth, full]
+    image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+    user: postgres
+    entrypoint: [sh, /opt/bootstrap.sh]
+    volumes: ["./compose/bootstrap.sh:/opt/bootstrap.sh:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: ${POSTGRES_DB:-erp_local}
+    secrets: [postgres_admin, core_app, core_migrator, auth_app, auth_migrator, aisync_app, aisync_migrator]
+
+  cache:
+    <<: *valkey
+    profiles: [cache, full]
+    environment: {POLICY: allkeys-lru, AOF: "no", MAXMEMORY: 64mb}
+    secrets: [{source: cache_password, target: valkey_password}]
+    tmpfs: ["/tmp:size=1m,mode=1777", "/data:size=8m,mode=1777"]
+    volumes: ["./compose/valkey.sh:/opt/valkey.sh:ro"]
+
+  broker:
+    <<: *valkey
+    profiles: [ai, full]
+    environment: {POLICY: noeviction, AOF: "yes", MAXMEMORY: 64mb}
+    secrets: [{source: broker_password, target: valkey_password}]
+    volumes: ["./compose/valkey.sh:/opt/valkey.sh:ro", "brokerdata:/data"]
+
+  session:
+    <<: *valkey
+    profiles: [session, full]
+    environment: {POLICY: noeviction, AOF: "yes", MAXMEMORY: 64mb}
+    secrets: [{source: session_password, target: valkey_password}]
+    volumes: ["./compose/valkey.sh:/opt/valkey.sh:ro", "sessiondata:/data"]
+
+  migrate:
+    <<: *limits
+    profiles: [core, full]
+    build: ../services/core
+    image: isolutions-core:local
+    entrypoint: [python, /opt/launch.py]
+    command: [python, manage.py, migrate, --noinput]
+    volumes: ["./compose/launch.py:/opt/launch.py:ro"]
+    environment: {<<: *core-env, DB_ROLE: core_migrator}
+    secrets: [{source: core_migrator, target: db_password}, django_key]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  core:
+    <<: *http
+    profiles: [core, full]
+    build: ../services/core
+    image: isolutions-core:local
+    command: [gunicorn, -c, gunicorn.conf.py, core.wsgi:application]
+    environment: {<<: *core-env, DB_ROLE: core_app}
+    secrets: [{source: core_app, target: db_password}, django_key]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  auth:
+    <<: *http
+    profiles: [auth, full]
+    build: ../services/auth
+    command: [python, -m, authsvc]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      POSTGRES_DB: ${POSTGRES_DB:-erp_local}
+      DB_ROLE: auth_app
+      AUTH_SIGNING_KEY_FILE: /run/secrets/auth_signing_key.pem
+      AUTH_SIGNING_KID: ${AUTH_SIGNING_KID:-local-1}
+      AUTH_ACCESS_LIFETIME_SECONDS: ${AUTH_ACCESS_LIFETIME_SECONDS:-300}
+      AUTH_SESSION_IDLE_TIMEOUT_SECONDS: ${AUTH_SESSION_IDLE_TIMEOUT_SECONDS:-900}
+      AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS: ${AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS:-43200}
+    secrets: [{source: auth_app, target: db_password}, auth_signing_key.pem]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  ai-sync:
+    <<: *ai
+    command: [python, -m, aisync, api]
+
+  worker:
+    <<: *ai
+    command: [python, -m, aisync, worker]
+    depends_on:
+      ai-sync: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      test: [CMD-SHELL, 'python /opt/launch.py celery -A aisync.worker inspect ping --timeout=2 --destination="celery@$$HOSTNAME" | grep -q pong']
+
+  proxy:
+    <<: *limits
+    profiles: [full]
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: "101:101"
+    entrypoint: [nginx]
+    command: ["-g", "daemon off;"]
+    mem_limit: 48m
+    cpus: 0.25
+    pids_limit: 16
+    volumes: ["./compose/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    networks:
+      default: {}
+      ingress: {gw_priority: 1}
+    ports:
+      - "127.0.0.1:18000:18000"
+      - "127.0.0.1:18001:18001"
+      - "127.0.0.1:18002:18002"
+    depends_on:
+      core: {condition: service_healthy}
+      auth: {condition: service_healthy}
+      ai-sync: {condition: service_healthy}
+    healthcheck:
+      <<: *probe
+      test: [CMD, wget, -q, -T, "4", -O, /dev/null, "http://127.0.0.1:18000/healthz"]
+
+networks:
+  default: {internal: true}
+  ingress: {}
+
+volumes:
+  pgdata: {}
+  brokerdata: {}
+  sessiondata: {}
+
+secrets:
+  postgres_admin: {file: "./secrets/postgres_admin"}
+  core_app: {file: "./secrets/core_app"}
+  core_migrator: {file: "./secrets/core_migrator"}
+  auth_app: {file: "./secrets/auth_app"}
+  auth_migrator: {file: "./secrets/auth_migrator"}
+  aisync_app: {file: "./secrets/aisync_app"}
+  aisync_migrator: {file: "./secrets/aisync_migrator"}
+  cache_password: {file: "./secrets/cache_password"}
+  broker_password: {file: "./secrets/broker_password"}
+  session_password: {file: "./secrets/session_password"}
+  django_key: {file: "./secrets/django_key"}
+  auth_signing_key.pem: {file: "./secrets/auth_signing_key.pem"}

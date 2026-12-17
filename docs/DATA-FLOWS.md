@@ -42,3 +42,16 @@ ERP transaction commits business row + outbox event in one transaction → .NET 
 
 ## F-04 AI Smart Entry — Planned (M6)
 Photo/voice → FastAPI AI service (HTTP 202 + task ID) → Celery job → provider adapter → typed extraction → validation against master data via Django API → editable preview → human approval → app-owned staging + Excel export. No ERP posting.
+
+### T01 Slice 5 local readiness request
+
+1. A developer calls `GET http://127.0.0.1:18001/readyz`. Docker sends it to
+   Nginx. The listener fixes the destination as `auth:8000`. Ports 18000 and 18002
+   select core and ai-sync respectively.
+2. Nginx checks the exact path and method. It forwards a validated or newly
+   generated request ID. Auth reads PostgreSQL on the private network and returns
+   its readiness result with that ID. The ai-sync readiness check reads its broker.
+3. Nginx passes the result back. An unknown path receives a local 404. A failed
+   upstream connection receives a bounded 503 with the same ID. Nginx records
+   the listener, status, duration and ID. Internal identity and introspection
+   calls use private service names. Their authenticated exchange belongs to Slice 6.

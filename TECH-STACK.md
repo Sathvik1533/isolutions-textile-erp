@@ -36,3 +36,14 @@ No SQLGlot; no runtime T-SQL translation. No unreviewed tool/version adoption. V
 | Domain | Hostinger registrar; isolutionsaiii.com primary, isolutionsaiii.in redirect-only; Nginx HTTPS; corporate mail not configured |
 | Compliance | Data inventory/retention/consent, vendor terms/DPA, privacy request path; Apple/Google review gates |
 Specific versions at M0, verify compatible Expo SDK/OS and provider costs and terms; no heavy observability stack on small VM. See related docs.
+
+### M1 local backend networking
+
+The full development stack has a single non-root Nginx entry point bound to
+loopback. Nginx joins ingress and the private Compose network. The three APIs,
+worker, PostgreSQL and Valkey instances use only the private network.
+[Decision 46](docs/DECISIONS.md) covers the development boundary.
+A physical phone running Expo Go will need an explicitly enabled development-only
+LAN configuration in T03. Database and Valkey isolation still applies. Real AI
+provider calls in M6 will need controlled outbound access. The mock service
+uses only the private network today.
