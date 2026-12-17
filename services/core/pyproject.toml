@@ -1,0 +1,58 @@
+[project]
+name = "isolutions-core"
+version = "0.1.0"
+description = "iSolutions Textile ERP core service (Django/DRF): business logic, RBAC, reporting. TEMP schema only."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "django==6.1.4",
+  "djangorestframework==3.18.3",
+  "psycopg[binary,pool]==3.3.10",
+  "gunicorn (>=27.0.1,<28.0.0)",
+]
+
+[tool.poetry]
+package-mode = false
+
+[tool.poetry.group.dev.dependencies]
+pytest = "9.2.0"
+pytest-django = "4.14.0"
+ruff = "^0.17.8"
+mypy = "^2.5.0"
+pip-audit = "2.10.1"
+pytest-env = "^1.11.1"
+
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "core.settings"
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+# D: = default only, so CI/shell values win. The database is a throw-away private PostgreSQL (see README).
+env = [
+  "D:APP_ENV=ci",
+  "D:DJANGO_SECRET_KEY=change-me-test-only",
+  "D:DJANGO_ALLOWED_HOSTS=testserver,localhost",
+  "D:DATABASE_URL=postgresql://postgres:change-me-test@127.0.0.1:54330/core_test",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF", "SIM", "BLE"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+ignore_missing_imports = true
+
+# shortcut: Django ships no type hints, so its view decorators look untyped. Drop this once django-stubs is verified for Django 6.1.
+[[tool.mypy.overrides]]
+module = "core.health"
+disallow_untyped_decorators = false
