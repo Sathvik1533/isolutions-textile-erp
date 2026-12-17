@@ -1,7 +1,7 @@
 # Milestones and owners
 | Milestone | Deliverable | Exit evidence | Owner |
 |---|---|---|---|
-| M0 | Baseline docs, version and contract plan | Scope/blockers recorded; local mock allowed; palette and real schema not guessed | Sathvik/Mama |
+| M0 | **Open — T00.2 verified, T27 pending owner approval of device, traffic, retention and risk evidence. Local T01 may proceed.** Baseline docs, version and contract plan | Scope/blockers recorded; local mock allowed; palette and real schema not guessed | Sathvik/Mama |
 | M1 | Local repo & CI scaffold | Builds on M1 Mac, tests run, synthetic seed, no secrets | Engineer |
 | M2 | Auth/context shell | Idle/revoke/cross-tenant/no access tests and device walkthrough | Engineer/Mama |
 | M3 | Reporting vertical slice | 3 golden reports, all release reports parity before launch; nested/group/drill, permission tests | Engineer/Mama |

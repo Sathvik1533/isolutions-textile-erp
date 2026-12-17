@@ -3,19 +3,33 @@
 ## Engineering checkpoint
 | Field | Value |
 |---|---|
-| Updated | 17 Dec 2026 IST by Codex, M0 / T00.2 / AUTH / N08 |
-| Milestone / task | T00.2 remains OPEN for review and merge approval. D9–D11, D13/D14 and R8/R10 corrections approved. D6 and D12 pending Mama, non-blocking. T01 has not started. |
-| Branch / latest commit | `chore/S0-version-pins` on [PR #3](https://github.com/Sathvik1533/isolutions-textile-erp/pull/3), stacked on #2 → #1 → main. Baseline 1563744, review docs baa8681, then the security commit containing this checkpoint. Resolve its SHA with `git log -1 -- HANDOFF.md`. |
-| Prior implementation | tests/spikes/auth-contract (authsvc FastAPI issuer, coresvc Django verifier, 72 tests, run_spike.sh, v61/v52 Poetry locks); removed tests/spikes/django-compat; .github/workflows/auth-contract.yml; docs/AUTH-ARCHITECTURE.md rewritten with approved decisions and evidence; ADR-37 status, ADR-38/39/40; VERSION-PINS rev 4; TASKS (F08/T16, DB performance, monitoring); STAGES; TECH-STACK; SYSTEM-DESIGN; TEST-STRATEGY; DEPLOYMENT-COST capacity notes; CICD; SECURITY; RELEASE-CHECKLIST; AGENTS; CLAUDE; LEARNING |
-| Decisions | ADR-17 … ADR-40 (ADR-32 amended by ADR-37; ADR-31 spike superseded) |
-| Prior tests | `tests/spikes/auth-contract/run_spike.sh` 17 Dec 2026: 72/72 on Django 6.1.4 and 5.2.20, normal + DeprecationWarning-as-error (local, PostgreSQL 17.11, Valkey 9.2.2 source build at a scratch path: set VALKEY_SERVER). Mutation check 5/5 caught. `scripts/check_repo.py` PASS. CI `auth-contract.yml` on c4acd25: 72 passed on v61 and v52, both modes; all required checks green |
-| Prior NOT RUN | Claude-Mem first capture (next session); graphify graph build (deferred until code exists, M1); `/hooks` check that ECC hooks are off (next session); real use of other new plugins |
+| Updated | 17 Dec 2026 IST, Codex, M0 / T00.2 |
+| Status | T00.2 verified and closed. M0 remains open for T27 business evidence. D6 device matrix and D12 tenant identification await Mama. Neither blocks local backend work. M1/T01 not started. |
+| Integration | Protected main at `669bc1c` after #1 → #2 → #3. No file differences from approved `cf7d4f7`. See [merge evidence](docs/PROGRESS.md#t002-merge-evidence) and [debt](docs/TECH-DEBT.md). |
+| Decisions | ADR-37 approved including strict rotation and authoritative checks. D7 provisional. Valkey conditional on T01. Login direction approved for T03 themes and T04 login. |
+| Verification | Both Django versions passed 87/87 in both modes on main. Service checks skipped. No production, device or load tests. CodeRabbit supplied no review. |
 | Known issues / blockers | Commit `cf358cb` on `main` shows a college email (force-push rewrite blocked; Sathvik to decide). GitHub MCP token invalid (`gh` used). Business decisions O01–O16 open. Mama has not reviewed the public release of internal docs. |
-| Security correction | [ADR-37 contract](docs/AUTH-ARCHITECTURE.md) and tests/spikes/auth-contract only. Every protected request checks Auth/PostgreSQL. Rotation has zero grace. Reuse revokes the device session. Ed25519 validation and key expiry tightened. No production or schema change. |
-| Evidence | [Progress](docs/PROGRESS.md) records six failing baseline cases, 87/87 local tests per version and mode, lint limits and [latency](docs/AUTH-ARCHITECTURE.md#12-evidence). Check the actual PR head for Actions and CodeRabbit results. No release evidence. |
-| Client scope | Single-flight and response loss tested with a synthetic client. Real secure storage and restart handling belong to M2/T04. [Login direction](docs/DESIGN-SYSTEM.md#mobile-sign-in-direction-planned-auth) approved for M1/T03 themes and M2/T04 login. No UI built. |
-| Uncommitted changes | None intended after the security commit. Verify with git status on resume. |
-| **Exact next action** | Review PR #3 checks and verified findings with Sathvik. No merge without separate authorization. After approval, recheck CI after each merge in order #1 → #2 → #3. Close T00.2 before T01 in a fresh session. |
+| Changes | Follow-up docs only on docs/T00-merge-handoff. No uncommitted edits intended. |
+| **Exact next action** | Review the documentation PR. Start T01 in a fresh session using the instructions below. Track T27 separately. |
+
+## M1/T01 — fresh session, local backend only
+
+After the documentation PR is reviewed, use the latest protected main. If the docs PR is still open, read its checkpoint separately and keep T01 based on main. Stop on unexpected changes, a divergent branch or an existing T01 branch. Resume existing work instead of overwriting it.
+
+```sh
+git status -sb
+git stash list
+git fetch origin
+git switch main
+git merge --ff-only origin/main
+git log --oneline -5
+git branch -a --list '*T01*'
+git switch -c feat/T01-local-foundation
+```
+
+Read AGENTS.md, this checkpoint, ENGINEERING-WORKFLOWS §14, TASKS (all T01 rows), VERSION-PINS, AUTH-ARCHITECTURE, SERVICE-INTEGRATION, TECH-DEBT, NFR-SLO and RELEASE-CHECKLIST. Inventory existing scaffolds and tool versions first. Reuse the repo. Start with local Compose health checks for Auth, Core and AI/sync using separate Poetry environments and locks. Use only synthetic fixtures. Verify real container networking and resource limits, measure memory, check PostgreSQL 17, isolated Valkey roles and Celery delivery/retry/recovery, correlated logs, CI and dependency scans. No deployment or spending.
+
+T03 owns theme tokens and device preview. T04 owns login, secure client single-flight, lost-response recovery and service regression transfer. Keep the ERP verifier mocked until the signed integration contract. Production load tests remain T32.
 
 ## What to tell Mama
 One app ecosystem: desktop Textile ERP on SQL Server; cloud PostgreSQL for read models and app-owned data; Android/iOS React Native Expo; React TypeScript website. One identity, one permission model, one reporting contract, shared preferences and AI credits. Desktop source remains authoritative. Bidirectional sync is **data ownership aware**, not unrestricted database mirroring. Mobile reports are read-only; AI Smart Entry saves verified application-owned drafts/approved spreadsheet staging, not posted ERP stock. ERP write commands stay disabled until signed transaction contract and parity/security tests.
@@ -33,7 +47,7 @@ You are the senior implementation engineer for iSolutions Textile ERP. Read READ
 ### Resume prompt
 Read CLAUDE.md, docs/DECISIONS.md and docs/PROGRESS.md. Inspect Git diff and last commit, read only docs relevant to next task, run existing tests, implement next approved task only. Report evidence and update PROGRESS.md. Never assume a task is complete because a prior chat said so.
 ## Status
-GO for local mobile foundation/mocks; NO-GO for production until release gates. No implementation has started. Stakeholder decisions and evidence outstanding are in docs/DECISIONS.md.
+Local backend foundation and mocks may proceed. Production remains gated. Stakeholder decisions and evidence outstanding are in docs/DECISIONS.md.
 
 
 ## Mobile production requirements (mandatory)

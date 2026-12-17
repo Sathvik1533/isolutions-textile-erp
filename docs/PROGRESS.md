@@ -55,3 +55,15 @@ Research only; no installs or builds. Sources: PyPI, npm registry, endoflife.dat
 - Baseline `baa8681` on Django 6.1.4 with the new regressions failed all six selected cases. Corrected code passed all six. `tests/spikes/auth-contract/run_spike.sh` with source-built Valkey 9.2.2 and private PostgreSQL 17.11 passed 87/87 on Django 6.1.4 and 5.2.20 in both modes. Starlette test-client warnings remain. The runner now propagates failures from the second mode.
 - Both `poetry check --lock` runs, `python3 scripts/check_repo.py`, 12 script unit tests, `git diff --check` and Ruff E9/F/I/S checks on authsvc and the Django verifier/runtime passed. Local mypy with skipped imports and migrations excluded passed 21 service files. Full spike Ruff still reports 12 existing findings (23 at baseline, no new diagnostics). Full typing includes a pre-existing migration annotation error. No production/device/load gate run.
 - Additional median report cost was 5.10 ms on 6.1 and 5.84 ms on 5.2 locally. Measure under concurrent load in T32. PR #3 is the source for hosted CI and optional CodeRabbit results. Human approval required before merging. If checks regress, hold the PR and fix forward. Reverting to the prior spike restores both exposures.
+
+### T00.2 merge evidence
+
+17 Dec 2026 — T00.2 verified and closed after Sathvik's acceptance and sequential merge commits into protected main. #2 and #3 were retargeted and updated by merge, preserving history. Each post-merge CI and security run passed before continuing.
+
+| PR | Main commit | CI | Security |
+|---|---|---|---|
+| #1 | 7f22ee2484ec2ddf9c3c241076a65aad5b8a3215 | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50085943966) | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50085943144) |
+| #2 | ea414161e9358d0635519babfd27da7e46c12bc8 | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086259017) | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086259106) |
+| #3 | 669bc1c6eadccfd24d00a9e64fb1375e9f07ac69 | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086741648) | [Pass](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086741669) |
+
+[Final auth suite](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50086742309) passed 87/87 four times (Django 6.1.4 and 5.2.20, normal and deprecation errors, 61 warnings each). Service jobs skipped. Dependency review ran on PRs only. CodeRabbit review unavailable. [Debt register](TECH-DEBT.md) assigns 12 lint findings and one typing finding to T01/T04. M0 remains open for T27 approvals. Local backend work can proceed. No paid infrastructure, deployment or migrations. Token usage unavailable.

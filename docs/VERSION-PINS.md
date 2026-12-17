@@ -1,12 +1,12 @@
 # Version pins, licence review and compatibility evidence (T00.2 / open decision O11)
 
-Status: **PROPOSED, revision 2 — needs Sathvik's approval before T01.** Revision 2 applies Sathvik's final S0 revisions: Poetry replaces uv; Django 6.1 evaluated by a real compatibility spike; Django/FastAPI separation, Node's role and the naming model restated.
+Status: **Backend baseline approved for T01. D6 pending Mama, D7 provisional.** Revision 2 applies Sathvik's final S0 revisions: Poetry replaces uv; Django 6.1 evaluated by a real compatibility spike; Django/FastAPI separation, Node's role and the naming model restated.
 Evidence date: 2026-12-17. Sources: PyPI metadata, npm registry, endoflife.date, Expo SDK docs and `bundledNativeModules.json`, Redis `LICENSE.txt`, and the auth-contract spike in [tests/spikes/auth-contract/](../tests/spikes/auth-contract/) (revision 4; the earlier django-compat spike is in git history). Nothing here is production evidence.
 
 Rules: exact versions live in lockfiles (`poetry.lock`, `bun.lock`); manifests use the ranges shown. Expo packages are installed with `bunx expo install`. Updates arrive as reviewed PRs.
 
 ## 0. Revision 3 — impact of the authentication correction (ADR-37, 17 Dec 2026)
-FastAPI now owns JWT issuance and the token lifecycle; Django only verifies. Consequences (proposed, awaiting review; T00.2 stays open):
+FastAPI now owns JWT issuance and the token lifecycle; Django only verifies. Approved changes verified at 669bc1c:
 | Change | Detail | Effect on Django 6.1 risk |
 |---|---|---|
 | **Remove** `djangorestframework-simplejwt` | Django no longer issues, refreshes or blacklists tokens; its `token_blacklist` migrations disappear | **R1 removed.** No core dependency is left without declared Django 6.1 support |
