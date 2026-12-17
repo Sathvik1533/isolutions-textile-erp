@@ -98,7 +98,7 @@ Two independent revocation checks: the session state (auth-owned) and Django's c
 | Login while Valkey down | Works; rate limiting falls back to a bounded in-process limiter (tested) |
 | Introspection calls | 0.5 s timeout, **no automatic retry**, circuit breaker; clients retry with exponential backoff and jitter |
 
-**No session resurrection:** a revoke writes PostgreSQL first, then deletes the cache key. If Valkey is unreachable, the key is recorded in `auth.pending_cache_invalidation` and deleted by a replay job when Valkey returns (tested). **Residual risk R10:** between the revoke and the replay, Django can still accept the revoked session's *existing* access token from the stale key. The window is bounded by the replay interval and by the 5-minute access token; refresh is refused immediately because PostgreSQL decides.
+**R10 remains open.** Auth records revocation in PostgreSQL and attempts to delete the Valkey key. If deletion fails, it queues the session ID in `auth.pending_cache_invalidation`. Refresh stops immediately. Django can still accept a cached session until cleanup or access-token expiry. The spike invokes `replay_invalidations()` manually in a test. It provides no scheduled replay or measured recovery bound.
 
 ## 7. Global invalidation and Desktop ERP identity
 | Event | Path | Result |
@@ -148,10 +148,19 @@ See [TASKS.md](TASKS.md) "auth acceptance" rows (T01, T04, T05/T06, T13/T20/T32)
 | D14 | Keep EdDSA with algorithm agility; revisit ML-DSA / P-384 | **Proposed** |
 | R6 | Two services in the login path | Health checks, restart policies, runbook (T32) |
 | R7 | Introspection load if Valkey is down for long | Breaker + timeouts; measure in T32 |
-| R8 | Grace window replays the same successor for ≤10 s | Only the same successor; later reuse revokes |
+| R8 | Grace window replays the same successor for ≤10 s | A second client can use that successor and receives a valid access token. D13 pending review. |
 | R9 | Single VM: no HA | As in NFR-SLO |
-| R10 | Revoked session's live access token accepted until cache replay (Valkey down at revoke time) | Bounded by replay interval and 5-minute access token; refresh refused immediately |
+| R10 | Revoked session's live access token accepted until cache replay (Valkey down at revoke time) | Refresh denied immediately. No guaranteed cleanup interval in the spike. |
 | R11 | Spike runs both services in one process; real network, containers and limits not yet exercised | T01 Compose + T32 load tests |
+
+### T00.2 follow-up for N08 (17 Dec 2026, synthetic fixtures at 1563744)
+
+Two temporary checks reproduced the risks. These observations describe current behaviour. They are **not** security acceptance criteria.
+
+1. **R10** — Extend the outage case in `test_resilience.py`. With only Auth cut off from Valkey, logout returned 204 and refresh returned 401. Django returned 200 on the report both before and after connectivity returned. Explicit invalidation replay removed one key, then the same access token returned 401.
+2. **R8** — Repeat the first refresh from another test client within the proposed 10 seconds, before using the successor. It received the same successor, read the report and rotated the successor. Reusing the original after that returned 401. A row lock prevents branching but cannot tell two callers apart.
+
+**Review before sign-off.** For R10, evaluate checking authoritative session state through Auth on every protected request, including cache hits. Require 401 after committed logout and 503 if status cannot be established. Measure the added latency and outage impact. For R8, prefer one in-flight refresh per app session and deny reuse without grace unless the caller can prove device ownership. A lost response may require signing in again. Neither change is approved or implemented. Add regression tests for the selected policies before closing these findings.
 
 ## 12. Evidence
 Auth-contract spike, 17 Dec 2026, `tests/spikes/auth-contract/run_spike.sh` on macOS, Python 3.13.16, PostgreSQL 17.11 (private cluster), Valkey 9.2.2 (built from verified source), Poetry 2.5.1:

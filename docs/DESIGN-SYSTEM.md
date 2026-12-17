@@ -2,6 +2,19 @@
 
 Status: **candidate structure, not approved.** Final palette, logo and typography need Mama's sign-off (open decision O06). Do not present candidate values as final.
 
+## Mobile sign-in direction (planned, AUTH)
+
+M1/T03 provides the shell and reusable tokens. Defer the screen to M2/T04 after the shell and mock auth contract are available. T05 owns workspace selection. O06 and the tenant identification question D12 remain open.
+
+Use the **center sign-in screen** of Sathvik's Dribbble reference (reviewed 17 Dec 2026) for visual direction. Leave out the automotive artwork, onboarding carousel, account creation and alternate sign-in section. Show a back button only when there is a previous destination.
+
+- Place **I solutions.Aiii** above a bold, left-aligned “Welcome back” and one short line such as “Sign in with your ERP credentials.” Use a single width-limited column with generous space before the form. Let that space shrink first when the keyboard opens.
+- Keep **Username** and **Password** labels visible above pill-shaped fields. Use fine outlines, subtle shadows, leading user and lock icons, and a trailing Show password / Hide password control. Give focus and errors a clear outline and text cue.
+- Make **Sign in** a full-width, high-contrast pill aligned with the fields. Start with a near-black button on a soft neutral surface in Light mode. Use a light button on a dark surface in Dark mode. System follows the device. Keep the layout stable across modes using shared color, type, spacing, radius and focus tokens.
+- Submit only on explicit action. No username suggestions, signup, social login or standalone password reset. Keep password changes in ERP. Never log or persist the password.
+- Start empty. Announce missing fields and focus the first error. Show progress and disable duplicate submissions. Explain offline or unavailable service and allow manual retry when available. Map [auth codes](AUTH-ARCHITECTURE.md#8-api-error-contract-all-services) to friendly messages, keep invalid credentials generic, respect `Retry-After` and clear protected state on revocation.
+- Verify on physical Android and iOS devices with a small screen, large text, keyboard open, safe areas, screen readers and reduced motion. Keep the action reachable by scrolling. Check all themes for AA contrast and 44 pt / 48 dp minimum targets (N02, N08, N12).
+
 ## Token categories (platform-independent, stored once in `packages/contracts` or a `packages/design-tokens` package when scaffolded)
 | Category | Tokens | Notes |
 |---|---|---|

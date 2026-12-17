@@ -21,6 +21,14 @@ Status values: `taught` (explained) → `checked` (Sathvik answered a check ques
 | 2026-12-17 | Mutation testing: break the code on purpose to prove the tests can fail; one surviving mutation revealed a missing test | AUTH-ARCHITECTURE §12 | taught | A suite is 100% green. What does that prove, and what does it not? | |
 | 2026-12-17 | Hybrid database architecture and scaling ladder: optimize → vertical → more servers with tenant routing → dedicated instances | ADR-38/39 | taught | Why is adding MySQL as a "backup" for PostgreSQL not a failover? | |
 
+## T00.2 review exercise — taught, unchecked
+
+1. A textile clerk signs out → FastAPI records the logout in PostgreSQL → a network fault prevents cache deletion.
+2. The old phone requests a stock report → Django finds the stale session in Valkey → the report opens. Reconnecting alone leaves that entry in place. After cleanup, the phone receives 401.
+3. In a separate session, two requests present one refresh token → the database lock puts them in order → both can leave with the same replacement. The lock controls updates. It cannot identify which phone sent the request.
+
+See [the spike observations](AUTH-ARCHITECTURE.md#11-open-decisions-and-risks). Why should a test check the report immediately after logout as well as after cleanup?
+
 ## Files studied
 | Date | File | Responsibility (one line) | Key snippet | Understood? |
 |---|---|---|---|---|

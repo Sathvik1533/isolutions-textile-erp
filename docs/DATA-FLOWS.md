@@ -8,15 +8,20 @@ Template per flow: trigger → hops (file/function, data shape, auth/tenant chec
 ```mermaid
 sequenceDiagram
   participant App as Mobile app
+  participant Auth as FastAPI Auth
   participant Core as Django core API
   participant Ver as ERP verifier (mock in dev)
   participant PG as PostgreSQL
-  App->>Core: POST /api/v1/auth/login (username, password)
-  Core->>Ver: verify credentials (short timeout)
-  Ver-->>Core: ok / invalid / unavailable
-  Core->>PG: create device session, permission epoch
-  Core-->>App: access token + rotating refresh token
+  App->>Auth: POST /api/v1/auth/login (username, password)
+  Auth->>Ver: Verify credentials with a short timeout
+  Ver-->>Auth: Verified ERP identity or stop on failure
+  Auth->>Core: POST /internal/v1/identity/resolve
+  Core-->>Auth: Active user, tenant and epochs or deny
+  Auth->>PG: Store device session and refresh token hash
+  Auth-->>App: Access token and rotating refresh token
   App->>Core: GET /api/v1/context (company → branch → outlet → FY)
+  Core->>Core: Verify signature, session and live permissions
+  Core-->>App: Authorized choices only
 ```
 Failure: verifier unavailable → fail closed (no login). Password never stored or logged.
 
