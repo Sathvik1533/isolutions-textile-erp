@@ -8,12 +8,14 @@ _cfg = read_config(os.environ)
 
 SECRET_KEY = _cfg.secret_key
 SERVICE_TOKEN_FROM_AUTH = _cfg.service_token_from_auth
+SERVICE_TOKEN_FROM_CORE = _cfg.service_token_from_core
+AUTH_BASE_URL = _cfg.auth_base_url
 DEBUG = False  # never enabled by configuration; tracebacks go to the JSON log, not the browser
 ALLOWED_HOSTS = _cfg.allowed_hosts
 DATABASES = {"default": _cfg.database}
 
-# Minimal on purpose: no admin, sessions or auth apps until a task needs them (less attack surface).
-INSTALLED_APPS = ["rest_framework"]
+# Minimal on purpose: no admin, sessions or django.contrib.auth apps (less attack surface).
+INSTALLED_APPS = ["rest_framework", "core.identity"]
 MIDDLEWARE = [
     "core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
@@ -25,11 +27,22 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
 
-# Deny by default: a DRF view that forgets its permission class is refused, never open (ADR-37 verifier comes in T04).
+# Deny by default: a DRF view that forgets its permission class is refused, never open (ADR-37 verifier).
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["core.identity.authn.AuthServiceJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "EXCEPTION_HANDLER": "core.problems.drf_exception_handler",
     "UNAUTHENTICATED_USER": None,
+}
+
+# Verification-only contract: Django holds no private key and never issues tokens.
+AUTH_CONTRACT = {
+    "ISSUER": "isolutions-auth",
+    "AUDIENCE": "isolutions-core",
+    "LEEWAY": 30,
+    "JWKS_TTL": 60,
+    "JWKS_MIN_REFETCH": 30,
+    "ACCESS_TTL": 300,
 }
 
 # Deliberately silenced, each with a reason (revisit if the reason changes):

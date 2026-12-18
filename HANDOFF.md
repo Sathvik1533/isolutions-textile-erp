@@ -1,5 +1,73 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CURRENT STATE — read this first (updated 18 Dec 2026 evening, Claude)
+
+**To continue:** run `/resume-development` in a session opened on a clean checkout of `main` (see "Start clean" below). Trust git and GitHub over this text: `git fetch`, `gh pr list --state all`.
+
+**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16, #18, docs #20 and #21, CX2 #19 (`b72a155`, cold-start measurements, partial) and **T04 real login #17 (`9293bc0`)**. Decisions #41 to #60.
+
+**Open pull requests (verify with `gh pr list`):**
+| PR | Item | Head reviewed | State |
+|---|---|---|---|
+| #15 | CX1 ai-sync Alembic (Codex, lane B), draft | `3a09d10`, CI 14/14, 119 real-PostgreSQL tests | **ACCEPT.** Merge needs Sathvik: it changes `.github/workflows/docker.yml` (Claude commits 125b1c1, ef705ac). It is behind `main`, so merge `main` into it first (the branch rule requires up to date) |
+
+**T04 merge facts:** PR #17 merged by Claude on Sathvik's explicit approval after the head was re-checked (fixes 1 to 5 done, mobile jest 64/64, 0 act warnings, 17/17 CI on `b9b14bb`). The branch rule on `main` needs the PR branch up to date, so Claude ran `gh pr update-branch 17` (merge commit `b9b14bb`, only docs and CX2 files added). Known limits: `MockErpVerifier` is synthetic until T12; Django 5.2 is not in CI (open decision for Sathvik); the phone-to-backend login is not yet recorded as evidence.
+
+**What Claude re-ran:** CX1 ruff check, ruff format, mypy, pip-audit: clean. CX2 unit tests 6/6, with a negative control (guard disabled, the test fails). NOT RUN locally: the 119 CX1 database tests (CI amd64 only), container smoke, anything on PR #17 (CI results only). Low notes for CX1 are in the PR comment (hard-coded advisory lock id, `mock_effects` grants rely on bootstrap defaults).
+
+**Login polish (T03P):** branch `feat/T03P-login-polish` is PUSHED (head `3cbdb3c`, based on `main` `9293bc0`, no PR yet). It adds Claude's failing acceptance tests (`apps/mobile/__tests__/login-polish.test.tsx`, `login-hygiene.test.ts`, `platform.test.ts`, `packages/design-tokens/src/tokens-login-spec.test.ts`) and `apps/mobile/src/theme/platform.ts`. On this base: mobile 92 pass / 26 fail of 118 (login-polish 22 fail, hygiene 2, platform 2; the rest are controls and existing tests) and tokens 16 pass / 5 fail / 1 todo. The failures are the spec gaps for the builder to close; CI will be red until the polish is built, so open it as a DRAFT PR. Spec: docs/DESIGN-SYSTEM.md. Logo deferred (#59); palette, typography and wording confirmed by Mama (#60).
+
+**Lanes:** A Antigravity: finish PR #17 fixes, then T03P after #17 merges. B Codex: CX2 CI, then CX3, CX4, then TECH-DEBT rows inside its own files; T19, T20, T13 only after Claude writes the brief. Claude: reviews, briefs, T05 and T06 tests and SQL. Prompts and rhythm: docs/briefs/NEXT-PROMPTS.md.
+
+**Open for Sathvik (nothing here is decided):**
+- Field border `#E2E8F0` is 1.2:1 against white (WCAG 1.4.11 wants 3:1): keep the soft look or darken to about `#8593A8` light / `#5B6577` dark.
+- ~~Mama's confirmation of palette, typography and wording~~ recorded as decision #60 (Sathvik, 18 Dec 2026). Still open: the password-reset route behind the help line.
+- T05 questions Q1 to Q4 (docs/briefs/T05.md); Google brief Q1 to Q5, Q7, Q8; when Mama's sample data arrives and in what form.
+- Approve a CI trigger so the Django 5.2 check runs on `services/**` changes (needed for PR #17 fix 2 if done in CI).
+- Merge decisions for PR #17 and PR #15.
+
+**Next session, in order:**
+1. `/resume-development`; `git fetch`; `gh pr list --state all`; read `docs/reports/ANTIGRAVITY.md` and `docs/reports/CODEX.md`.
+2. Antigravity builds T03P on `feat/T03P-login-polish`; review it with docs/briefs/REVIEW-CHECKLIST.md (exact head, CI, the failing tests now pass, no test edited or deleted, performance numbers only from a release build, otherwise NOT RUN).
+3. PR #15 after Sathvik approves the workflow change (merge `main` into the branch first).
+4. Write the T19 brief so Codex is never idle, then the T06 brief and the row-level-security plan. Write the T05 tests after Sathvik answers T05 Q1 to Q4 and writes "approved: T05".
+5. Re-open CX2's missing measurement (first workload request vs the 100th) now that T04 endpoints exist: tell Codex.
+6. After each review: update PROGRESS, TECH-DEBT, LEARNING (builders must not).
+
+**Start clean (important):** the main checkout `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` is on `feat/T01-local-foundation`, 28 commits behind origin, with three uncommitted files from before this session (`HANDOFF.md`, `docs/DECISIONS.md`, `docs/UX-DESIGN.md`; the DECISIONS copy duplicates #47, which is already on `main`). Do not discard them without Sathvik. Open the new session in a separate worktree: `git worktree add -b work/next /Users/k.sathvik/Downloads/iSolutions-next origin/main`.
+**Cleanup later:** my review worktrees are under the session scratchpad (`rev-cx1`, `rev-cx2`) and `/Users/k.sathvik/Downloads/iSolutions-docs-worktree`; keep the tests worktree until its branch is pushed. `/Users/k.sathvik/cx1-aisync-alembic` and `/Users/k.sathvik/cx2-cold-start-baseline` belong to Codex: do not touch.
+
+---
+
+## Earlier state today (superseded by the section above, kept for history)
+### Earlier CURRENT STATE (updated 18 Dec 2026, Claude)
+
+**To continue, open a Claude session in this repo and run `/resume-development`.** Then follow "First thing a Claude session does" below. Trust git and GitHub over this text: `git fetch`, `gh pr list --state all`, `gh pr list --label review-requested`.
+
+**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16. Decisions #41 to #52.
+
+**In review, nothing merged yet:**
+| Item | Where | State |
+|---|---|---|
+| T04 real login (Antigravity, lane A) | PR #17, branch `feat/T04-real-login`, label `review-requested`, report `docs/reports/ANTIGRAVITY.md` | Code complete. Claude pushed `1c3a7f4`: the Compose probe now checks `/internal/v1/identity/resolve` (the old `service-check` route is removed by T04). CI on that head was still running when this was written. Not reviewed, not merged. |
+| CX1 ai-sync Alembic (Codex, lane B) | PR #15, branch `feat/CX1-aisync-alembic`, draft, report `docs/reports/CODEX.md` | Codex is still working. Claude pushed `125b1c1`: the CI smoke step now migrates a throwaway PostgreSQL 17.11 before starting ai-sync, plus a negative check that an unmigrated database is refused. Codex has since pushed `8cd572b` and `7e5a537` on top. CI was pending. Not reviewed. |
+| CX2 to CX4 (Codex) | not started | queued after CX1 |
+| T05 and T06 | not started | Claude writes the tests and the row-level-security SQL first; the brief is not written yet |
+
+**Mobile device check (T04):** not yet recorded as evidence. Sathvik reports the login screen appears on his Android phone via Expo Go on the same Wi-Fi. Record it as evidence only after a checked run (device model, Expo Go version, the screens tested, and the result). Sign-in needs the auth and core services running on the Mac; without them the expected result is an error, not a pass.
+
+**Next session, in order:**
+1. `/resume-development`: read this section, then `gh pr list --state all`, then the two reports.
+2. Review PR #17 with `docs/briefs/REVIEW-CHECKLIST.md`. Check that CI is green on the exact head SHA, and that the report's head SHA is the PR head (the report still names `91c8c3f`; the PR head is now `1c3a7f4` or later, so the report is stale until Antigravity updates it). Post findings as PR comments. Merge only under DECISIONS #49.
+3. Review PR #15 once Codex marks its report READY FOR REVIEW.
+4. Only after T04 is accepted: write the T05 tests first, then the T05 brief for Antigravity.
+
+**Rules that stay in force:** no merge unless every check is green on the reviewed head SHA, no decision, security boundary, CI or branch setting, or spend is touched, and production readiness is covered. Builders never edit HANDOFF, PROGRESS, TECH-DEBT, DECISIONS, AGENTS, CLAUDE or `.github`. No purchase (Google AI Pro is not bought; R2 is not bought) without Sathvik's explicit approval.
+
+---
+
+## Previous state (superseded by the section above, kept for history)
+
 ## Where we are and how to continue — 18 Dec 2026, Claude (read first)
 
 **State of `main` (verify with `git log origin/main`):** PRs #6 (T01), #7 (T02) and #8 (T03) are merged and CI on `main` is green. Trust git over this text.

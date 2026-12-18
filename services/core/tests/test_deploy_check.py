@@ -15,6 +15,7 @@ def test_production_settings_pass_django_deploy_check():
         "DJANGO_ALLOWED_HOSTS": "api.example.test",
         "DATABASE_URL": "postgresql://u:realpassword@db.example.test:5432/d",
         "SERVICE_TOKEN_FROM_AUTH": "real-service-token-not-a-placeholder",
+        "SERVICE_TOKEN_FROM_CORE": "real-core-token-not-a-placeholder",
     }
     result = subprocess.run(
         [sys.executable, "manage.py", "check", "--deploy", "--fail-level", "WARNING"],
@@ -36,6 +37,7 @@ def test_service_refuses_to_start_with_placeholder_secret_in_production():
         "DJANGO_ALLOWED_HOSTS": "api.example.test",
         "DATABASE_URL": "postgresql://u:realpassword@db.example.test:5432/d",
         "SERVICE_TOKEN_FROM_AUTH": "real-service-token-not-a-placeholder",
+        "SERVICE_TOKEN_FROM_CORE": "real-core-token-not-a-placeholder",
     }
     result = subprocess.run(
         [sys.executable, "manage.py", "check"],
@@ -49,15 +51,38 @@ def test_service_refuses_to_start_with_placeholder_secret_in_production():
     assert result.returncode != 0 and "placeholder" in result.stderr
 
 
-def test_loading_the_wsgi_app_creates_no_database_pool_before_fork():
-    # gunicorn preload_app imports core.wsgi in the master. A pool created there would be shared by forked workers.
+def test_service_refuses_to_start_without_service_token_from_core_in_production():
+    env = {
+        "PATH": os.environ["PATH"],
+        "APP_ENV": "production",
+        "DJANGO_SECRET_KEY": "fake-test-value-not-a-secret-" * 3,
+        "DJANGO_ALLOWED_HOSTS": "api.example.test",
+        "DATABASE_URL": "postgresql://u:realpassword@db.example.test:5432/d",
+        "SERVICE_TOKEN_FROM_AUTH": "real-service-token-not-a-placeholder",
+    }
+    result = subprocess.run(
+        [sys.executable, "manage.py", "check"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode != 0 and "SERVICE_TOKEN_FROM_CORE" in result.stderr
+
+
+def test_loading_the_wsgi_app_creates_no_database_pool_or_http_client_before_fork():
+    # gunicorn preload_app imports core.wsgi in the master. Pools/sockets created there would be shared across forks.
     probe = (
         "import core.wsgi\n"
         "from django.db import connections\n"
         "from django.db.backends.postgresql.base import DatabaseWrapper as W\n"
+        "from core.identity import runtime\n"
         "assert W._connection_pools == {}, W._connection_pools\n"
         "assert connections['default'].connection is None\n"
-        "print('no-pool')\n"
+        "assert runtime._client is None, runtime._client\n"
+        "print('no-pool-no-client')\n"
     )
     env = {
         "PATH": os.environ["PATH"],
@@ -71,4 +96,4 @@ def test_loading_the_wsgi_app_creates_no_database_pool_before_fork():
     result = subprocess.run(  # noqa: S603  fixed probe source, fixed env
         [sys.executable, "-c", probe], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, check=False
     )
-    assert result.returncode == 0 and "no-pool" in result.stdout, result.stderr
+    assert result.returncode == 0 and "no-pool-no-client" in result.stdout, result.stderr

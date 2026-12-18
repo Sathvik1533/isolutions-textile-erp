@@ -1,7 +1,10 @@
 """CI acceptance checks for the live local-foundation stack. Never print inspect payloads."""
 
 import json
+import math
+import statistics
 import os
+import platform
 import re
 import subprocess
 import time
@@ -211,7 +214,6 @@ def check_routes() -> None:
             "/internal/v1/sessions/introspect",
             "/internal/v1/identity/resolve",
             "/internal/v1/jwks",
-            "/internal/v1/service-check",
             "/docs",
             "/openapi.json",
             "/admin/",
@@ -232,17 +234,19 @@ import asyncio, os
 from uuid import uuid4
 import httpx
 from authsvc.config import read_config
-from authsvc.core_client import check_core_service
+from authsvc.core_client import resolve_identity
 
 cfg = read_config(os.environ)
+UNKNOWN = {"erp_user_ref": "ci-unknown-ref", "site": "ci-site"}
 
 async def main():
     rid = uuid4().hex
-    status, body, echoed = await check_core_service(cfg, rid)
-    assert status == 200 and body == {"status": "ok"} and echoed == rid, (status, body, echoed)
+    # A valid service token and an unknown ERP user must return 404, which resolve_identity maps to None.
+    assert await resolve_identity(cfg, "ci-unknown-ref", "ci-site", rid) is None
     async with httpx.AsyncClient(timeout=3.0) as client:
+        url = f"{cfg.core_base_url}/internal/v1/identity/resolve"
         for bad_headers in ({"X-Request-ID": rid}, {"X-Request-ID": rid, "X-Service-Token": "wrong-token"}):
-            r = await client.get(f"{cfg.core_base_url}/internal/v1/service-check", headers=bad_headers)
+            r = await client.post(url, json=UNKNOWN, headers=bad_headers)
             assert r.status_code == 401 and r.headers["X-Request-ID"] == rid, (r.status_code, r.text)
             assert r.json()["code"] == "SERVICE_UNAUTHORIZED", r.json()
 
@@ -459,7 +463,9 @@ def check_broker_and_idempotency() -> None:
     # 1. Task run, duplicate-processing safety, and tenant-aware isolation.
     enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")
     _wait_effect("tenant-a", k_dup, 1)
-    enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")  # same key AND payload: a redelivery
+    enqueue(
+        f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')"
+    )  # same key AND payload: a redelivery
     time.sleep(2)
     assert (
         _effect_count("tenant-a", k_dup) == 1 and _claim_count("tenant-a", k_dup) == 1
@@ -499,8 +505,12 @@ def check_broker_and_idempotency() -> None:
     )
     # Recovery takes about visibility_timeout (45 s in CI, 600 s in production) plus one 10 s restore sweep.
     _wait_effect("tenant-a", k_kill, 1, timeout=150.0)
-    time.sleep(12)  # one more sweep: a duplicate redelivery would show up as a second effect
-    assert _effect_count("tenant-a", k_kill) == 1 and _claim_count("tenant-a", k_kill) == 1
+    time.sleep(
+        12
+    )  # one more sweep: a duplicate redelivery would show up as a second effect
+    assert (
+        _effect_count("tenant-a", k_kill) == 1 and _claim_count("tenant-a", k_kill) == 1
+    )
 
     # 5. Broker restart preserves queued task (AOF + noeviction).
     output(*COMPOSE, "stop", "worker")
@@ -568,6 +578,133 @@ def measure_memory(stage: str) -> dict[str, float]:
     return usage_mib
 
 
+def latency_summary(samples):
+    """Min, median, nearest-rank p95 and max. Measurements carry no target."""
+    if not samples or any(not math.isfinite(value) or value < 0 for value in samples):
+        raise ValueError("Latency samples must be finite, non-negative and non-empty")
+    ordered = sorted(samples)
+    return (
+        ordered[0],
+        statistics.median(ordered),
+        ordered[math.ceil(len(ordered) * 0.95) - 1],
+        ordered[-1],
+    )
+
+
+def wait_for_health(
+    service, check, *, timeout=60, clock=time.monotonic, sleep=time.sleep
+):
+    start = clock()
+    while True:
+        elapsed = clock() - start
+        if elapsed >= timeout:
+            raise TimeoutError(f"{service} never became healthy within {timeout}s")
+        if check():
+            return elapsed
+        sleep(0.05)
+
+
+def measure_cold_starts():
+    """Process-cold API restarts. PostgreSQL, Valkey and OS caches remain warm."""
+    if os.environ.get("APP_ENV") not in {"local", "ci"}:
+        raise RuntimeError("Cold-start measurement requires a local or ci environment")
+    from urllib.error import URLError
+
+    label = (
+        "CI amd64 evidence"
+        if os.environ.get("CI") == "true" and platform.machine() == "x86_64"
+        else "development evidence only"
+    )
+    print(f"=== CX2 process-cold measurements (milliseconds), {label} ===")
+    print(
+        "PostgreSQL/Valkey/OS caches retained; first request below is a readiness probe."
+    )
+    print(
+        "Workload request latency NOT MEASURED: Auth and ai-sync have no workload HTTP endpoint in this base."
+    )
+    print("| service | metric | n | min | p50 | p95 nearest rank | max |")
+    for service, port in (("core", 18000), ("auth", 18001), ("ai-sync", 18002)):
+        samples = {
+            key: []
+            for key in (
+                "first healthz",
+                "first readyz",
+                "first measured readyz",
+                "100th measured readyz",
+            )
+        }
+        for _ in range(10):
+            # Bound Docker itself as well as the HTTP requests.
+            subprocess.run(
+                [
+                    *COMPOSE,
+                    "up",
+                    "--no-deps",
+                    "--no-build",
+                    "--force-recreate",
+                    "-d",
+                    service,
+                ],
+                check=True,
+                timeout=40,
+                capture_output=True,
+            )
+            cid = subprocess.check_output(
+                [*COMPOSE, "ps", "-q", service], text=True, timeout=10
+            ).strip()
+            timestamp = subprocess.check_output(
+                ["docker", "inspect", "-f", "{{.State.StartedAt}}", cid],
+                text=True,
+                timeout=10,
+            ).strip()
+            started = datetime.fromisoformat(timestamp)
+            for path, key in (
+                ("/healthz", "first healthz"),
+                ("/readyz", "first readyz"),
+            ):
+
+                def check():
+                    try:
+                        with urlopen(
+                            f"http://127.0.0.1:{port}{path}", timeout=1
+                        ) as response:
+                            return response.status == 200
+                    except (URLError, TimeoutError):
+                        return False
+
+                wait_for_health(service, check)
+                elapsed = (
+                    datetime.now(started.tzinfo) - started
+                ).total_seconds() * 1000
+                if elapsed < 0:
+                    raise RuntimeError(
+                        "Container start timestamp is in the future; clock evidence is invalid"
+                    )
+                samples[key].append(elapsed)
+            for request_number in range(1, 101):
+                before = time.perf_counter()
+                with urlopen(f"http://127.0.0.1:{port}/readyz", timeout=5) as response:
+                    if response.status != 200:
+                        raise RuntimeError(
+                            f"{service} became unavailable during the measured requests"
+                        )
+                    response.read()
+                elapsed = (time.perf_counter() - before) * 1000
+                if request_number in (1, 100):
+                    samples[
+                        "first measured readyz"
+                        if request_number == 1
+                        else "100th measured readyz"
+                    ].append(elapsed)
+        for metric, values in samples.items():
+            summary = latency_summary(values)
+            print(
+                f"| {service} | {metric} | {len(values)} | "
+                + " | ".join(f"{value:.3f}" for value in summary)
+                + " |"
+            )
+
+
 if __name__ == "__main__":
     check_stack()
     measure_memory("idle")
@@ -583,5 +720,6 @@ if __name__ == "__main__":
         output("docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", proxy_id),
     )
     print("Proxy peak bytes:", execute("proxy", "cat", "/sys/fs/cgroup/memory.peak"))
+    measure_cold_starts()
     check_proxy_outage()
     print("Compose readiness, isolation, role grants and Valkey policies passed.")

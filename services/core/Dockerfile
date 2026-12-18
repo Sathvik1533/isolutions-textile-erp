@@ -35,7 +35,7 @@ COPY --from=builder /app/.venv /app/.venv
 COPY manage.py gunicorn.conf.py ./
 COPY core ./core
 # Build fails here, not at first deploy, if a runtime dependency is missing from the locked main group.
-RUN python -c "import django, rest_framework, psycopg_pool, gunicorn"
+RUN python -c "import django, rest_framework, psycopg_pool, gunicorn, jwt, cryptography, httpx"
 USER 10001:10001
 EXPOSE 8000
 # Exec form: gunicorn is PID 1 and receives SIGTERM directly, so `docker stop` triggers a graceful drain.

@@ -114,6 +114,7 @@ Result: **12/12 on both** (rev 2). After PR #3 review, 2 refresh tests were adde
 | Expo SDK / expo | 58 (~58.1.4) via `expo install` |
 | React Native / React | 0.88.2 / 19.3.0 (supplied by Expo) |
 | expo-router, reanimated + worklets, secure-store, sqlite | ~58.1.1; 4.7.1 + 0.13.3; ~58.0.4; ~58.0.19 |
+| expo-haptics (approved by Sathvik, 18 Dec 2026, DECISIONS #56) | ~58.0.8 (Expo SDK 58 managed version from `bundledNativeModules.json`; install with `expo install expo-haptics`). `expo-blur` and `expo-linear-gradient` stay out for now |
 | @shopify/flash-list, lucide-react-native (+ react-native-svg 15.16.0), TanStack Query | ~2.3.2, 1.93.0, 5.108.7 |
 | jest-expo + React Native Testing Library; Maestro | ~58.0.17 + 14.1.1; verify at T03 |
 | TypeScript, ESLint, Prettier | Versions shipped by the SDK 58 template; no hand jumps to TypeScript 7 / ESLint 10 |

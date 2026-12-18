@@ -2,21 +2,63 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
+## CX2 Cold-start measurements — BLOCKED
+- **Branch / PR:** feat/CX2-cold-start-baseline, [PR #19](https://github.com/Sathvik1533/isolutions-textile-erp/pull/19) (DRAFT); green measured/guard head 2d7228fa22efcdd538681feff79c0cb5c772d9f5; base e09a40d. Latest head is this report checkpoint commit.
+- **Model:** GPT-6.1 Sol, Codex. **Estimate / actual:** 2–3 hours incl. 45–60 minutes CI; about 20 minutes so far including about 12 minutes CI waiting (approximate, task remains partial).
+- **Files:** infra/compose/verify.py; services/ai-sync/tests/test_cold_start_metrics.py; docs/reports/CODEX.md.
+- **Re-run:** `python3 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`; full Compose CI runs `python3 infra/compose/verify.py`.
+
+| Acceptance | Result | Evidence |
+|---|---|---|
+| Ten starts per service, min/p50/p95/max | PASS | CI amd64 [50288064488](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50288064488), table below; all14 checks passed on 2d7228f |
+| Never healthy fails clearly, finite bound | PASS unit | Six local controls pass. Initial four failed before helpers existed. Production-environment control visibly reached mocked Docker before the guard, then refused without Docker afterward |
+| No performance thresholds | PASS unit | Very large finite latencies accepted; negative/non-finite/empty samples refused |
+| First workload request vs 100th | NOT RUN | Current main Auth and ai-sync expose probes only; readiness request timings are explicitly labelled as probes |
+| Separate development and CI numbers | PARTIAL | CI numbers below. Development timings NOT RUN to preserve the short single-service Mac policy (#45) |
+| Gitleaks/actionlint/Trivy | PASS / PASS / N/A | Local history scan and actionlint exit0; this item changes no runtime image |
+
+- **Questions for Claude:** nominate safe workload endpoints for Auth and ai-sync once available. This implementation measures process restart to observed health/readiness via Nginx and 1st/100th readiness requests after readiness. It explicitly does not claim business workload timings. No new endpoints or credentials introduced.
+- **Gaps:** first workload endpoint and development timings remain unverified; caches remain warm; Nginx DNS and polling add observation delay. Host clock jumps, concurrent measurements on one Docker daemon, and process crash mid-sampling still need controls. APP_ENV outside local/ci is refused before Docker. The Docker command and HTTP calls have timeouts. No mutation retried. No target set.
+- **Next:** verify this report-only checkpoint CI, then fetch main and start CX3 on feat/CX3-local-backup-restore. CX3 and CX4 are unstarted. Continue independently of the workload-endpoint question. R2/spend/real data: none.
+
+
+CI amd64 evidence, milliseconds, n=10 per row. p95 uses nearest rank, so equals max
+for this sample size. Shared database, Valkey and OS caches were retained.
+These are process restart and observed probe measurements through Nginx.
+
+| Service | Metric | Min | p50 | p95 | Max |
+|---|---|---:|---:|---:|---:|
+| Core | first healthz | 1696.084 | 1714.917 | 1763.879 | 1763.879 |
+| Core | first readyz | 1859.597 | 1903.658 | 1956.600 | 1956.600 |
+| Core | first measured readyz | 1.682 | 1.883 | 2.183 | 2.183 |
+| Core | 100th measured readyz | 1.020 | 1.174 | 1.301 | 1.301 |
+| Auth | first healthz | 2884.239 | 2925.209 | 2972.214 | 2972.214 |
+| Auth | first readyz | 2900.172 | 2945.309 | 3001.403 | 3001.403 |
+| Auth | first measured readyz | 2.065 | 2.294 | 2.493 | 2.493 |
+| Auth | 100th measured readyz | 1.669 | 1.741 | 1.790 | 1.790 |
+| AI/sync | first healthz | 2033.235 | 2089.610 | 2136.313 | 2136.313 |
+| AI/sync | first readyz | 2063.902 | 2102.617 | 2149.087 | 2149.087 |
+| AI/sync | first measured readyz | 6.135 | 6.600 | 40.690 | 40.690 |
+| AI/sync | 100th measured readyz | 5.714 | 5.823 | 34.832 | 34.832 |
+Prior d3941e0 run recorded 833.883 ms for Core's first measured readiness request;
+the latest run's maximum was 2.183 ms. Both runs are retained in GitHub logs.
+No outlier was removed and no tuning was applied.
+
 ## CX1 Alembic for ai-sync — READY FOR REVIEW
-- **Branch / PR:** feat/CX1-aisync-alembic, [PR #15](https://github.com/Sathvik1533/isolutions-textile-erp/pull/15) (DRAFT). Full green implementation SHA **6db65d4ea86c515ae16f901b1d24dbd156b6c96e**. Latest report/harness follow-up is the commit containing this section; verify its checks before merge.
+- **Branch / PR:** feat/CX1-aisync-alembic, [PR #15](https://github.com/Sathvik1533/isolutions-textile-erp/pull/15) (DRAFT). Full green final head **3a09d106a975296051bcc93038fa76939c260270** (all 14 checks passed, warnings fatal). Latest report/harness follow-up is the commit containing this section; verify its checks before merge.
 - **Model:** GPT-6.1 Sol, Codex. **Estimate vs actual:** originally 3–4½ hours including 30–60 minutes CI; roughly one hour cumulative, approximately 15 minutes CI (approximate wall time).
 - **Files:** services/ai-sync/{Dockerfile,pyproject.toml,poetry.lock,aisync/db.py,aisync/worker.py,aisync/__main__.py,aisync/migrations/**,tests/test_schema_version.py,tests/test_migrations_db.py,tests/test_idempotency_db.py,tests/test_boundaries_and_startup.py,tests/container_smoke.sh}; this report. Claude authored workflow commits 125b1c1 and ef705ac, merged without rewriting history. Codex authored no .github edits.
 - **Re-run from services/ai-sync:** `poetry run ruff check .`; `poetry run ruff format --check .`; `poetry run mypy .`; `poetry run pip-audit --strict`; `poetry run pytest -W error::DeprecationWarning` with APP_ENV=ci and a disposable Docker PostgreSQL17.11 DATABASE_URL. From root: `docker build --memory 512m -t isolutions-aisync:cx1 services/ai-sync`, then `bash services/ai-sync/tests/container_smoke.sh isolutions-aisync:cx1`.
 
 | Acceptance | Result | Evidence |
 |---|---|---|
-| Legacy information_schema, constraints and grants equal baseline; upgrade/downgrade/upgrade | PASS | CI amd64 [Python 50284857520](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50284857520), **119 passed in 28.41s, zero skips** |
+| Legacy information_schema, constraints and grants equal baseline; upgrade/downgrade/upgrade | PASS | CI amd64 [Python 50288847257](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50288847257), **119 passed in 29.47s, zero skips** |
 | Claim UPDATE/DELETE/TRUNCATE denied; version table read-only; owner-only migrations | PASS | Same run, actual SQL and unsafe-grant rollback controls |
 | Unmigrated API/worker refused; migrated control accepted | PASS | Same run, plus capped local image/PG17.11 smoke (development evidence only) |
 | Repeated / 20 concurrent migrations; incompatible legacy table rejected | PASS | Same run, independent processes and fresh disposable DBs |
 | SQL error, connection termination and killed migrator leave no partial tables; retry succeeds | PASS | Same run. Dead-client server work may outlive client; immediate retry safely hits unchanged five-second lock timeout |
 | All service tests / lint / mypy / pip-audit | PASS | Same run; obsolete SQLAlchemy prohibition updated because migrations explicitly require it |
-| Image build/import guard/startup/Trivy; full Compose | PASS | CI amd64 [Docker 50284855969](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50284855969); full stack and broker recovery passed |
+| Image build/import guard/startup/Trivy; full Compose | PASS | CI amd64 [Docker 50288847286](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50288847286); full stack and broker recovery passed |
 | Local Gitleaks / actionlint / final image Trivy | PASS | Development evidence only. History scan redacted, no leaks; actionlint exit0; final packaged image scan exit0 for fixable HIGH/CRITICAL |
 
 - **Failing controls:** `env -u DATABASE_URL poetry run pytest tests/test_idempotency_db.py -q` produces five errors, zero skips. Unsafe grants permit the same SQL that secure grants reject. Unmigrated start refuses, migrated start succeeds. SQL fault, killed process and connection termination show rollback and a successful retry after fault removal. Incompatible legacy fixture is refused, then clean migration succeeds.
@@ -24,7 +66,7 @@ Owner: Codex only. Format and rules: [README.md](README.md). Newest section on t
 - **NOT COVERED / production gaps:** physical disk full; machine/DB-server power loss (client kill and server connection termination covered); clock jumps (migration has no time-based decisions); exhaustive hostile or huge DSN inputs (missing config and malformed revision controls covered). Legacy validation checks columns/defaults/constraints, not every possible index, trigger or ownership discrepancy. Migration use of IF NOT EXISTS is guarded by that shape validation. A manual hostile DBA can still alter schema or grants after a version is stamped. No production-readiness claim.
 - **Local resources:** one image built at a time; smoke PG384MiB/API256MiB, no DB port published, cleanup verified. Mac free memory 33–37%; other lane containers untouched. Smoke refusal now has a ten-second observation bound even if the gate regresses. Original checkout's dirty work preserved.
 - **Questions for Claude:** none blocking; workflow setup is resolved by Claude commits. Review the actual head and this report before merge. R2/spend/real data: none needed.
-- **Next:** the a15f962 report/harness head passed all14 checks. CX2 proceeded on PR19. This final follow-up makes DeprecationWarning fatal in ai-sync pytest settings, so the existing real-DB CI job also verifies that required mode. Verify this newest head before accepting CX1. CX2–CX4 approved and queued.
+- **Next:** CX1 is ready for Claude review on PR15, still draft. Strict-warning and full-stack gates passed on 3a09d10. CX2 proceeded independently on PR19. No merge performed.
 
 ### Cross-lane request for Claude
 
@@ -85,3 +127,20 @@ bounded waits, capped containers, and an EXIT cleanup trap.
 **Resolved.** Claude's commits 125b1c1 and ef705ac implement a migrated owner/runtime-role smoke setup.
 All checks passed on 6db65d4. Historical diffs above document the requested cross-lane changes;
 do not reapply them automatically.
+
+
+### Usage checkpoint — 18 Dec 2026
+
+CX1 worktree /Users/k.sathvik/cx1-aisync-alembic is clean at 3a09d10; draft PR15
+all14 checks pass. CX2 worktree /Users/k.sathvik/cx2-cold-start-baseline contains
+this report-only checkpoint atop green 2d7228f. Six local controls also passed
+with `python3 -W error::DeprecationWarning -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`.
+No other uncommitted work belongs to these worktrees.
+
+Exact next step: `gh pr checks 19`, verify report-only diff against 2d7228f, then
+`git fetch origin` and create CX3 from latest origin/main in a new worktree
+(`feat/CX3-local-backup-restore`). Read CX3 brief, write safety tests first under
+infra/backup, then implement the local dump/restore/verification drill. Synthetic
+fixtures and Docker PG17.11 only. No DB host ports or shared lane-file edits.
+Do not wait for Claude on CX2's workload question. CX4 follows CX3. Keep both
+PR15 and PR19 draft. Original old T01 checkout's dirty files remain preserved.
