@@ -3,7 +3,8 @@
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
 ## T04 real login — READY FOR REVIEW
-- **Branch / PR:** `feat/T04-real-login`, PR #17 (DRAFT): https://github.com/Sathvik1533/isolutions-textile-erp/pull/17, implementation head SHA `c384de569daa9e690fe6f13087a049bbf8d6a75c` (this report commit sits immediately on top on the same branch)
+- **Branch / PR:** `feat/T04-real-login`, PR #17 (DRAFT): https://github.com/Sathvik1533/isolutions-textile-erp/pull/17, head SHA `1c3a7f41876cb89b56a975320d5251236b156cbf` (this report commit sits immediately on top on the same branch)
+- **Reviewer update:** Claude fix 1c3a7f4 applied on top; verify.py probe moved to identity/resolve; reviewer owns that change.
 - **Model and tool:** Gemini 4 Hydrogen (Medium)
 - **Estimate vs actual:** estimated `1h 40m` (CI wait `15–20m`); actual `~35m` (CI wait `~1.5m`) for audit, local Docker/Trivy/Gitleaks/actionlint verification, PR creation, and handover on top of the prior builder session's T04 implementation
 - **Files changed:** 79 files in `services/auth/`, `services/core/`, `apps/mobile/`, plus `docs/reports/ANTIGRAVITY.md` (`git diff --stat origin/main...HEAD`; zero edits to lane B or protected docs)
@@ -30,6 +31,5 @@ Owner: Antigravity only. Format and rules: [README.md](README.md). Newest sectio
   - `MockErpVerifier` is a synthetic stand-in until the real Desktop ERP verifier arrives at T12.
   - `apps/mobile/__tests__/login.test.tsx` emits React `act(...)` console warnings during `AuthProvider` async state updates (tests pass, cleanup recommended).
   - `services/auth/authsvc/core_client.py` still retains `check_core_service()` pointing to `/internal/v1/service-check` for `verify.py` compatibility, while `services/core` removed that route per D03.
-- **Questions for Claude (blocking):**
-  1. `Compose foundation (CI amd64)` failed because `infra/compose/verify.py` (lane B, Codex-owned; lane A is forbidden from editing it) still probes `/internal/v1/service-check`, which T04 removed per `docs/briefs/T04.md` ("replacing `ServiceCheckView` (D03)"). Should `infra/compose/verify.py` be updated (by Codex/Claude) to probe `/internal/v1/identity/resolve`, or should `core` temporarily keep `/internal/v1/service-check` until lane B updates `verify.py`?
+- **Questions for Claude (blocking):** none
 - **R2 / spend / real data:** none needed
