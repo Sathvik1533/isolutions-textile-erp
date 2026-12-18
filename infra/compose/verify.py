@@ -2,10 +2,10 @@
 
 import json
 import math
-import statistics
 import os
 import platform
 import re
+import statistics
 import subprocess
 import time
 from datetime import datetime
@@ -620,11 +620,12 @@ def measure_cold_starts():
         "PostgreSQL/Valkey/OS caches retained; first request below is a readiness probe."
     )
     print(
-        "Workload request latency NOT MEASURED: Auth and ai-sync have no workload HTTP endpoint in this base."
+        "Workload request latency NOT MEASURED: this step measures readiness probes; "
+        "representative workload scenarios remain pending."
     )
     print("| service | metric | n | min | p50 | p95 nearest rank | max |")
     for service, port in (("core", 18000), ("auth", 18001), ("ai-sync", 18002)):
-        samples = {
+        samples: dict[str, list[float]] = {
             key: []
             for key in (
                 "first healthz",
