@@ -69,6 +69,11 @@ RULES (also in AGENTS.md "Mandatory rules for every agent session")
 4. Never merge, never push to main, never edit .github, DECISIONS, TECH-DEBT, PROGRESS, HANDOFF, AGENTS, CLAUDE.md. Stay inside the files your lane owns.
 5. Tests first, real-world tests, and a visible failing control for every safety test (docs/TASK-BRIEF-TEMPLATE.md section 5). Run Gitleaks, actionlint and Trivy locally before handover.
 
+HOW TO RUN (you are on a long unattended run, so work to a production-level bar)
+- Do all four items in order without waiting for Sathvik between items. After each item: CI green on the exact head SHA, report section updated and committed, then start the next. Stop only for a blocking design question, a spend or real-data need, or low usage.
+- Production-level bar: for each item list in your report every way it could still fail in the real world (crash mid-way, dependency down, concurrent run, hostile or huge input, wrong environment, clock or timezone, disk full, partial state) and show a test or a measured result for each, or mark it NOT COVERED with the reason. Do not claim production ready.
+- Claude will review AND correct your work after you hand over (fixes pushed to your branches), so make your report easy to audit: exact commands, exact SHAs, honest NOT RUN entries.
+
 YOUR TASK
 git fetch, then one branch and one DRAFT PR per item from the latest main: feat/CX1-<name> first, then CX2, CX3, CX4.
 Read, in order: AGENTS.md, HANDOFF.md (top), docs/reports/README.md, docs/TASK-BRIEF-TEMPLATE.md, docs/briefs/CODEX-LANE.md and every document it lists.
