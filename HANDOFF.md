@@ -1,5 +1,15 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## Latest T01 checkpoint — 18 Dec 2026, Claude (strict review and fixes) — read first
+
+- **State:** the T01 chain (slice 7 to 10 from Antigravity, `a9b5cdb..c43be25`) plus Claude's review commits on top. Antigravity's T02 and T03 units are separate branches, not in this chain. Verify with `git log`; trust git over this text.
+- **Not merged. Not production-ready.** PR #6 stays a draft. `main` requires no approving review, so a merge needs an explicit approval from Sathvik after green CI and review.
+- **What changed in review:** findings 1, 3, 7, 8 fixed (ai-sync tenant and test knobs, Gitleaks, credential mapping), Slice 9 CI problems found and fixed (actionlint shellcheck, Trivy: 14 Debian + 6 Python findings per image). Full evidence and the correction about pip are in docs/PROGRESS.md "T01 strict review and fixes".
+- **Most important open item:** TECH-DEBT D04. A worker killed with `kill -9` leaves its task parked in the broker, and it was not redelivered within 40 s locally. The live Compose step is expected to fail until this is understood. Valkey stays CONDITIONAL (D2).
+- **Other open items:** D05 to D10. T02 and T03 fixes beyond the approved list are not applied.
+- **Next:** read `gh pr checks 6` for the pushed head. Expect the Compose job to fail at the kill -9 step. Diagnose from the real log (kombu `restore_visible`, `visibility_timeout`, `unacked` keys), then decide the recovery design with Sathvik. Do not merge.
+- **Handover folder:** `/Users/k.sathvik/t01-handover/` holds Antigravity's bundles; the review fixes are in the repo, not in that folder.
+
 ## Latest T01 checkpoint — 18 Dec 2026, Gemini -> Claude
 
 **Model:** Gemini
