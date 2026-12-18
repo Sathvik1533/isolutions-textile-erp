@@ -9,7 +9,7 @@ Error messages name the variable and the allowed range, never the value.
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -24,6 +24,11 @@ KID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 ACCESS_LIFETIME = (300, 60, 300)
 IDLE_TIMEOUT = (900, 60, 900)
 ABSOLUTE_LIFETIME = (43200, 900, 43200)  # its floor equals the idle ceiling, so absolute >= idle always holds
+TOUCH_THROTTLE = (60, 1, 300)
+LOGIN_LIMIT = (5, 1, 100)
+LOGIN_IP_LIMIT = (20, 1, 500)
+LOGIN_WINDOW = (60, 1, 3600)
+JWKS_CACHE_MAX_AGE = (60, 1, 300)
 
 
 class ConfigError(RuntimeError):
@@ -42,6 +47,17 @@ class Config:
     signing_kid: str
     service_token_from_auth: str
     core_base_url: str
+    valkey_session_url: str = ""
+    service_token_from_core: str = ""
+    touch_throttle_seconds: int = 60
+    login_limit: int = 5
+    login_ip_limit: int = 20
+    login_window_seconds: int = 60
+    jwks_cache_max_age: int = 60
+    issuer: str = "isolutions-auth"
+    core_audience: str = "isolutions-core"
+    core_timeout_seconds: float = 1.0
+    verifier_timeout_seconds: float = 2.0
 
     @property
     def is_local(self) -> bool:
@@ -93,6 +109,34 @@ def _core_base_url(raw: str) -> str:
     return value
 
 
+def _valkey_session_url(environ: Mapping[str, str], app_env: str) -> str:
+    raw = environ.get("VALKEY_SESSION_URL", "").strip()
+    if not raw:
+        if app_env not in LOCAL_ENVS:
+            raise ConfigError("VALKEY_SESSION_URL is required and was missing or empty")
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        raise ConfigError("VALKEY_SESSION_URL is not a valid redis:// or rediss:// URL") from None
+    if parts.scheme not in {"redis", "rediss"} or not parts.hostname:
+        raise ConfigError("VALKEY_SESSION_URL must be a redis:// or rediss:// URL with a hostname")
+    password = unquote(parts.password or "")
+    if app_env not in LOCAL_ENVS:
+        if not password:
+            raise ConfigError("VALKEY_SESSION_URL must include a password")
+        if password.startswith(PLACEHOLDER_PREFIX):
+            raise ConfigError(f"VALKEY_SESSION_URL still holds a template placeholder, which {app_env} refuses")
+    return raw
+
+
+def _service_token_from_core(environ: Mapping[str, str], app_env: str, fallback: str) -> str:
+    if app_env not in LOCAL_ENVS:
+        return _require(environ, "SERVICE_TOKEN_FROM_CORE", app_env)
+    raw = environ.get("SERVICE_TOKEN_FROM_CORE", "").strip()
+    return raw or fallback
+
+
 def read_config(environ: Mapping[str, str]) -> Config:
     app_env = environ.get("APP_ENV", "").strip()
     if app_env not in APP_ENVS:
@@ -103,6 +147,7 @@ def read_config(environ: Mapping[str, str]) -> Config:
     kid = _require(environ, "AUTH_SIGNING_KID", app_env)
     if not KID_PATTERN.match(kid):
         raise ConfigError("AUTH_SIGNING_KID must be 1-64 characters of letters, digits, dot, dash or underscore")
+    service_token_from_auth = _require(environ, "SERVICE_TOKEN_FROM_AUTH", app_env)
     return Config(
         app_env=app_env,
         log_level=log_level,
@@ -112,6 +157,13 @@ def read_config(environ: Mapping[str, str]) -> Config:
         absolute_lifetime_seconds=_bounded_int(environ, "AUTH_SESSION_ABSOLUTE_LIFETIME_SECONDS", ABSOLUTE_LIFETIME),
         signing_key_file=_require(environ, "AUTH_SIGNING_KEY_FILE", app_env),
         signing_kid=kid,
-        service_token_from_auth=_require(environ, "SERVICE_TOKEN_FROM_AUTH", app_env),
+        service_token_from_auth=service_token_from_auth,
         core_base_url=_core_base_url(environ.get("CORE_BASE_URL", "")),
+        valkey_session_url=_valkey_session_url(environ, app_env),
+        service_token_from_core=_service_token_from_core(environ, app_env, service_token_from_auth),
+        touch_throttle_seconds=_bounded_int(environ, "AUTH_TOUCH_THROTTLE_SECONDS", TOUCH_THROTTLE),
+        login_limit=_bounded_int(environ, "AUTH_LOGIN_LIMIT", LOGIN_LIMIT),
+        login_ip_limit=_bounded_int(environ, "AUTH_LOGIN_IP_LIMIT", LOGIN_IP_LIMIT),
+        login_window_seconds=_bounded_int(environ, "AUTH_LOGIN_WINDOW_SECONDS", LOGIN_WINDOW),
+        jwks_cache_max_age=_bounded_int(environ, "AUTH_JWKS_CACHE_MAX_AGE", JWKS_CACHE_MAX_AGE),
     )

@@ -1,6 +1,7 @@
 from django.urls import path
 
-from core import health, internal
+from core import health
+from core.identity import views as identity_views
 
 handler404 = "core.problems.not_found"
 handler500 = "core.problems.server_error"
@@ -8,5 +9,9 @@ handler500 = "core.problems.server_error"
 urlpatterns = [
     path("healthz", health.healthz),
     path("readyz", health.readyz),
-    path("internal/v1/service-check", internal.ServiceCheckView.as_view()),
+    path("api/v1/me", identity_views.MeView.as_view()),
+    path("api/v1/sync-status/", identity_views.SyncStatusView.as_view()),
+    path("internal/v1/identity/resolve", identity_views.IdentityResolveView.as_view()),
+    path("internal/v1/identity/users/<uuid:user_id>", identity_views.IdentityStateView.as_view()),
+    path("internal/v1/identity/events", identity_views.IdentityEventView.as_view()),
 ]

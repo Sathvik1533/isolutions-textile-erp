@@ -8,6 +8,25 @@ export const mockRouter = {
   canGoBack: jest.fn(() => false),
 };
 
+export const mockSecureStoreBacking = new Map<string, string>();
+
+export const mockSecureStore = {
+  WHEN_UNLOCKED: 1,
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 2,
+  AFTER_FIRST_UNLOCK: 3,
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 4,
+  getItemAsync: jest.fn(async (key: string) => mockSecureStoreBacking.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    mockSecureStoreBacking.set(key, value);
+  }),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockSecureStoreBacking.delete(key);
+  }),
+  isAvailableAsync: jest.fn(async () => true),
+};
+
+jest.mock('expo-secure-store', () => mockSecureStore);
+
 jest.mock('expo-router', () => {
   const mockReact = require('react') as typeof import('react');
   const mockRn = require('react-native') as typeof import('react-native');

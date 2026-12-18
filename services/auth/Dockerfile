@@ -30,9 +30,11 @@ RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
 COPY authsvc ./authsvc
 # Build fails here, not at first deploy, if a runtime dependency is missing from the locked main group.
-RUN python -c "import httpx, authsvc.app, authsvc.core_client, authsvc.__main__"
+RUN python -c "import jwt, redis, alembic, httpx, authsvc.app, authsvc.core_client, authsvc.store, authsvc.rate_limiter, authsvc.verifier, authsvc.breaker, authsvc.__main__"
 USER 10001:10001
 EXPOSE 8000
 # Exec form: python (uvicorn) is PID 1 and receives SIGTERM directly, so `docker stop` drains gracefully.

@@ -26,6 +26,9 @@ class RequestIdMiddleware:
         try:
             response = self.get_response(request)  # Django turns view errors into a 500 response, so this returns
             response["X-Request-ID"] = rid
+            pep = getattr(request, "_identity_permission_epoch", None)
+            if pep is not None and "X-Permission-Epoch" not in response:
+                response["X-Permission-Epoch"] = str(pep)
             log.log(
                 logging.DEBUG if request.path in QUIET_PATHS else logging.INFO,
                 "request",

@@ -31,7 +31,8 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY aisync ./aisync
 # Build fails here, not at first deploy, if a runtime dependency is missing from the locked main group.
-RUN python -c "import psycopg, aisync.app, aisync.celery_app, aisync.db, aisync.tasks, kombu.transport.redis"
+RUN python -c "import alembic, sqlalchemy, psycopg, aisync.app, aisync.celery_app, aisync.db, aisync.tasks, kombu.transport.redis"
+RUN python -c "from alembic.script import ScriptDirectory; from aisync.db import migration_config; graph = ScriptDirectory.from_config(migration_config()); assert graph.get_current_head(); assert graph.get_revision('head').module"
 USER 10001:10001
 EXPOSE 8000
 # Exec form: python is PID 1 (api: uvicorn; worker: Celery warm shutdown finishes the running task) and receives SIGTERM directly, so `docker stop` drains gracefully.

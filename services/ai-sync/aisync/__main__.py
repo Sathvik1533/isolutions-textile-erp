@@ -23,6 +23,13 @@ def main(argv: list[str]) -> None:
     except ConfigError as exc:
         log.critical("refusing to start: %s", exc)  # names variables, never values
         sys.exit(1)
+    from aisync.db import require_schema_head
+
+    try:
+        require_schema_head(config.database_url)
+    except Exception as exc:  # noqa: BLE001  fail closed without printing credentials
+        log.critical("refusing to start: database migration check failed (%s)", type(exc).__name__)
+        sys.exit(1)
     log.info(
         "aisync starting",
         extra={
