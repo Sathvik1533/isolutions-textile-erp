@@ -1,0 +1,93 @@
+# ERP integration kit: what we need, from whom, and by when
+
+Written for: Sathvik, Mama and the Desktop ERP developer. Plain English. Drafted 18 Dec 2026.
+
+## 1. The idea in one minute
+We are not waiting for the Desktop ERP. The cloud side is built so the ERP **plugs in later without changing the mobile app or the API**:
+- The app and API speak a **canonical format** (stable ids, tenant, company, branch, outlet, financial year, decimal strings, UTC times). Nothing in the app knows an ERP table or column name.
+- A **versioned mapping** per ERP schema version turns ERP records into that canonical format. A new schema is a new mapping, not a rewrite.
+- A **connector** runs next to the ERP, sends typed changes outward over HTTPS and never opens a public SQL port.
+- The **sync engine** (T13a, being built on synthetic data) handles batches, checkpoints, duplicates, retries and reconciliation.
+- **Reports are manifests** over approved data sources with parameterized queries, so a new report is data, not a new screen.
+
+So the only things we truly wait for are **facts about the real ERP**. The most useful trick: **we publish our contract and the ERP developer builds the export to match it** (contract-first), instead of waiting for them to design anything. The detailed contract already exists: [reference/DESKTOP-ERP-INTEGRATION-CONTRACT-V1.md](../reference/DESKTOP-ERP-INTEGRATION-CONTRACT-V1.md) (parts A1 to A11 and section 17), with the rules in [DESKTOP-SYNC.md](DESKTOP-SYNC.md). This kit says what to deliver first.
+
+## 2. What we need from the Desktop ERP developer (priority order)
+No real client data anywhere, ever: schemas, rules and invented sample rows only. No passwords or keys in chat or email.
+
+| # | Deliverable | Format | Why we need it | Needed by | Unblocks |
+|---|---|---|---|---|---|
+| E1 | Are ids GUIDs or integers; can an integer id be reused or renumbered (D-ID-01) | 3 lines | Stable entity ids decide every key in the cloud | Now | Canonical DTOs, T12 |
+| E2 | Agree the split of work: outbox, Command Host, credential verifier, composite keys, `credential_version` (D-05) | 30-minute call and a written summary | We must not build what they will build, or the reverse | Now | T13b, T14 |
+| E3 | Rounding and tax rules in writing, checked by the accountant (D-24); SQL Server versions and editions at the first clients (D-13) | One page | Money must match to the paisa | Now | Golden totals (T10, T18) |
+| E4 | Do any approved reports need unposted drafts (D-07); meaning of posted, revised, cancelled, draft | Short table | Report totals depend on it | Now | Report engine rules |
+| E5 | **Schema export, structure only**: `CREATE TABLE` scripts, keys, relationships, and an ER diagram for the tables behind the first reports; stored procedures and views used by those reports; existing triggers, Change Tracking or truncate use (D-14) | `.sql` file plus a diagram | The mapping cannot be written without it | By M3 | T12 mapping |
+| E6 | **Three real report definitions** (`.ini` and `.sql`) and the structure of the `.ini` (D-12) | Files, with invented parameters | Proves the manifest can express your reports | By M3 | T07, report importer |
+| E7 | How the current password check works: where it lives, how to call it, how lockout works, how a password change or deactivation is detected (D-21) | Description plus the call signature, never a password | Replaces `MockErpVerifier` | By M3 | T12, T14 verifier |
+| E8 | **Ten invented sample documents** per main document type (for example invoice, inward, dispatch) as JSON or CSV exactly as your ERP would export them, including one cancelled and one revised document and the five-piece fixture (534.25 metres) | Files | Our parity tests compare your numbers with ours | By M4 | T13b, golden fixtures |
+| E9 | Outbox table design and the posting service plan (section 6 of the contract); Change Tracking plan (section 7) | Short design | The ERP to cloud direction | By M4 | T13b |
+| E10 | Command Host plan: only read and control commands in V1 (section 8) | Short design | The cloud to ERP direction, writes stay disabled | By M4 | T14 |
+| E11 | How the connector will be installed, updated and rolled back on a client machine (section 15); what source impact is acceptable (CPU, locks, hours) | Short note | Operations and safety | By M4 | T13b, T24 |
+| E12 | Your sign-off on the contract (design approval, not production readiness) | Signature block | Freezes Part A | Before M4 starts | Everything under M4 |
+
+Order of effort: E1 to E4 are a day of conversation. E5 to E7 are a day or two of export work. E8 to E12 take longer and can follow the desktop billing work.
+
+## 3. What we need from Mama (product and business decisions)
+| # | Item | Why | Needed by |
+|---|---|---|---|
+| M1 | Confirm how a user identifies the organization at first use (decision D12; Sathvik's recommendation: organization set up once on the device, then username and password) | Decides sign-in design for every client | Before T05.4 is locked |
+| M2 | The password-reset route behind the help line ("Need help signing in? Contact your company administrator.") | The login help promise must be true | Before release |
+| M3 | The supported phones and OS versions (device matrix, D6) and the languages needed (English, Hindi, Telugu terms) | Decides what we test on and what fonts we need | By M3 |
+| M4 | The first ten reports in priority order, with the exact filters, columns and summaries each client sees | Drives T07 to T10 | By M3 |
+| M5 | The permission model per client: roles, who sees which company, branch, outlet and report | Reconciles the provisional grants table with reality | By M3 |
+| M6 | Financial-year rules per client (April to March, January to December, others) and whether outlets apply | Both are organization settings (DECISIONS #64) | By M3 |
+| M7 | Approval to use representative real or anonymized data, and who reviews privacy (DECISIONS #50) | Real data needs a privacy review first | Before M4 data is loaded |
+| M8 | Two or three pilot clients and a UAT group, with dates | UAT and pilot (M8) need real people | By M6 |
+| M9 | The logo (when designed) and final wording sign-offs | Branding | Anytime, not blocking |
+
+## 4. What we give them
+- The canonical format and the full contract (sections 1 to 14), already written.
+- A **fake ERP source** from our sync engine (T13a), so the ERP developer can test their export against our ingest before the real schema is wired.
+- Fixed fixtures and expected totals (section 16 of the contract) to prove parity.
+- A weekly 30-minute review of answers, kept short: only the open rows above.
+
+## 5. Message to send to the Desktop ERP developer (copy and paste)
+```text
+Hi, this is for the Desktop ERP side of iSolutions.aiii. We are building the cloud, mobile and web side so it plugs into your ERP without waiting for it: our app and API use one canonical format, and a versioned mapping plus a small connector on your side turns your ERP data into it. You do not need to change your design to suit us; we need facts about it, and later we ask you to export in our format.
+
+Please send, in this order (invented sample rows only, never real client data, never passwords):
+1. Are your ids GUIDs or integers? Can an integer id ever be reused or renumbered?
+2. SQL Server versions and editions at the first clients; your rounding and tax rules in one page (ideally checked by the accountant); whether any approved report needs unposted drafts; the exact meaning of posted, revised, cancelled and draft.
+3. A 30-minute call to agree who builds what: the outbox, the command handler (read and control only, no business writes), the password check, composite keys and `credential_version`.
+4. Structure-only SQL scripts (CREATE TABLE, keys, relationships) and an ER diagram for the tables behind the first reports, plus the stored procedures and views they use, and any triggers, Change Tracking or TRUNCATE in the schema.
+5. Three real report definitions (.ini and .sql) and a short description of the .ini structure.
+6. How the current password check works (where it lives, how it is called, how lockout works). A description and call signature only.
+Later, ten invented sample documents per main document type exactly as your ERP would export them (include one cancelled, one revised, and the five-piece 534.25 metre fixture), and a short design for the outbox and the connector installation.
+
+Our contract is in the repository under reference/DESKTOP-ERP-INTEGRATION-CONTRACT-V1.md and docs/ERP-INTEGRATION-KIT.md. Please tell us which parts you would change.
+```
+
+## 6. Message to send to Mama (copy and paste, short)
+```text
+Mama, to keep development moving without waiting for the Desktop ERP we need these decisions from you: (1) confirm that each client's organization is identified once when the app is first set up, then users sign in with username and password; (2) how a user resets a password; (3) the phones and Android and iOS versions we must support, and which languages; (4) the first ten reports in priority order with their filters, columns and totals; (5) the roles and who may see which company, branch, outlet and report; (6) each client's financial-year start month and whether outlets apply; (7) permission to use representative or anonymized data after a privacy review; (8) two or three pilot clients and a UAT group with dates. The logo can wait.
+```
+
+## 7. Prompt for the Desktop ERP developer's own AI assistant (optional)
+Use this to produce the facts safely from their own project. It must never output real data.
+```text
+You are helping a Desktop ERP developer document their SQL Server ERP for a cloud and mobile integration. Work only from the schema and code in this project. NEVER include real client data, names, phone numbers, amounts from real rows, passwords or connection strings; use invented examples. If something is unknown write UNKNOWN and list the question; do not guess.
+Produce one Markdown file, ERP-FACTS.md, with these sections:
+1. Identity: for each main entity (party, item or design, quality, colour, document header, document line, piece) state its table, primary key type (GUID or integer), whether ids can be reused or renumbered, and the business key.
+2. Ownership: how company, branch, outlet and financial year are stored on each table (columns and relationships).
+3. Money, quantity and dates: decimal scale and rounding rules, tax rules, units (metres, kilograms, pieces), time zone and date columns.
+4. Document lifecycle: states (draft, posted, revised, cancelled), which column holds the state, how a revision or cancellation is stored, and whether rows are soft or hard deleted.
+5. Piece-wise metre detail: how pieces are stored for each document line, and one invented example whose pieces sum to 534.25.
+6. Reports: for the three most-used reports list the tables, joins, filters, columns and totals, and attach the .sql and .ini files with invented parameter values.
+7. Users and permissions: where users, roles and report permissions live; how a password is verified (routine name and signature only); how lockout, password change and deactivation work.
+8. Change tracking: existing triggers, Change Tracking, TRUNCATE use, retention, and SQL Server version and edition.
+9. A list of every table the first ten reports touch, with a structure-only CREATE TABLE script (no data).
+End with an "Open questions" list for the project owner.
+```
+
+## 8. Rules that keep this safe
+Public repository: invented data only, no names, emails or credentials. Real data enters only through the approved ingestion path after a privacy review (DECISIONS #50). The ERP developer does not alter the production schema or install triggers for us without a signed plan. Signing the contract approves the design only; it proves nothing works until the fixtures pass.
