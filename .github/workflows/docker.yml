@@ -60,9 +60,12 @@ jobs:
         run: |
           set -euo pipefail
           cid_name="ci-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(echo "${{ matrix.dockerfile }}" | tr '/.' '-')"
+          net_name="${cid_name}-net"
+          pg_name="${cid_name}-pg"
           tmpdir="$(mktemp -d)"
           cleanup() {
-            docker rm -f "$cid_name" >/dev/null 2>&1 || true
+            docker rm -f "$cid_name" "$pg_name" "${cid_name}-neg" >/dev/null 2>&1 || true
+            docker network rm "$net_name" >/dev/null 2>&1 || true
             rm -rf "$tmpdir"
           }
           trap cleanup EXIT
@@ -100,8 +103,11 @@ jobs:
               )
               ;;
             services/ai-sync/Dockerfile)
+              # The startup gate refuses to start without a migrated database (fail closed), so this smoke
+              # run uses a throwaway PostgreSQL 17.11 on a private network that is migrated first (see below).
               docker_args+=(
-                -e DATABASE_URL=postgresql://smoke:change-me-smoke@127.0.0.1:5432/smoke
+                --network "$net_name"
+                -e "DATABASE_URL=postgresql://postgres:change-me-smoke@${pg_name}:5432/smoke"
                 -e VALKEY_BROKER_URL=redis://:change-me-smoke@127.0.0.1:6379/0
               )
               ;;
@@ -110,6 +116,46 @@ jobs:
               exit 1
               ;;
           esac
+
+          if [ "${{ matrix.dockerfile }}" = "services/ai-sync/Dockerfile" ]; then
+            pg_image="postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
+            docker network create "$net_name" >/dev/null
+            docker run --detach --name "$pg_name" --network "$net_name" \
+              -e POSTGRES_PASSWORD=change-me-smoke -e POSTGRES_DB=smoke "$pg_image" >/dev/null
+            # The official image starts a temporary server first; require two checks, a few seconds apart, to pass.
+            pg_ready=0
+            for _ in $(seq 1 90); do
+              if docker exec "$pg_name" psql -U postgres -d smoke -tAc 'SELECT 1' >/dev/null 2>&1; then
+                sleep 3
+                if docker exec "$pg_name" psql -U postgres -d smoke -tAc 'SELECT 1' >/dev/null 2>&1; then
+                  pg_ready=1
+                  break
+                fi
+              fi
+              sleep 1
+            done
+            if [ "$pg_ready" -ne 1 ]; then
+              echo "PostgreSQL smoke database never became ready" >&2
+              docker logs "$pg_name" >&2 || true
+              exit 1
+            fi
+
+            # Migrate the throwaway database with the image's own migration entry point (CI only).
+            docker run --rm --network "$net_name" -e APP_ENV=ci \
+              -e "DATABASE_URL=postgresql://postgres:change-me-smoke@${pg_name}:5432/smoke" \
+              "ci-validate:${{ github.sha }}" python -m aisync.db
+
+            # Negative check: an unmigrated database must be refused with exit code 1 and a clear log line.
+            docker exec "$pg_name" psql -U postgres -d smoke -tAc 'CREATE DATABASE unmigrated' >/dev/null
+            neg_rc=0
+            docker run --name "${cid_name}-neg" --network "$net_name" -e APP_ENV=ci \
+              -e "DATABASE_URL=postgresql://postgres:change-me-smoke@${pg_name}:5432/unmigrated" \
+              -e VALKEY_BROKER_URL=redis://:change-me-smoke@127.0.0.1:6379/0 \
+              "ci-validate:${{ github.sha }}" python -m aisync api >/dev/null 2>"$tmpdir/neg.log" || neg_rc=$?
+            test "$neg_rc" -eq 1
+            grep -q 'refusing to start' "$tmpdir/neg.log" || { cat "$tmpdir/neg.log" >&2; exit 1; }
+            echo "ai-sync negative startup check: unmigrated database refused (exit 1)"
+          fi
 
           docker run "${docker_args[@]}" "ci-validate:${{ github.sha }}" >/dev/null
           port="$(docker port "$cid_name" 8000/tcp | head -n 1 | awk -F: '{print $NF}')"
