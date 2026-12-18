@@ -110,6 +110,7 @@ class WorkloadTimingTests(unittest.TestCase):
 
     def test_rate_limit_and_missing_seed_fail_with_fixed_status_only(self):
         import sys
+        from email.message import Message
         from urllib.error import HTTPError
 
         source = mock.Mock()
@@ -119,7 +120,7 @@ class WorkloadTimingTests(unittest.TestCase):
                 self.subTest(status=status),
                 mock.patch.dict(sys.modules, {"authsvc.verifier": source}),
                 mock.patch.object(sys, "argv", ["-", "auth"]),
-                mock.patch("urllib.request.urlopen", side_effect=HTTPError("", status, "", {}, None)),
+                mock.patch("urllib.request.urlopen", side_effect=HTTPError("", status, "", Message(), None)),
                 self.assertRaisesRegex(SystemExit, f"^CX2B_LOGIN_{status}$"),
             ):
                 exec(compile(verify._AUTH_WORKLOAD, "cx2b-private-runner", "exec"), {})  # noqa: S102
