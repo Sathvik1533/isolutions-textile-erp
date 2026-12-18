@@ -195,3 +195,72 @@ def test_runtime_owner_check_refuses_migration_but_allows_revision_read(database
     with pytest.raises(RuntimeError, match="schema owner"):
         ensure_schema(runtime)
     ensure_schema(database)  # owner control
+
+
+def test_incompatible_legacy_table_is_refused_without_partial_changes(database):
+    with psycopg.connect(database) as conn:
+        conn.execute("CREATE TABLE aisync.idempotency_claims (tenant_id text)")
+    with pytest.raises(RuntimeError, match="incompatible"):
+        ensure_schema(database)
+    with psycopg.connect(database) as conn:
+        assert conn.execute("SELECT to_regclass('aisync.mock_effects')").fetchone() == (None,)
+    # Control: remove the incompatible fixture and migrate normally.
+    with psycopg.connect(database) as conn:
+        conn.execute("DROP TABLE aisync.idempotency_claims")
+    ensure_schema(database)
+    require_schema_head(database)
+
+
+def test_killed_migrator_rolls_back_before_retry(database, tmp_path):
+    import shutil
+    import time
+
+    location = Path(str(migration_config().get_main_option("script_location")))
+    shutil.copytree(location, tmp_path / "migrations")
+    migration = tmp_path / "migrations/versions/0001_baseline.py"
+    migration.write_text(
+        migration.read_text().replace(
+            "        op.execute(statement)", '        op.execute(statement)\n    op.execute("SELECT pg_sleep(20)")'
+        )
+    )
+    name = "cx1_kill_" + uuid.uuid4().hex
+    url = make_url(database).update_query_dict({"application_name": name}).render_as_string(hide_password=False)
+    code = """
+import os,sys
+from alembic import command
+from aisync.db import migration_config
+cfg = migration_config()
+cfg.set_main_option("script_location", sys.argv[1])
+cfg.attributes["database_url"] = os.environ["DATABASE_URL"]
+command.upgrade(cfg, "head")
+"""
+    process = subprocess.Popen(  # noqa: S603  fixed Python, private migration fixture
+        [sys.executable, "-c", code, str(tmp_path / "migrations")],
+        env={**os.environ, "DATABASE_URL": url},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        with psycopg.connect(database, autocommit=True) as observer:
+            deadline = time.monotonic() + 12
+            while True:
+                waiting = observer.execute(
+                    "SELECT count(*) FROM pg_stat_activity WHERE application_name=%s AND wait_event='PgSleep'",
+                    (name,),
+                ).fetchone()
+                if waiting == (1,):
+                    break
+                assert process.poll() is None, "Migration exited before fault injection"
+                assert time.monotonic() < deadline, "Migration never reached uncommitted DDL"
+                time.sleep(0.1)
+        process.kill()
+        process.wait(timeout=5)
+        assert process.returncode != 0
+        # The next migrator must reacquire the transaction lock and find no partial tables.
+        assert snapshot(database)[0] == []
+        ensure_schema(database)
+        require_schema_head(database)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)

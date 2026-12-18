@@ -109,3 +109,12 @@ The earlier full smoke replacement diff remains an alternative. Apply either the
 replacement script or the setup addition, not both. PostgreSQL test fixture now
 creates the runtime role before the migration. Migration graph packaged-image
 guard was added, and the direct Celery import also verifies the schema revision.
+
+
+**Latest CX1 extension.** Added strict legacy column/default/PK validation so IF NOT EXISTS
+cannot stamp an incompatible table. Its negative fixture is paired with successful clean
+migration after removing the fault. Added a killed-migrator test that waits for uncommitted
+DDL, kills the client, verifies absence of partial tables and retries. Connection termination
+and runtime-owner tests are also in the suite. Latest exact-head CI is pending. One local
+image build and the capped smoke passed; local image Trivy passed before these test/legacy-
+validation edits. Rebuild/re-scan required for the final packaged revision.
