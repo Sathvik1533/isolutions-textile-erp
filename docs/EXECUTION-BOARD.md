@@ -43,6 +43,7 @@ Written for: Sathvik. One page of truth for "what is done, what is running, what
 ## 4. Dependency-blocked
 | Item | Blocked by |
 |---|---|
+| Sync engine T13a and connector T13c | **Not built yet.** T13a is briefed and waits in Codex's queue (after CX5, CX2b, CX6); T13c (ours, runs next to the ERP) gets its brief after T13a slice 1. Real ERP data reaches the cloud only when the connector, the ERP's outbox or Change Tracking, and the mapping from the real schema all exist |
 | T05.4 mobile screens | T03P merged; D12 module can be built, locked only after Mama confirms |
 | T06.1 to T06.4 grants, per-tenant routing, RLS, leak tests | T05 and CX5 findings (Claude writes the RLS SQL and tests) |
 | T07 to T11 reports, search, grid, aggregation, favourites | T06 accepted |

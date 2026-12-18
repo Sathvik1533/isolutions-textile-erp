@@ -12,6 +12,8 @@
 
 **Lanes now:** A Antigravity: T05.4 mobile against the merged backend. B Codex: CX5 in progress (do not duplicate; its worktree is `/Users/k.sathvik/cx5-tenancy-spike`), then CX2b, CX6, T13a slice 1. Claude: reviews, T06.1, device gate, ERP kit follow-up. **Key CX5 fact (verified 18 Dec 2026 from Azure's PostgreSQL limits page):** burstable B1ms has 50 connections, 35 usable (15 reserved by Azure); B2s has 429 and 414. With 15 tenants the small tier allows about 2 connections per tenant, so a global budget with lazy bounded pools is mandatory and a pooler is likely; the spike measures it.
 
+**Next session (open a NEW one with `/resume-development`, one bounded task per session):** T06.1 permission epochs and grants enforcement (Claude), then the Android device gate. Antigravity is building T05.4 mobile on `feat/T05-mobile` (its estimate on 18 Dec evening: about 50 to 65 minutes); review it with docs/briefs/REVIEW-CHECKLIST.md when its PR arrives. Codex: CX5 in progress. The Desktop ERP developer and Mama have the messages in docs/ERP-INTEGRATION-KIT.md (sending is Sathvik's action). iOS follows Android's full gates (DECISIONS #71).
+
 **Sathvik's pending actions:** send the messages in docs/ERP-INTEGRATION-KIT.md to the Desktop ERP developer and Mama; decide the field-border contrast; decide on Django 5.2 in CI; the costed Azure plan is prepared and discussed last.
 
 **Verified facts to trust (all checked on GitHub on 18 Dec 2026):** `main` CI green; TECH-DEBT reconciled (D02, D03, D07, D08, D10, D13 done; D04 to D06 done earlier; D11 partial; D01, D09, D12 open); the `seed_t04_synthetic` command exists but no Compose or CI step runs it yet (CX2b).
