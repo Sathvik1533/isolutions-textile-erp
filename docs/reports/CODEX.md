@@ -2,6 +2,26 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
+## CX6 Workload controls — WORKING
+
+- Branch `feat/CX6-workload-controls` from `b72ca6a`, [approved brief](../briefs/CX6.md). Model GPT-6.2 Sol. Estimate 4–6 hours including about 30 minutes CI. Implementation is the first reviewable slice; draft PR and real dependency results pending.
+- Files `services/ai-sync/aisync/workload/{__init__,admission,audit,controls}.py`, `aisync/migrations/versions/0002_protective_actions.py`, and related unit, Valkey, migration and schema-head tests. All changes are in the ai-sync lane and this report. Revision 0002 requires the existing migration owner to run Alembic before the next ai-sync image starts. The primitives are currently opt-in through dependency injection. No client or protected-service integration.
+- Run from `services/ai-sync`: `poetry run ruff check .`, `poetry run ruff format --check .`, `poetry run mypy .`, `poetry run pytest -W error::DeprecationWarning tests/test_workload_controls.py tests/test_schema_version.py`. Existing CI PostgreSQL and Valkey service jobs run the real suites. For a disposable local Valkey set `CX6_TEST_VALKEY_URL` and run `poetry run pytest tests/test_workload_valkey.py`. No host Redis or PostgreSQL was used.
+
+| Acceptance | Evidence |
+|---|---|
+| Class and tenant limits reject invalid config | Local positive/negative controls pass. The workload configuration reader is strict. Existing API and worker startup do not yet consume it. |
+| 50 and 200 simultaneous attempts | Real Valkey tests pass in the Python run above. Eight acquisitions total, at most two per tenant for both attempt counts. |
+| Holder death and state loss | Real integration tests kill an isolated holder process and delete its own test namespace; both tests passed in CI. Actual Celery worker kill and Valkey stop/restart for this gate are NOT RUN. Generation loss quarantines new heavy admissions for one lease horizon. |
+| Fallback, capacity and retry contract | Unit tests pass for bounded auth fallback, heavy shedding, duplicate release, hold-down and recovery after a connection error. Allocated emergency slots are subtracted from healthy Auth capacity to preserve the total under a partial partition. Typed overload carries Retry-After. No HTTP mapping or default worker wiring yet. |
+| Fair chooser | Local heavy 1,000 vs light five control alternates dispatch. Wall-clock latency in actual Celery, and scheduler integration, are NOT RUN. |
+| Hysteresis and protected auth | Local scripted pressure tests pass; separate thresholds, monotonic dwell and step recovery. Light/report lane wiring and runtime mixed-load proof pending. |
+| Versioned, append-only audit | PostgreSQL grant, retry and migration round-trip tests passed. The follow-up tightens the writer test by preserving the connection role and keeping its query deadline transaction-local. Runtime reporting and durability during a simultaneous audit DB outage and process loss remain unresolved. |
+| Compatibility and CI | Local targeted tests 12 pass and mypy/Ruff pass. Initial controls failed when the package and admission implementation were absent. The original Python job passed real migrations and Valkey verification. Full Compose and final head CI were pending when this checkpoint was committed. |
+
+- **Questions for Claude:** ADR-61 requires admission keys in non-evictable Valkey. The current ai-sync runtime intentionally receives broker credentials only. Approve a narrowly scoped, separate admission credential and failure tests before wiring Celery or HTTP; lane B does not change Compose or access auth session keys. Confirm that the emergency share is reserved within the overall Auth cap (so one worker's local fallback and healthy Redis callers cannot exceed the combined budget). For effects, define how the hard task deadline and fencing handle Redis/server clock jumps or lease expiry during a paused worker. Decide where to durably buffer audit actions when the audit DB and worker are both unavailable.
+- **Next:** run isolated acceptance on this draft, fix any regressions, then integrate the existing mock task over approved admission/durable queue boundaries. Capped warm-up and queue fairness are primitives, not evidence of cross-process production protection. CX5 has a cross-lane CI smoke blocker and CX2b is diagnosing a live Auth error separately.
+
 ## CX2 / D11 measurement-status correction — READY FOR REVIEW
 - **Branch / PR:** feat/CX2-workload-status, [PR26](https://github.com/Sathvik1533/isolutions-textile-erp/pull/26) (DRAFT), base main856ff9e; implementation headb58eac1a0a20cb08c5dbecc601fc48c48f7ae6f7. Model GPT-6, Codex. Estimated10–15m including5–10m CI; about12m including roughly7m CI so far. D09 assessment estimate5–10m, actual about2m, no CI or image change.
 - **Files:** infra/compose/verify.py; this report. Correct the outdated claim that Auth has no workload endpoint, add the missing sample-list type, sort its import. No timing, security, retry, timeout or threshold behaviour changed.
