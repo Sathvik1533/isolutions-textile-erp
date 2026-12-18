@@ -118,3 +118,13 @@ DDL, kills the client, verifies absence of partial tables and retries. Connectio
 and runtime-owner tests are also in the suite. Latest exact-head CI is pending. One local
 image build and the capped smoke passed; local image Trivy passed before these test/legacy-
 validation edits. Rebuild/re-scan required for the final packaged revision.
+
+**CI correction at 4548697.** The expanded suite had 117 passes and two failures.
+Runtime-role URL options used a space rendered as plus, which libpq interpreted
+literally; use PostgreSQL's compact `-crole=aisync_app` option. Killing the
+migrator client while PostgreSQL runs pg_sleep does not immediately terminate
+server-side work. The retry correctly failed after the existing five-second lock
+timeout. The test now observes that refusal, waits boundedly for the abandoned
+session to close, and then retries. No timeout or migration gate was widened.
+Claude's ef705ac CI owner-role setup was merged. The cross-lane request above is
+now addressed in the shared workflow. Latest work remains pending CI verification.

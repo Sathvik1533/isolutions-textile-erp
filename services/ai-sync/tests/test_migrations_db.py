@@ -189,7 +189,7 @@ def test_mid_migration_failure_rolls_back_all_tables(database, tmp_path, fault, 
 
 def test_runtime_owner_check_refuses_migration_but_allows_revision_read(database):
     ensure_schema(database)
-    runtime_url = make_url(database).update_query_dict({"options": "-c role=aisync_app"})
+    runtime_url = make_url(database).update_query_dict({"options": "-crole=aisync_app"})
     runtime = runtime_url.render_as_string(hide_password=False)
     require_schema_head(runtime)
     with pytest.raises(RuntimeError, match="schema owner"):
@@ -256,7 +256,19 @@ command.upgrade(cfg, "head")
         process.kill()
         process.wait(timeout=5)
         assert process.returncode != 0
-        # The next migrator must reacquire the transaction lock and find no partial tables.
+        # PostgreSQL can finish its bounded statement before noticing a dead client.
+        # Preserve the migration lock timeout and verify safe refusal during that interval.
+        from sqlalchemy.exc import OperationalError
+
+        with pytest.raises(OperationalError, match="lock timeout"):
+            ensure_schema(database)
+        with psycopg.connect(database, autocommit=True) as observer:
+            deadline = time.monotonic() + 30
+            while observer.execute(
+                "SELECT count(*) FROM pg_stat_activity WHERE application_name=%s", (name,)
+            ).fetchone() != (0,):
+                assert time.monotonic() < deadline, "Abandoned migration connection never closed"
+                time.sleep(0.1)
         assert snapshot(database)[0] == []
         ensure_schema(database)
         require_schema_head(database)
