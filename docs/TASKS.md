@@ -98,3 +98,5 @@ The consolidated board (completed, running, ready, blocked, estimates, critical 
 | T13a | M4 | Schema-independent synchronization foundation on synthetic canonical DTOs (slice 1: mapping interface, incremental engine, checkpoints) | docs/briefs/T13A.md | Assigned (Codex), after CX5 and CX6 |
 | T13b | M4 | Real Desktop ERP mapping and integration | Formal schema and business-rule reconciliation first | Blocked: Mama's and the Desktop ERP developer's contract (T12) |
 | T24 (prepare) | M7 | Azure plan and verified pricing within the 5,000 rupee ceiling | Costed plan presented to Sathvik before any billable resource | Claude preparing (DECISIONS #67) |
+| T13c | M4 | Connector (ours) that runs next to the Desktop ERP's SQL Server: outbound HTTPS only, reads the ERP outbox or Change Tracking, calls the versioned mapping, sends typed changes to the sync engine; developed against a synthetic SQL Server source before the real schema (docs/ERP-INTEGRATION-KIT.md, reference contract section 15) | Install, update and rollback drill; source impact measured; no public SQL port | Planned: brief after T13a slice 1 |
+
