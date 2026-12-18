@@ -36,6 +36,12 @@ AGENTS.md, HANDOFF.md (top), docs/reports/README.md, DECISIONS #41 to #52, TECH-
 **Out:** any change to real schemas, any index applied to a non-temp table, any claim that a number is a target.
 **Acceptance:** report table of query, plan summary, p50, p95, rows scanned, buffers, with and without the proposed index; every query tenant-scoped (a test proves a query without the tenant filter is rejected by the script); results labelled "development evidence only" unless you ran them in CI amd64; the database and temp copies are removed afterwards.
 
+## After CX4: the Codex queue (do not start without Claude's brief)
+1. **T19** subscription and credit reservations with simulated payments (concurrency, idempotency, release). Files: `services/ai-sync` and a new billing module as the brief says.
+2. **T20** FastAPI model adapter with allowlisted read-only tools, traces and evals, mock model only, no raw SQL, token caps.
+3. **T13** worker, outbox and ingestion with idempotent replay against the canonical DTOs (not the real schema).
+Not yours: T12 (needs Mama's real schema), M7 deployment and spend, M8 UAT. Antigravity builds T04 to T11. Claude writes each brief when its prerequisites are accepted.
+
 ## Real-world tests (template section 5, mandatory for every item)
 Hostile and awkward input (empty, huge, regional digits, trailing newline), a dependency down mid-run (kill PostgreSQL during backup or migration: no half-applied state), a second run of the same script (idempotent), a concurrent run, and for each safety test a visible failing control (show it fail against the broken or unfixed version first).
 
