@@ -71,7 +71,7 @@ jobs:
             --name "$cid_name"
             --detach
             --read-only
-            --tmpfs /tmp:size=16m,mode=1777
+            --tmpfs "/tmp:size=16m,mode=1777"
             --cap-drop ALL
             --security-opt no-new-privileges
             -p 127.0.0.1::8000
@@ -82,7 +82,7 @@ jobs:
             services/core/Dockerfile)
               docker_args+=(
                 -e DJANGO_SECRET_KEY=change-me-smoke
-                -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+                -e "DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1"
                 -e DATABASE_URL=postgresql://smoke:change-me-smoke@127.0.0.1:5432/smoke
                 -e SERVICE_TOKEN_FROM_AUTH=change-me-smoke
               )
