@@ -17,6 +17,7 @@ LOCAL_ENVS = frozenset({"local", "ci"})
 APP_ENVS = LOCAL_ENVS | {"staging", "production"}
 LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 PLACEHOLDER_PREFIX = "change-me"
+DEFAULT_AUTH_BASE_URL = "http://auth:8000"
 # shortcut: one fixed pool size and timeouts for every environment, make configurable when T32 load tests need it.
 DB_CONNECT_TIMEOUT_SECONDS = 2
 DB_POOL = {"min_size": 1, "max_size": 4, "timeout": 2}
@@ -30,6 +31,8 @@ class Config:
     database: dict[str, Any]
     log_level: str
     service_token_from_auth: str
+    service_token_from_core: str
+    auth_base_url: str
 
 
 def _require(environ: Mapping[str, str], name: str, app_env: str) -> str:
@@ -63,6 +66,21 @@ def _database(url: str, app_env: str) -> dict[str, Any]:
     }
 
 
+def _auth_base_url(environ: Mapping[str, str]) -> str:
+    raw = environ.get("AUTH_BASE_URL", "").strip() or DEFAULT_AUTH_BASE_URL
+    parts = urlsplit(raw)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ImproperlyConfigured("AUTH_BASE_URL must be a valid http:// or https:// URL")
+    return raw.rstrip("/")
+
+
+def _service_token_from_core(environ: Mapping[str, str], app_env: str, fallback: str) -> str:
+    if app_env not in LOCAL_ENVS:
+        return _require(environ, "SERVICE_TOKEN_FROM_CORE", app_env)
+    value = environ.get("SERVICE_TOKEN_FROM_CORE", "").strip()
+    return value or fallback
+
+
 def read_config(environ: Mapping[str, str]) -> Config:
     app_env = environ.get("APP_ENV", "").strip()
     if app_env not in APP_ENVS:
@@ -73,11 +91,14 @@ def read_config(environ: Mapping[str, str]) -> Config:
     hosts = [h.strip() for h in _require(environ, "DJANGO_ALLOWED_HOSTS", app_env).split(",") if h.strip()]
     if "*" in hosts:
         raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must list explicit hosts, never *")
+    service_token_from_auth = _require(environ, "SERVICE_TOKEN_FROM_AUTH", app_env)
     return Config(
         app_env=app_env,
         secret_key=_require(environ, "DJANGO_SECRET_KEY", app_env),
         allowed_hosts=hosts,
         database=_database(_require(environ, "DATABASE_URL", app_env), app_env),
         log_level=log_level,
-        service_token_from_auth=_require(environ, "SERVICE_TOKEN_FROM_AUTH", app_env),
+        service_token_from_auth=service_token_from_auth,
+        service_token_from_core=_service_token_from_core(environ, app_env, service_token_from_auth),
+        auth_base_url=_auth_base_url(environ),
     )

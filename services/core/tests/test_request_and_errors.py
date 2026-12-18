@@ -44,6 +44,18 @@ def test_server_error_is_problem_json_without_internals():
 
 @override_settings(ROOT_URLCONF="tests.urls_deny")
 def test_drf_view_without_permission_class_is_denied_by_default(client):
-    response = client.get("/forgot")
-    assert response.status_code in (401, 403)
+    response = client.get("/forgot", headers={"X-Request-ID": "abcd1234efgh5678"})
+    assert response.status_code == 401
+    assert response["Content-Type"] == "application/problem+json"
+    assert response["WWW-Authenticate"] == 'Bearer realm="api"'
+    assert response.json()["code"] == "AUTH_REQUIRED"
+    assert response["X-Request-ID"] == "abcd1234efgh5678"
     assert "secret" not in response.content.decode()
+
+
+def test_drf_method_not_allowed_is_problem_json(client):
+    response = client.post("/api/v1/me", headers={"X-Request-ID": "abcd1234efgh5678"})
+    # Unauthenticated request hits authentication/permission first (401);
+    # authenticated wrong method is tested in test_permissions.py.
+    assert response.status_code == 401
+    assert response["Content-Type"] == "application/problem+json"
