@@ -1,7 +1,7 @@
 # ADR-61: Database-per-tenant on shared PostgreSQL, workload isolation and relocation
 
 - Date: 18 Dec 2026
-- Status: Accepted (Sathvik, 18 Dec 2026). Amends the isolation mechanism in ADR-38 and ADR-39; the rest of those two stays true.
+- Status: Direction approved by Sathvik (18 Dec 2026); control plane, usernames and pooling approved the same day (#62). This ADR's pull request is NOT to be merged until Sathvik reviews it. Refines ADR-38 and ADR-39 (see the table below); the rest of those two stays true.
 - Deciders: Sathvik (owner); Mama approved the scaling direction in #39
 - Related: DECISIONS #38, #39, #41, #43, #44, #50, #52; T05, T06, T08, T10, T13, T18, T24, T25, T29, T32; NFR N05, N08, N09, N10 and N21 to N26 (proposed, docs/NFR-SLO.md)
 
@@ -44,13 +44,42 @@ Initial cloud budget target about 5,000 rupees a month. **No paid PostgreSQL ser
 ### 6. Mandatory acceptance evidence (at the assigned milestones, see TASKS.md)
 No cross-tenant access; a heavy tenant running while a light tenant stays within target; connection exhaustion prevented; fair queue scheduling and tenant-specific throttling; Valkey failure and database outage behaviour; sustained-load protection and recovery; tenant backup, restore and relocation; 10 lakh and 1 crore representative synthetic records; measured latency, resource use, sync lag and cost projections. We do not claim zero bottlenecks or production readiness without this evidence.
 
+### 7. Control plane (logical architecture approved; physical placement confirmed by the T05/T06 spike)
+- A **control plane** holds what must be known before a tenant database is chosen: the **tenant registry** (tenant, server, database, state), the **identity directory** (who exists, which tenants they belong to, active or not, credential and permission epochs), **tenant membership**, and **permission metadata** needed for routing and live invalidation. Granular dynamic grants (company, branch, outlet, financial-year permissions, roles) stay dynamic and live **next to the business entities they refer to** (recommended: inside each tenant database); the control plane carries the epochs and flags that invalidate them. Final split is confirmed by the spike.
+- **Ownership does not change (ADR-37):** FastAPI `services/auth` authenticates and is the only JWT issuer and session owner. Django `services/core` owns business authorization, reporting and the identity directory. Auth reads identity only through core's internal endpoints. One service owns each table (#44).
+- **Evaluation of the existing core database as the control-plane database: feasible and recommended, no new server and no duplicate identity ownership.** Today Django already owns `IdentityUser`, `Membership` and `Tenant` there, and the auth service reaches them only through authenticated internal calls. The control plane is the existing core database kept small and free of business data; business tables move to the tenant databases. Both live on the same shared PostgreSQL server (nothing is purchased). Risks and mitigations: login and routing depend on it (a single point of failure), so it gets a dedicated bounded pool with reserved connections inside the global budget, short-lived validated caches of registry lookups, first priority in backup and point-in-time recovery, circuit breakers, and no heavy queries. If the spike shows contention, the control plane can become a separate logical database on the same server later without changing contracts.
+- **Usernames are not globally unique.** The identity key is (tenant, ERP user reference); a username is unique only inside its tenant. The login contract therefore must carry or derive the tenant before credentials are verified against that tenant's ERP. Options for decision D12 (Mama): a workspace or company code field at sign-in; a tenant-qualified username such as `user@workspace`; a tenant implied by an invitation link or a remembered workspace on the device. Constraints for any option: generic errors that do not reveal whether a workspace or user exists; rate limits keyed by tenant, username and source; the token's `tid` is the routing input; the Google link (#53) is per tenant identity. D12 remains pending Mama and now gates the T05/T06 identity design (it does not change the T04 mock).
+- **No purchase.** The control plane does not justify another PostgreSQL server at this stage.
+
+### 8. Connection pooling
+Bounded per-tenant pools and one **global connection budget** are mandatory. The final decision on a server-side pooler such as PgBouncer is **deferred to the T05/T06 compatibility and capacity spike**, which must test at least 15 synthetic tenants, active and idle pool behaviour, connection exhaustion, tenant routing, transaction safety (transaction versus session pooling, prepared statements, `SET LOCAL`, advisory locks, migrations) and memory consumption before the pooler is locked. A pooler is not adopted, pinned or installed before that.
+
+### 9. Protective actions, runbooks and acceptance
+No monitoring-only implementation: every alert maps to an automatic protective action or a written runbook step with an owner. Runbooks (overload, connection exhaustion, Valkey failure, database outage, sync lag, tenant relocation, restore) are part of the M7 deliverables. All proposed NFR thresholds stay proposals until measured acceptance; synthetic workloads of 10 lakh and 1 crore records, noisy-neighbour tests, pool limits, fair scheduling, automatic overload protection, synchronization recovery and tenant relocation are run at the assigned milestones. No automatic infrastructure purchase, paid provisioning or unapproved budget increase.
+
+## What this changes in #38 and #39
+| Earlier text | Status |
+|---|---|
+| #38 hybrid deployment: Desktop ERP on SQL Server authoritative, Azure cloud services | Unchanged |
+| #38 one cloud engine, Azure PostgreSQL 17, shared, "enforced multi-tenant isolation (tenant from authenticated context, RLS in T06)" | **Refined:** still one engine and one shared server; the isolation mechanism becomes **one database per tenant**; RLS and permissions stay inside each tenant database as defence in depth, no longer the primary tenant boundary |
+| #38 no MySQL as a second production engine; PostgreSQL is open source | Unchanged |
+| #38 incremental sync with bounded batches, idempotency, durable checkpoints, retries, reconciliation; explicit record ownership | Unchanged, extended by #63 |
+| #38 no direct database connections from mobile or web; server-side filtering and paging | Unchanged |
+| #38 business tables provisional until the Desktop ERP mapping and sync contract are final | Unchanged, reinforced by #63 |
+| #39 start with one shared PostgreSQL; optimize, then vertical scaling, then more servers with tenant routing, then dedicated instances for heavy tenants | Unchanged order; now gated on production-representative testing and implemented through the tenant registry |
+| #39 `api.isolutionsaiii.com` public, database endpoints private, tenant routing from authenticated context only | Unchanged, reinforced (server-side routing only) |
+| #39 no sharding, distributed database or extra servers in T01 | Unchanged (many databases on one server is not sharding; nothing is implemented in T01) |
+| #39 V1 target 5,000 rupees a month, each expansion a separate costed decision | Unchanged, plus no per-client server (#61) |
+| #39 MySQL only as a benchmark-justified future candidate | Unchanged |
+| #39 outages: backups, tested restore, durable sync queues, replay, reconciliation | Unchanged, plus tenant backup, restore and relocation |
+
 ## Consequences and risks (recorded, with the question each one raises)
-- **Many databases, one server.** Each tenant database costs catalog memory and, if pools are per tenant, connections. On the small pilot tier `max_connections` is low. A server-side pooler (for example PgBouncer in transaction mode) may be required; it is **not approved or pinned** and needs its own decision, a VERSION-PINS entry and tests. A routing spike in T05/T06 must prove 15 tenants stay inside the connection budget.
+- **Many databases, one server.** Each tenant database costs catalog memory and, if pools are per tenant, connections. On the small pilot tier `max_connections` is low. Bounded pools and a global budget are mandatory; whether a server-side pooler such as PgBouncer is adopted is decided only by the T05/T06 spike (section 8). It is not approved, pinned or installed.
 - **Django routing is not free.** Django supports multiple databases and routers, but a dynamic registry with many tenants needs custom connection handling and a tested migration fleet procedure (migrate N tenant databases, one at a time, with a version gate like CX1's startup check). The spike must prove it.
-- **Where identity lives (open, not decided).** Login must resolve a user before the tenant is known. Recommended: the control plane holds the tenant registry, the auth schema and the identity directory; each tenant database holds business data. T04 currently keeps identity tables in the core database; T05 or T06 decides the move.
+- **Where identity lives (decided in principle, #62).** The logical control plane holds identity, membership, routing and permission epochs; the existing core database is the recommended host; the T05/T06 spike confirms placement and the D12 tenant-identification option (Mama).
 - **T06 changes shape, not purpose.** Cross-tenant leak tests now also prove credentials and routing (a tenant role cannot connect to another tenant's database; a forged tenant id or database name is ignored).
 - **Fleet operations.** Backups, restores and monitoring are per database; CX3 (backup and restore) and CX4 (baseline) stay as planned and get tenant-aware follow-ups in T24 and T25.
 - **How we would know it was wrong:** the 10 to 15 tenant test shows the connection or catalog overhead breaks the budget, or one server cannot hold latency targets with a heavy tenant, and a cheaper shared-schema design performs the same with less risk.
 
 ## Scope discipline
-T01 scope is unchanged and complete. Nothing here is implemented now. The foundation lands in the existing milestones: tenant registry and routing in T05 and T06 (M2), workload controls with T08, T10 and T13 (M3, M4), evidence and relocation drill in T24, T25 and T32 (M7).
+T01 scope is unchanged and complete. Nothing here is implemented now, and no business tables are created for it. Mama's clarifications on the provisional synthetic schema, mandatory synchronization and the dynamic report engine are in #63. The foundation lands in the existing milestones: tenant registry and routing in T05 and T06 (M2), workload controls with T08, T10 and T13 (M3, M4), evidence and relocation drill in T24, T25 and T32 (M7).

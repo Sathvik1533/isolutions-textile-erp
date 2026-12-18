@@ -203,3 +203,19 @@ The story, as a building:
 Where this applies later: any product that serves many customers from one cloud account (shared hosting, SaaS) uses the same trade-off between isolation, cost and noisy neighbours.
 
 Check questions — (1) A tenant's database is separate, yet another tenant's report got slow. Which shared resources explain it, and which two controls reduce it? (2) What should happen to heavy report requests when Valkey, which holds the admission counters, is unreachable, and why must it not be "no limits"? (3) Name three steps of tenant relocation that protect against losing data.
+
+## Control plane, usernames and the dynamic report engine (DECISIONS #62 and #63, taught, unchecked)
+Back to the building. The manager's book (the registry) lives in the building's front office, not inside any flat; it is the **control plane**. It lists who exists, which flat each person may enter, and where each flat is. Because the book must be read before anyone knows which flat to open, it stays small and always available, and it must never hold the flats' belongings (business data).
+```text
+   visitor "ravi"  -->  front office (control plane): "which Ravi? which company?"
+                           |  tenant chosen from the book, never from what the visitor says
+                           v
+                      flat 12 (tenant database)  <- belongings, rooms (companies, branches), keys
+```
+1. Two companies can each have a user called "ravi". The username alone cannot choose the flat, so the identity is the pair (tenant, ERP user). That is why login must carry or derive the tenant (decision D12 with Mama).
+2. We reuse the existing front office (the core database) instead of buying another building: same server, no new cost, one owner per table.
+3. More hoses (connections) than the building's pipes allow break everything, so every flat gets a small, bounded hose and the whole building has one hose budget. A "pooler" (a shared hose manager) is only chosen after we test 15 flats, busy and idle.
+4. The ERP's real floor plan is not drawn yet, so we build with a provisional model flat. The reporting engine is like a flexible shelf system: a new report is a new label on the shelf (a manifest entry), not new furniture (a new screen or app release), and it only reads from approved shelves with fixed questions, never from a free-form query.
+5. Actual implementation evidence so far: none (docs only, nothing implemented). The T05/T06 spike will add measured connection counts, routing tests and memory numbers here.
+
+Check questions — (1) Why can the tenant not be chosen from the username alone, and what pair identifies a user? (2) Why must the control plane hold no business data, and what protects it as a single point of failure? (3) What must be true before PgBouncer is adopted? (4) How does adding a new supported report avoid a new app release?
