@@ -4,36 +4,38 @@
 
 **To continue:** run `/resume-development` in a session opened on a clean checkout of `main` (see "Start clean" below). Trust git and GitHub over this text: `git fetch`, `gh pr list --state all`.
 
-**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16, #18, and #20 (briefs, login spec, decisions #53 to #58). Decisions #41 to #59 are in docs/DECISIONS.md.
+**Board:** the consolidated status (completed, running, ready, blocked, estimates, critical path) is [docs/EXECUTION-BOARD.md](docs/EXECUTION-BOARD.md). Keep it current with this file.
 
-**Open pull requests (all DRAFT; verify heads with `gh pr view <n>`):**
-| PR | Item | Head reviewed | CI on that head | Claude verdict |
-|---|---|---|---|---|
-| #17 | T04 real login (Antigravity, lane A) | `650458c` | all green | **NOT ACCEPTED YET.** Fixes 1 to 3 in docs/briefs/T04-REVIEW-PR17.md (stale report, Django 5.2 fallback did not run, map the 87 spike tests). Changes the auth boundary: Sathvik decides the merge (#49) |
-| #15 | CX1 ai-sync Alembic (Codex, lane B) | `3a09d10` | 14/14, 119 real-PostgreSQL tests | **ACCEPT.** Merge needs Sathvik: it changes `.github/workflows/docker.yml` (Claude commits 125b1c1, ef705ac). Review posted on the PR |
-| #19 | CX2 cold-start measurements (Codex, lane B) | `39f684f` | 14/14 | **ACCEPT as partial.** First-workload-request timing and development timings are NOT RUN (no workload endpoint until T04 merges). No CI, decision or boundary touched: mergeable by Claude under #49. Review posted on the PR |
+**Merged on `main`:** everything in the board's "Completed" table: T01 to T04, CX1 to CX4 (CX2 partial), the workflow and review docs, ADR-61 (#24) and decisions #41 to #68. No open pull requests at the time of writing except the one carrying this refresh.
 
-**What Claude re-ran:** CX1 ruff check, ruff format, mypy, pip-audit: clean. CX2 unit tests 6/6, with a negative control (guard disabled, the test fails). NOT RUN locally: the 119 CX1 database tests (CI amd64 only), container smoke, anything on PR #17 (CI results only). Low notes for CX1 are in the PR comment (hard-coded advisory lock id, `mock_effects` grants rely on bootstrap defaults).
+**Decisions of 18 Dec 2026 evening (all recorded, all approved by Sathvik):** #61 to #63 tenancy and Mama's clarifications; #64 T05 answers (synthetic fixtures, migration-managed grants table, April to March years kept dynamic, outlets organization-configurable); #65 D12 recommendation (organization identified at setup, then username and password; Mama's final confirmation pending); #66 synchronization split (T13a schema-independent engine proceeds on synthetic data; T12, T13b and T14 wait for Mama's contract); #67 T24 approved to prepare within 5,000 rupees a month, the costed plan is presented before anything billable; #68 execution model in hours-sized slices.
 
-**Login polish (T03P) and tests, LOCAL ONLY:** branch `test/login-polish-spec` in worktree `/Users/k.sathvik/Downloads/iSolutions-tests-worktree`, commits `fede0d1` (tests) and `dff3772` (`src/theme/platform.ts` and its tests) on top of PR #17 head `650458c`. On that head the existing suites pass 64/64 and the new ones intentionally fail: login-polish 22 of 31, hygiene 2 of 10, platform 2 of 13, tokens 5 of 22 (the rest are controls). They ship inside the polish PR and must not merge alone. After PR #17 merges: rebase onto `main`, and with Sathvik's approval push as `feat/T03P-login-polish`. Spec: docs/DESIGN-SYSTEM.md. The logo is deferred (#59): the slot stays a placeholder.
+**Lanes now:** A Antigravity: T03P (branch `feat/T03P-login-polish`, `3cbdb3c`, Claude's failing tests are the acceptance), then T05.1 to T05.4 after "approved: T05". B Codex: CX5 (priority 1), CX2b, CX6, then T13a slice 1, briefs in `docs/briefs/`. Claude: reviews, T05 tests first, T06 RLS SQL, T24 costed plan. Prompts: docs/briefs/NEXT-PROMPTS.md (Codex and Antigravity read their briefs from `main`).
+
+**Verified facts to trust (all checked on GitHub on 18 Dec 2026):** `main` CI green; TECH-DEBT reconciled (D02, D03, D07, D08, D10, D13 done; D04 to D06 done earlier; D11 partial; D01, D09, D12 open); the `seed_t04_synthetic` command exists but no Compose or CI step runs it yet (CX2b).
+
+**What Claude re-ran earlier:** CX1 ruff, format, mypy, pip-audit clean; CX2 unit tests 6/6 with a negative control; CX3 unit tests 7/7 with a negative control. NOT RUN locally: the CX1 database tests (CI only), the CX3 drill, anything on PR #17 beyond mobile jest.
+
+**Login polish (T03P):** branch `feat/T03P-login-polish` is PUSHED (head `3cbdb3c`, based on `main` `9293bc0`, no PR yet). It adds Claude's failing acceptance tests (`apps/mobile/__tests__/login-polish.test.tsx`, `login-hygiene.test.ts`, `platform.test.ts`, `packages/design-tokens/src/tokens-login-spec.test.ts`) and `apps/mobile/src/theme/platform.ts`. On this base: mobile 92 pass / 26 fail of 118 (login-polish 22 fail, hygiene 2, platform 2; the rest are controls and existing tests) and tokens 16 pass / 5 fail / 1 todo. The failures are the spec gaps for the builder to close; CI will be red until the polish is built, so open it as a DRAFT PR. Spec: docs/DESIGN-SYSTEM.md. Logo deferred (#59); palette, typography and wording confirmed by Mama (#60).
+
+**Architecture decisions #61 to #63 (Sathvik, 18 Dec 2026), docs only, nothing implemented:** #61 database-per-tenant on one shared PostgreSQL 17 server (ADR-61, `docs/adr/0061-database-per-tenant-workload-isolation.md`, its PR is NOT to be merged until Sathvik reviews it); #62 logical control plane approved (existing core database evaluated as host, no new server), usernames are not globally unique (D12 pending Mama, gates the T05/T06 identity design), bounded pools and a global connection budget mandatory, PgBouncer decided only by the T05/T06 spike, protective actions and runbooks required; #63 Mama's clarifications: provisional synthetic textile schemas (real Desktop ERP schema arrives after its billing implementation), V1 is a metadata-driven dynamic report engine (no new screen or release per report, no unrestricted SQL), mandatory cross-platform sync with versioned mapping, formal reconciliation when the real schema arrives, separate module boundaries. Updated: PRD, DOMAIN-REPORTING, DESKTOP-SYNC, API-SCHEMA-CONTRACT, SYSTEM-DESIGN, NFR-SLO (N21 to N26 proposed), DEPLOYMENT-COST, DATA-FLOWS (F-07), TASKS, AUTH-ARCHITECTURE (D12), LEARNING. T01 is complete and merged; no business tables were created. Next: the T05 and T06 briefs start with the routing, control-plane and connection-budget spike, and the provisional synthetic schema rows are planned in TASKS.
 
 **Lanes:** A Antigravity: finish PR #17 fixes, then T03P after #17 merges. B Codex: CX2 CI, then CX3, CX4, then TECH-DEBT rows inside its own files; T19, T20, T13 only after Claude writes the brief. Claude: reviews, briefs, T05 and T06 tests and SQL. Prompts and rhythm: docs/briefs/NEXT-PROMPTS.md.
 
 **Open for Sathvik (nothing here is decided):**
 - Field border `#E2E8F0` is 1.2:1 against white (WCAG 1.4.11 wants 3:1): keep the soft look or darken to about `#8593A8` light / `#5B6577` dark.
-- Mama's confirmation of palette, typography and the help-line wording: not recorded as given.
+- ~~Mama's confirmation of palette, typography and wording~~ recorded as decision #60 (Sathvik, 18 Dec 2026). Still open: the password-reset route behind the help line.
 - T05 questions Q1 to Q4 (docs/briefs/T05.md); Google brief Q1 to Q5, Q7, Q8; when Mama's sample data arrives and in what form.
 - Approve a CI trigger so the Django 5.2 check runs on `services/**` changes (needed for PR #17 fix 2 if done in CI).
 - Merge decisions for PR #17 and PR #15.
 
 **Next session, in order:**
-1. `/resume-development`; `git fetch`; `gh pr list --state all`; read `docs/reports/ANTIGRAVITY.md` and `docs/reports/CODEX.md`.
-2. If Sathvik agrees, mark PR #19 ready and merge it under #49 (checks green on its head, no decision or CI touched). Re-check the head first.
-3. When Antigravity updates its report: re-check PR #17 with docs/briefs/REVIEW-CHECKLIST.md (exact head, CI, the three fixes), then ask Sathvik for the merge decision.
-4. PR #15 after Sathvik approves the workflow change.
-5. After PR #17 merges: rebase and push the polish tests (Sathvik's approval), tell Antigravity.
-6. Write the T19 brief so Codex is never idle, then the T06 brief and the row-level-security plan. Write the T05 tests after Sathvik answers Q1 to Q4 and writes "approved: T05".
-7. After each review: update PROGRESS, TECH-DEBT, LEARNING (builders must not).
+1. `/resume-development`; `git fetch`; `gh pr list --state all`; read `docs/EXECUTION-BOARD.md`, `docs/reports/ANTIGRAVITY.md`, `docs/reports/CODEX.md`.
+2. Review whatever arrived: T03P (Antigravity), CX5, CX2b, CX6, T13a slice 1 (Codex), each with docs/briefs/REVIEW-CHECKLIST.md (exact head, CI, re-run the light checks, negative controls). Each branch needs `main` merged in before merge. Merge under #49; security-boundary, CI and spend changes need Sathvik.
+3. Once Sathvik writes "approved: T05": write the T05 acceptance tests first (the 20-row matrix in docs/briefs/T05.md), then Antigravity builds slices T05.1 to T05.3, then T05.4 after T03P merges.
+4. Use CX5's findings (connection budget, routing, pooler matrix) to write the T06 brief and the row-level-security SQL plan.
+5. T24: present the costed Azure plan (docs/AZURE-COST-PLAN.md) to Sathvik; provision nothing before he approves it.
+6. After each review: update PROGRESS, TECH-DEBT, LEARNING and the board (builders must not).
 
 **Start clean (important):** the main checkout `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` is on `feat/T01-local-foundation`, 28 commits behind origin, with three uncommitted files from before this session (`HANDOFF.md`, `docs/DECISIONS.md`, `docs/UX-DESIGN.md`; the DECISIONS copy duplicates #47, which is already on `main`). Do not discard them without Sathvik. Open the new session in a separate worktree: `git worktree add -b work/next /Users/k.sathvik/Downloads/iSolutions-next origin/main`.
 **Cleanup later:** my review worktrees are under the session scratchpad (`rev-cx1`, `rev-cx2`) and `/Users/k.sathvik/Downloads/iSolutions-docs-worktree`; keep the tests worktree until its branch is pushed. `/Users/k.sathvik/cx1-aisync-alembic` and `/Users/k.sathvik/cx2-cold-start-baseline` belong to Codex: do not touch.

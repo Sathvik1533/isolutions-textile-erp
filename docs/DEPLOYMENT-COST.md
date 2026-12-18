@@ -37,3 +37,10 @@ Alert → identify tenant/workload → throttle fair queues → degrade noncriti
 
 ## Production hosting and operational gates
 DOMAIN-DNS authoritative; do not transfer domains or modify mail records/nameservers. Azure quote primary, domain registrar not hosting decision. Add ACR/private registry, EAS, Sentry, Azure Monitor, backup retention, probes, CI runner and store fees to separate cost quote if required; existing 4897 estimate is prior pilot hypothesis, extended requirements may exceed it. No purchase without signoff; paid staging separate temporary resources only approved. NFR availability 99.5% candidate pilot, GA 99.9% requires measured HA/ops/cost plan. See CICD, OBSERVABILITY-RECOVERY, NFR-SLO and RELEASE-CHECKLIST.
+
+## Multi-tenant capacity and cost policy (ADR-61)
+- Target budget about 5,000 rupees a month for the initial cloud. One shared PostgreSQL 17 server hosts many tenant databases. **No paid PostgreSQL server per client by default and no purchase because the client count grew.**
+- Start on the shared server only after production-representative testing (10 to 15 tenants with different company counts, concurrent users, data volumes and report complexity) confirms capacity. Local and CI numbers are not evidence for a smaller cloud server (see T29).
+- Order of response to load: query optimization and workload controls, vertical scaling when financially justified, more servers with tenant routing, dedicated placement for consistently heavy tenants.
+- Before any purchase, Sathvik approves it after verifying: Azure region, compute tier, storage, backup and retention, network and egress, taxes, monitoring and log costs, and the connection pooler cost if one is adopted.
+- The system gives internal capacity and cost recommendations only. It never provisions paid infrastructure by itself.
