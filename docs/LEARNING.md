@@ -183,3 +183,39 @@ Check questions — (1) Why does `verify.py` scope `docker stats` to `COMPOSE ps
 3. `services/{core,auth,ai-sync}/tests/test_graceful_drain.py` mount a **test-only** slow endpoint under real `gunicorn` / `uvicorn` (never shipping `/sleep` in production), send `SIGTERM` during a ~0.4s request, assert the in-flight request finishes `200`, and assert new post-`SIGTERM` connections are refused/closed.
 
 Check questions — (1) Why do we test `scripts/test_dockerfile_guard.sh` by breaking `.venv` on purpose instead of relying only on passing Docker builds? (2) Why must `test_graceful_drain.py` verify both an in-flight `200` AND that post-`SIGTERM` connections are refused?
+
+## Database-per-tenant on a shared server (ADR-61, taught, unchecked)
+The story, as a building:
+```text
+   THE BUILDING (one PostgreSQL server)                    THE MANAGER'S BOOK (tenant registry)
+   +-----------------------------------+                   tenant_A -> flat 12, server 1
+   | flat A  | flat B  | flat C | ...  |  <- each flat is   tenant_B -> flat 07, server 1
+   | own key | own key | own key|      |     a tenant       tenant_C -> flat 03, server 2 (moved)
+   +-----------------------------------+     database
+   shared pipes and wires: water = CPU, power = RAM, lift = disk
+```
+1. Each flat (tenant database) has its own lock and key, so a neighbour cannot walk in. That is the **data boundary**.
+2. The pipes, wires and lift are shared. If one flat runs a huge report, everyone's water pressure drops. A separate lock does not give separate water: that is why a separate database does not isolate CPU, RAM or disk.
+3. So the manager fits **meters and valves**: limits on how many taps a flat can open at once (concurrency limits), a fixed number of hoses for the whole building (the connection budget), a reserved tap for the front door (login) and for small errands (light requests), and a queue that serves flats in turn (fair scheduling).
+4. If the meter board itself (Valkey) goes dark, the valves close to a safe default and heavy jobs wait; they never open fully.
+5. When a flat keeps overloading the building, the manager first tunes its work, then adds a bigger pump, then opens a second building and moves the family. Moving uses a fence (no writes for a short time), a count and checksum of every box carried, and a way back if something is missing. The family's postal address (`api.isolutionsaiii.com`) never changes.
+6. Buying a building per family (a server per client) is not the plan: the budget is about 5,000 rupees a month and we buy more only when measurements say so, with the owner's approval.
+Where this applies later: any product that serves many customers from one cloud account (shared hosting, SaaS) uses the same trade-off between isolation, cost and noisy neighbours.
+
+Check questions — (1) A tenant's database is separate, yet another tenant's report got slow. Which shared resources explain it, and which two controls reduce it? (2) What should happen to heavy report requests when Valkey, which holds the admission counters, is unreachable, and why must it not be "no limits"? (3) Name three steps of tenant relocation that protect against losing data.
+
+## Control plane, usernames and the dynamic report engine (DECISIONS #62 and #63, taught, unchecked)
+Back to the building. The manager's book (the registry) lives in the building's front office, not inside any flat; it is the **control plane**. It lists who exists, which flat each person may enter, and where each flat is. Because the book must be read before anyone knows which flat to open, it stays small and always available, and it must never hold the flats' belongings (business data).
+```text
+   visitor "ravi"  -->  front office (control plane): "which Ravi? which company?"
+                           |  tenant chosen from the book, never from what the visitor says
+                           v
+                      flat 12 (tenant database)  <- belongings, rooms (companies, branches), keys
+```
+1. Two companies can each have a user called "ravi". The username alone cannot choose the flat, so the identity is the pair (tenant, ERP user). That is why login must carry or derive the tenant (decision D12 with Mama).
+2. We reuse the existing front office (the core database) instead of buying another building: same server, no new cost, one owner per table.
+3. More hoses (connections) than the building's pipes allow break everything, so every flat gets a small, bounded hose and the whole building has one hose budget. A "pooler" (a shared hose manager) is only chosen after we test 15 flats, busy and idle.
+4. The ERP's real floor plan is not drawn yet, so we build with a provisional model flat. The reporting engine is like a flexible shelf system: a new report is a new label on the shelf (a manifest entry), not new furniture (a new screen or app release), and it only reads from approved shelves with fixed questions, never from a free-form query.
+5. Actual implementation evidence so far: none (docs only, nothing implemented). The T05/T06 spike will add measured connection counts, routing tests and memory numbers here.
+
+Check questions — (1) Why can the tenant not be chosen from the username alone, and what pair identifies a user? (2) Why must the control plane hold no business data, and what protects it as a single point of failure? (3) What must be true before PgBouncer is adopted? (4) How does adding a new supported report avoid a new app release?

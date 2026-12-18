@@ -4,18 +4,25 @@
 
 **To continue:** run `/resume-development` in a session opened on a clean checkout of `main` (see "Start clean" below). Trust git and GitHub over this text: `git fetch`, `gh pr list --state all`.
 
-**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16, #18, docs #20 and #21, CX2 #19 (`b72a155`, cold-start measurements, partial) and **T04 real login #17 (`9293bc0`)**. Decisions #41 to #60.
+**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16, #18, docs #20, #21 and #22, **T04 real login #17 (`9293bc0`)**, CX2 #19 (`b72a155`, partial), **CX1 ai-sync Alembic #15 (`856ff9e`)** and **CX3 backup and restore drill #23 (`01325ed`)**. Decisions #41 to #63.
 
 **Open pull requests (verify with `gh pr list`):**
-| PR | Item | Head reviewed | State |
-|---|---|---|---|
-| #15 | CX1 ai-sync Alembic (Codex, lane B), draft | `3a09d10`, CI 14/14, 119 real-PostgreSQL tests | **ACCEPT.** Merge needs Sathvik: it changes `.github/workflows/docker.yml` (Claude commits 125b1c1, ef705ac). It is behind `main`, so merge `main` into it first (the branch rule requires up to date) |
+| PR | Item | State |
+|---|---|---|
+| #24 | ADR-61, decisions #61 to #63, tenancy and Mama's clarifications (this branch) | DRAFT. **Sathvik reviews it before any merge** (his instruction). Needs `main` merged into it first (branch rule) |
+| #25 | CX4 PostgreSQL baseline on the 1M seed (Codex, lane B) | New, not reviewed yet |
+| #26 | CX2 fix: probe-only timing wording and typed samples (Codex, lane B) | New, not reviewed yet |
 
-**T04 merge facts:** PR #17 merged by Claude on Sathvik's explicit approval after the head was re-checked (fixes 1 to 5 done, mobile jest 64/64, 0 act warnings, 17/17 CI on `b9b14bb`). The branch rule on `main` needs the PR branch up to date, so Claude ran `gh pr update-branch 17` (merge commit `b9b14bb`, only docs and CX2 files added). Known limits: `MockErpVerifier` is synthetic until T12; Django 5.2 is not in CI (open decision for Sathvik); the phone-to-backend login is not yet recorded as evidence.
+**Merge facts for the last three merges (all by Claude on Sathvik's explicit approval, `main` branch rule needs the PR branch up to date):**
+- PR #17 (T04): head re-checked, fixes 1 to 5 done, mobile jest 64/64, 0 act warnings, 17/17 CI. `gh pr update-branch` added only docs and CX2 files. Known limits: `MockErpVerifier` is synthetic until T12; Django 5.2 not in CI (open decision); phone-to-backend login not yet evidence.
+- PR #15 (CX1): reviewed ACCEPT (ruff, mypy, pip-audit clean; 119 real-PostgreSQL tests CI only). `main` merged into the branch (`fdb6ec1`); one conflict in `docs/reports/CODEX.md`, resolved to main's newer wording. It changes `.github/workflows/docker.yml`, which Sathvik approved.
+- PR #23 (CX3): reviewed ACCEPT (7 tests pass, negative control works; the 1M-row drill is development evidence only, not re-run by Claude, no CI job runs it). `main` merged in (`8ec1a83`). **Security-scanner exception, approved by Sathvik:** one exact fingerprint added to `.gitleaksignore` (`3bde88b...:infra/backup/drill.py:generic-api-key:147`, a synthetic fixture string in an early commit); CI Gitleaks passed afterwards on the real history. Notes: manifest stores digests of role-password data (must not for real data); `infra/backup` is outside every CI lint job.
 
-**What Claude re-ran:** CX1 ruff check, ruff format, mypy, pip-audit: clean. CX2 unit tests 6/6, with a negative control (guard disabled, the test fails). NOT RUN locally: the 119 CX1 database tests (CI amd64 only), container smoke, anything on PR #17 (CI results only). Low notes for CX1 are in the PR comment (hard-coded advisory lock id, `mock_effects` grants rely on bootstrap defaults).
+**What Claude re-ran earlier:** CX1 ruff, format, mypy, pip-audit clean; CX2 unit tests 6/6 with a negative control; CX3 unit tests 7/7 with a negative control. NOT RUN locally: the CX1 database tests (CI only), the CX3 drill, anything on PR #17 beyond mobile jest.
 
 **Login polish (T03P):** branch `feat/T03P-login-polish` is PUSHED (head `3cbdb3c`, based on `main` `9293bc0`, no PR yet). It adds Claude's failing acceptance tests (`apps/mobile/__tests__/login-polish.test.tsx`, `login-hygiene.test.ts`, `platform.test.ts`, `packages/design-tokens/src/tokens-login-spec.test.ts`) and `apps/mobile/src/theme/platform.ts`. On this base: mobile 92 pass / 26 fail of 118 (login-polish 22 fail, hygiene 2, platform 2; the rest are controls and existing tests) and tokens 16 pass / 5 fail / 1 todo. The failures are the spec gaps for the builder to close; CI will be red until the polish is built, so open it as a DRAFT PR. Spec: docs/DESIGN-SYSTEM.md. Logo deferred (#59); palette, typography and wording confirmed by Mama (#60).
+
+**Architecture decisions #61 to #63 (Sathvik, 18 Dec 2026), docs only, nothing implemented:** #61 database-per-tenant on one shared PostgreSQL 17 server (ADR-61, `docs/adr/0061-database-per-tenant-workload-isolation.md`, its PR is NOT to be merged until Sathvik reviews it); #62 logical control plane approved (existing core database evaluated as host, no new server), usernames are not globally unique (D12 pending Mama, gates the T05/T06 identity design), bounded pools and a global connection budget mandatory, PgBouncer decided only by the T05/T06 spike, protective actions and runbooks required; #63 Mama's clarifications: provisional synthetic textile schemas (real Desktop ERP schema arrives after its billing implementation), V1 is a metadata-driven dynamic report engine (no new screen or release per report, no unrestricted SQL), mandatory cross-platform sync with versioned mapping, formal reconciliation when the real schema arrives, separate module boundaries. Updated: PRD, DOMAIN-REPORTING, DESKTOP-SYNC, API-SCHEMA-CONTRACT, SYSTEM-DESIGN, NFR-SLO (N21 to N26 proposed), DEPLOYMENT-COST, DATA-FLOWS (F-07), TASKS, AUTH-ARCHITECTURE (D12), LEARNING. T01 is complete and merged; no business tables were created. Next: the T05 and T06 briefs start with the routing, control-plane and connection-budget spike, and the provisional synthetic schema rows are planned in TASKS.
 
 **Lanes:** A Antigravity: finish PR #17 fixes, then T03P after #17 merges. B Codex: CX2 CI, then CX3, CX4, then TECH-DEBT rows inside its own files; T19, T20, T13 only after Claude writes the brief. Claude: reviews, briefs, T05 and T06 tests and SQL. Prompts and rhythm: docs/briefs/NEXT-PROMPTS.md.
 
@@ -29,9 +36,9 @@
 **Next session, in order:**
 1. `/resume-development`; `git fetch`; `gh pr list --state all`; read `docs/reports/ANTIGRAVITY.md` and `docs/reports/CODEX.md`.
 2. Antigravity builds T03P on `feat/T03P-login-polish`; review it with docs/briefs/REVIEW-CHECKLIST.md (exact head, CI, the failing tests now pass, no test edited or deleted, performance numbers only from a release build, otherwise NOT RUN).
-3. PR #15 after Sathvik approves the workflow change (merge `main` into the branch first).
+3. Review Codex's PR #25 (CX4) and PR #26 (CX2 fix) with docs/briefs/REVIEW-CHECKLIST.md; each branch must have `main` merged in before it can merge. Re-open CX2's missing measurement (first workload request vs the 100th) now that T04 endpoints exist.
 4. Write the T19 brief so Codex is never idle, then the T06 brief and the row-level-security plan. Write the T05 tests after Sathvik answers T05 Q1 to Q4 and writes "approved: T05".
-5. Re-open CX2's missing measurement (first workload request vs the 100th) now that T04 endpoints exist: tell Codex.
+5. Sathvik reviews PR #24 (ADR-61); then the T05 and T06 briefs start with the routing, control-plane and connection-budget spike.
 6. After each review: update PROGRESS, TECH-DEBT, LEARNING (builders must not).
 
 **Start clean (important):** the main checkout `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` is on `feat/T01-local-foundation`, 28 commits behind origin, with three uncommitted files from before this session (`HANDOFF.md`, `docs/DECISIONS.md`, `docs/UX-DESIGN.md`; the DECISIONS copy duplicates #47, which is already on `main`). Do not discard them without Sathvik. Open the new session in a separate worktree: `git worktree add -b work/next /Users/k.sathvik/Downloads/iSolutions-next origin/main`.

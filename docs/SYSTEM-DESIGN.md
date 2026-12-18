@@ -27,3 +27,21 @@ Modular monolith + two small specialized FastAPI modules/services as required; n
 
 ## Mobile and operational boundary
 App lifecycle, secure cache, device crash monitoring, update runtime/API compatibility and poor-network paths follow MOBILE-ENGINEERING. CI/CD and protected release approvals in CICD. Azure Monitor/OpenTelemetry, external probe, Sentry and sanitized Langfuse, PITR + independent encrypted export/restore in OBSERVABILITY-RECOVERY. One canonical domain isolutionsaiii.com, erp/api/staging subdomains proposed; secondary .in only redirect. Explicitly measure NFR-SLO, not claim 99.9% with single node. Model provider receives minimized approved data only per PRIVACY-COMPLIANCE.
+
+## Tenancy and workload isolation (ADR-61)
+One shared PostgreSQL 17 server, one database per tenant, plus a control plane that knows who lives where.
+```text
+ request --> auth (token: tenant id)  -->  registry lookup (server-side only)
+                                              |
+        +-------------------------------------+-----------------------------+
+        |  Control plane DB: tenant registry, auth sessions, identity (proposed)
+        +-----------------------------------------------------------------+
+        |  Server A (shared)                      Server B (later, if needed)
+        |   tenant_1 DB   tenant_2 DB  ...        tenant_9 DB (heavy, dedicated)
+        +-----------------------------------------------------------------+
+ shared on one server: CPU, RAM, disk  ->  limits, budgets and load shedding protect them
+```
+The tenant is taken from the verified token and live membership; a database name or host from a client is never used. Connection pools are lazy and bounded by one server-wide budget. Heavy work (reports, exports, sync, AI) has its own capacity budget and tenant-fair scheduling so login and light requests keep headroom. If Valkey is down the limits fall back to bounded in-process budgets and heavy work is shed. Separate databases do not isolate CPU, memory or disk by themselves. Moving a tenant to another server follows the relocation procedure in ADR-61 and changes no client contract.
+
+## Module boundaries (extensibility, DECISIONS #63)
+Keep these separate so a schema or source change touches one layer only: database models; API validation schemas; business services; database access and tenant routing; Desktop ERP synchronization adapters; mobile and web UI. Contracts between layers are versioned and stable. The product is a metadata-driven report engine: report definitions, filters, columns, permissions and outputs are data (manifests), never hardcoded screens; reports run only on approved registered data sources with parameterized queries and server-side authorization.

@@ -17,3 +17,6 @@ All requests use OpenAPI, typed validation, semantic errors, request ID, bounded
 
 ## Mobile/API compatibility and security gate
 Versioned response contract and OpenAPI drift checks in CI; support old released clients through expand-contract migrations, cursor expiry, stable output schemas, runtime/version flags, safe recovery. Add /health/live and /health/ready with no secrets, authenticated privacy request endpoint and secure upload lifecycle; exact endpoints reviewed with owners. Never expose production schema via temporary mock; release requires real mappings and parity. Store deep links reauthorize. Record source and approval audit; logs redacted. See NFR-SLO N03/N08/N09/N18 and TEST-STRATEGY.
+
+## Provisional synthetic schemas and versioned mappings (DECISIONS #63)
+Synthetic textile schemas used in development are provisional data sources, owned by the service that migrates them, and are never part of the public contract. The API exposes canonical DTOs and the report manifest; the future Desktop ERP schema is reached through versioned mappings behind those stable contracts, so a schema change does not force a mobile or web redevelopment.

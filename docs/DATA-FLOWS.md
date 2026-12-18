@@ -86,3 +86,19 @@ sequenceDiagram
 - **Atomic claim + effect (`services/ai-sync/aisync/idempotency.py` & `db.py`):** `claim_and_record_effect(...)` opens a single `psycopg` transaction (`connect_timeout=2`) and inserts `(tenant_id, task_name, idempotency_key)` into `aisync.idempotency_claims` (`PRIMARY KEY (tenant_id, task_name, idempotency_key)`) with `ON CONFLICT DO NOTHING RETURNING idempotency_key`. Only when a row is returned does it insert into `aisync.mock_effects` (`effect_count = 1`) and commit.
 - **Late-ack & crash recovery:** Because `task_acks_late=True` and `task_reject_on_worker_lost=True` (`worker_prefetch_multiplier=1`), a worker killed (`SIGKILL`) *before* commit leaves 0 rows and redelivers cleanly; a worker killed *after* commit but *before* ack triggers broker redelivery where `ON CONFLICT DO NOTHING` returns `False` and skips duplicate effects. Separate `tenant_id` values never block each other.
 - **Tests & status:** `services/ai-sync/tests/test_idempotency.py`, `test_celery.py`, `test_app.py` (84/84 on `slice/T01-slice9`, `development evidence only`); live Compose Valkey 9.2.2 + Celery 5.7.0 acceptance (`infra/compose/verify.py`: run, dedup, tenant isolation, countdown/ETA, retry, retry exhaustion, `kill -9` recovery, broker restart) is `CI NOT RUN (local only)` (Valkey remains **CONDITIONAL D2**). NFRs: N05, N09, N16.
+
+## F-07 Tenant routing and relocation (ADR-61) — Planned (routing T05/T06 in M2; relocation drill T24/T25 in M7)
+```text
+ Routing (every protected request)
+  token (tid) --verify--> live membership --> registry: tenant -> server, database, state
+     state = active      -> take a pooled connection from the lazy, bounded pool, run the request
+     state = relocating  -> reads allowed, writes get 503 + Retry-After (write fence)
+     state = disabled    -> 403; any client-supplied database or host is ignored
+
+ Relocation (one tenant, planned window)
+  1 verify target + fresh backup  2 registry: relocating (fence writes)  3 pause ERP sync at a checkpoint
+  4 backup -> restore on target   5 reconcile (row counts, checksums, roles, grants)
+  6 cutover: registry points to target, pools drain and reconnect   7 resume sync from the checkpoint
+  8 keep source read-only until verified; rollback = flip the registry back   9 unfence, audit entry
+```
+Failure points to test: target unreachable, restore mismatch (stop before cutover), crash after cutover, Valkey down during the fence, sync resuming from a stale checkpoint. Clients keep using `api.isolutionsaiii.com`; nothing in the app changes.
