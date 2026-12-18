@@ -69,7 +69,7 @@ A change needs a security decision not written here; a Google or Microsoft accou
 - **Q3. Microsoft and Apple.** Does the company use Microsoft 365 or Entra ID (then Microsoft is a real option, a separate brief)? Should Apple stay excluded?
 - **Q4. Google Cloud client.** The OAuth client is created in Google Cloud by Sathvik, with his account. Confirm there is no spend, and that he is willing to set the consent screen name and redirect URI.
 - **Q5. Stored data.** Store only the Google `sub` (recommended) or also the email? This is personal data: it needs a privacy review first (docs/PRIVACY-COMPLIANCE.md) and no transfer to an AI service.
-- **Q6. Wordmark. RESOLVED:** the wordmark is the company name "I solutions.Aiii" (Sathvik, 18 Dec 2026).
+- **Q6. Wordmark. RESOLVED:** **iSolutions.aiii** (Sathvik, 18 Dec 2026, latest). Rename the older "I solutions.Aiii" strings in the app (login and tab screens) in the polish task and update the existing tests.
 - **Q7. Logo and palette.** Mama supplies the logo and approves the palette (#54, #47). Until then the placeholder stays.
 - **Q9. Haptics. RESOLVED:** `expo-haptics` ~58.0.8 approved and pinned (DECISIONS #56).
 - **Q10. Theme chooser. RESOLVED:** dev and preview only on the login screen; Settings in release (DECISIONS #56).

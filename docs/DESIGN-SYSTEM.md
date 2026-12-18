@@ -4,13 +4,13 @@ Status: **candidate structure, not approved.** Final palette, logo and typograph
 
 ## Login screen spec (DECISIONS #47, #53, #54, #55)
 
-Status: **candidate. Palette, logo and typography still need Mama's sign-off (O06).** Reference: Sathvik's Dribbble "Auto market" set, centre phone (the second image he supplied; the other set is a backup). It is used for **structure and feel only**. Do not copy its illustrations, car imagery, name or its errors (duplicated "Forgot Password?", "Sing in"). The product name on screen is **I solutions.Aiii**.
+Status: **candidate. Palette, logo and typography still need Mama's sign-off (O06).** Reference: Sathvik's Dribbble "Auto market" set, centre phone (the second image he supplied; the other set is a backup). It is used for **structure and feel only**. Do not copy its illustrations, car imagery, name or its errors (duplicated "Forgot Password?", "Sing in"). The product name on screen is **iSolutions.aiii**.
 
 Goal: a client should feel the quality in the first three seconds. We get that from craft (spacing, type, alignment, calm motion, instant feedback), not from heavy effects. The screen must stay fast on a mid-range Android phone.
 
 ### Layout (top to bottom, one column, 24 dp side padding, max width 480 dp, centred)
 1. Safe area. Optional back button (44 x 44 dp circle, hairline border) only when there is a previous destination.
-2. **Logo slot** (see below), then the wordmark **I solutions.Aiii**.
+2. **Logo slot** (see below), then the wordmark **iSolutions.aiii**.
 3. Heading **Welcome back** (display weight), one subtitle line: "Sign in with your ERP credentials."
 4. **Username** and **Password** labels above pill fields with a leading icon. Password has a trailing Show / Hide control.
 5. Form banner (only when there is something to say), then the full-width **Sign in** pill.
@@ -20,7 +20,7 @@ Goal: a client should feel the quality in the first three seconds. We get that f
 Left out on purpose: onboarding hero, create account (users come from the ERP directory), remember me (15-minute idle logout), Apple sign-in (not approved), a Forgot password link (the reset route is not confirmed), email field (we use username).
 
 ### Logo slot (no logo exists yet)
-Fixed box above the wordmark, **56 dp high, up to 200 dp wide**, left-aligned, 24 dp below it. The asset is `contain`-fitted so nothing shifts when it loads. Light and dark variants are chosen by the theme. Source is an SVG (react-native-svg) or PNG at 1x to 3x, under 50 KB. Until the real logo exists, show a plain outlined rounded rectangle with **no glyph and no invented brand mark**, hidden from screen readers (the wordmark is read instead). When the real asset is set, its accessibility label is "I solutions.Aiii logo". Below 560 dp of free height (small phone or keyboard open) the slot collapses to zero height.
+Fixed box above the wordmark, **56 dp high, up to 200 dp wide**, left-aligned, 24 dp below it. The asset is `contain`-fitted so nothing shifts when it loads. Light and dark variants are chosen by the theme. Source is an SVG (react-native-svg) or PNG at 1x to 3x, under 50 KB. Until the real logo exists, show a plain outlined rounded rectangle with **no glyph and no invented brand mark**, hidden from screen readers (the wordmark is read instead). When the real asset is set, its accessibility label is "iSolutions.aiii logo". Below 560 dp of free height (small phone or keyboard open) the slot collapses to zero height.
 
 ### Component sizes (targets; use design tokens, add a token if one is missing)
 | Part | Size |
