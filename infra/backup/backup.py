@@ -11,8 +11,9 @@ import shutil
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
+from typing import Any, TextIO, cast
 
 IMAGE = "postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
 
@@ -26,6 +27,17 @@ def require_local():
         raise Refused("APP_ENV must be local or ci")
     if not os.environ.get("DOCKER_HOST", "unix://").startswith("unix://"):
         raise Refused("Only a local Docker socket is permitted")
+
+
+def require_local_docker():
+    require_local()
+    endpoint = (
+        docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+        .decode()
+        .strip()
+    )
+    if not endpoint.startswith("unix://"):
+        raise Refused("Docker context must use a local Unix socket")
 
 
 def container_name(value):
@@ -84,11 +96,10 @@ def validate_archive(root):
 
 
 def docker(*args, input_data=None, timeout=180):
-    result = subprocess.run(
-        ["docker", *args],
+    result = subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
+        ["docker", *args],  # noqa: S607  Operator's local Docker CLI.
         input=input_data,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         timeout=timeout,
         check=False,
     )
@@ -158,8 +169,8 @@ class Snapshot:
     """Keep the exported source snapshot alive while pg_dump reads it."""
 
     def __init__(self, container, *, local_socket=False):
-        self.process = subprocess.Popen(
-            [
+        self.process = subprocess.Popen(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
+            [  # noqa: S607  Operator's local Docker CLI.
                 "docker",
                 "exec",
                 "-i",
@@ -177,30 +188,31 @@ class Snapshot:
             text=True,
             bufsize=1,
         )
-        assert self.process.stdin is not None and self.process.stdout is not None
+        self.writer = cast(TextIO, self.process.stdin)
+        self.reader = cast(TextIO, self.process.stdout)
         self.selector = selectors.DefaultSelector()
-        self.selector.register(self.process.stdout, selectors.EVENT_READ)
-        self.process.stdin.write(
+        self.selector.register(self.reader, selectors.EVENT_READ)
+        self.writer.write(
             "SET timezone='UTC'; SET statement_timeout='60s'; SET idle_in_transaction_session_timeout='120s'; "
             "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
         )
-        self.process.stdin.flush()
+        self.writer.flush()
 
     def query(self, statement):
         framed = (
-            "SELECT encode(convert_to(q.value::text,'UTF8'),'hex') FROM ("
+            "SELECT encode(convert_to(q.value::text,'UTF8'),'hex') FROM ("  # noqa: S608  Internal SQL; catalog names validated and identifiers quoted.
             + statement
             + ") q(value)"
         )
-        self.process.stdin.write(framed + ";\n")
-        self.process.stdin.flush()
+        self.writer.write(framed + ";\n")
+        self.writer.flush()
         deadline = time.monotonic() + 75
         buffer = bytearray()
         while b"\n" not in buffer:
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not self.selector.select(timeout=remaining):
                 raise Refused("Snapshot query timed out")
-            chunk = os.read(self.process.stdout.fileno(), 65536)
+            chunk = os.read(self.reader.fileno(), 65536)
             if not chunk:
                 raise Refused("Snapshot query failed or database became unavailable")
             buffer.extend(chunk)
@@ -208,21 +220,19 @@ class Snapshot:
                 raise Refused("Snapshot metadata exceeds the local drill limit")
         try:
             return json.loads(bytes.fromhex(buffer.decode().strip()))
-        except (ValueError, UnicodeError):
+        except ValueError:
             raise Refused("Malformed snapshot response") from None
 
     def close(self):
         self.selector.close()
         try:
-            try:
-                self.process.stdin.close()
-            except BrokenPipeError:
-                pass
+            with suppress(BrokenPipeError):
+                self.writer.close()
             self.process.wait(timeout=3)
         except subprocess.TimeoutExpired:
             self.process.kill()
             self.process.wait(timeout=3)
-        self.process.stdout.close()
+        self.reader.close()
 
 
 def quoted(value):
@@ -235,7 +245,7 @@ def fingerprint(snapshot):
         FROM information_schema.tables
         WHERE table_type='BASE TABLE' AND table_schema IN ('core','auth','aisync','temp_synthetic')
     """)
-    result = {"tables": {}}
+    result: dict[str, Any] = {"tables": {}}
     for schema, table in tables:
         if not all(
             re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", name)
@@ -244,7 +254,7 @@ def fingerprint(snapshot):
             raise Refused("Unexpected catalog identifier in the synthetic fixture")
         identifier = quoted(schema) + "." + quoted(table)
         has_tenant = snapshot.query(
-            "SELECT to_json(count(*)>0) FROM information_schema.columns "
+            "SELECT to_json(count(*)>0) FROM information_schema.columns "  # noqa: S608  Internal SQL; catalog names validated and identifiers quoted.
             "WHERE table_schema='"
             + schema
             + "' AND table_name='"
@@ -259,7 +269,7 @@ def fingerprint(snapshot):
                 sum(('x'||substr(md5(to_jsonb(t)::text),17,16))::bit(64)::bigint::numeric)::text AS checksum_high
               FROM {identifier} t GROUP BY 1
             ) x
-        """)
+        """)  # noqa: S608  Catalog identifiers are validated and quoted.
     result["columns"] = snapshot.query("""
         SELECT coalesce(json_agg(x ORDER BY table_schema,table_name,ordinal_position),'[]')
         FROM (SELECT table_schema,table_name,column_name,ordinal_position,data_type,is_nullable,column_default
@@ -395,8 +405,8 @@ def backup(container, destination):
             ):
                 with (temporary / name).open("xb") as stream:
                     os.chmod(temporary / name, 0o600)
-                    proc = subprocess.run(
-                        [
+                    proc = subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
+                        [  # noqa: S607  Operator's local Docker CLI.
                             "docker",
                             "exec",
                             container,
@@ -449,6 +459,9 @@ def backup(container, destination):
 
 @contextmanager
 def isolated_postgres(database, secret_dir):
+    require_local_docker()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", database):
+        raise Refused("Invalid throwaway database name")
     name = "cx3-" + secrets.token_hex(8)
     password = secret_dir / "postgres_admin"
     password.write_text(secrets.token_hex(32))
@@ -486,7 +499,7 @@ def isolated_postgres(database, secret_dir):
             "--tmpfs",
             "/var/run/postgresql:size=1m,uid=999,gid=999,mode=0700",
             "--tmpfs",
-            "/tmp:size=16m,mode=1777",
+            "/tmp:size=16m,mode=1777",  # noqa: S108  Path is inside the private container tmpfs.
             *mounts,
             "-e",
             "POSTGRES_PASSWORD_FILE=/run/secrets/postgres_admin",
@@ -503,8 +516,8 @@ def isolated_postgres(database, secret_dir):
         )
         deadline = time.monotonic() + 45
         while True:
-            ready = subprocess.run(
-                [
+            ready = subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
+                [  # noqa: S607  Operator's local Docker CLI.
                     "docker",
                     "exec",
                     name,
@@ -528,8 +541,8 @@ def isolated_postgres(database, secret_dir):
             time.sleep(0.25)
         yield name
     finally:
-        subprocess.run(
-            ["docker", "rm", "-f", name],
+        subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
+            ["docker", "rm", "-f", "-v", name],  # noqa: S607  Only this drill's owned throwaway container and anonymous volumes.
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
@@ -560,7 +573,7 @@ def verify_claim_boundary(container, dbname):
         dbname,
     ]
     for operation in operations:
-        denied = subprocess.run(
+        denied = subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
             command,
             input=(
                 "BEGIN; SET LOCAL ROLE aisync_app; " + operation + "; ROLLBACK;"
@@ -571,7 +584,7 @@ def verify_claim_boundary(container, dbname):
         )
         if denied.returncode == 0 or b"42501" not in denied.stderr:
             raise Refused("Restored runtime role did not refuse the forbidden SQL")
-        control = subprocess.run(
+        control = subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
             command,
             input=(
                 "BEGIN; GRANT UPDATE,DELETE,TRUNCATE ON aisync.idempotency_claims TO aisync_app; "
@@ -591,75 +604,92 @@ def restore(archive, *, allow_nonempty=False):
     require_local()
     manifest = validate_archive(archive)  # before container creation
     dbname = manifest.get("database", "")
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", dbname):
+    if not isinstance(dbname, str) or not re.fullmatch(
+        r"[A-Za-z_][A-Za-z0-9_]{0,62}", dbname
+    ):
         raise Refused("Invalid database name in archive")
-    if not isinstance(manifest.get("expected"), dict):
+    expected = manifest.get("expected")
+    required = {
+        "tables",
+        "columns",
+        "grants",
+        "roles",
+        "sequences",
+        "database_owner",
+        "database_acl",
+        "role_settings",
+        "claim_permissions",
+        "fixture",
+    }
+    if not isinstance(expected, dict) or not required.issubset(expected):
         raise Refused("Missing verification manifest")
     if (archive / "roles.sql").stat().st_size > 16 * 1024 * 1024:
         raise Refused("Role dump exceeds the local drill limit")
     started = time.perf_counter()
-    with tempfile.TemporaryDirectory(prefix="cx3-restore-") as directory:
-        with isolated_postgres(dbname, Path(directory)) as container:
-            count = exec_sql(
-                container,
-                "SELECT to_json(count(*)) FROM pg_class c JOIN pg_namespace n "
-                "ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') "
-                "AND n.nspname !~ '^pg_toast' AND c.relkind IN ('r','p')",
+    with (
+        tempfile.TemporaryDirectory(prefix="cx3-restore-") as directory,
+        isolated_postgres(dbname, Path(directory)) as container,
+    ):
+        count = exec_sql(
+            container,
+            "SELECT to_json(count(*)) FROM pg_class c JOIN pg_namespace n "
+            "ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') "
+            "AND n.nspname !~ '^pg_toast' AND c.relkind IN ('r','p')",
+        )
+        require_empty(count, allow_nonempty)
+        roles = (
+            (archive / "roles.sql")
+            .read_bytes()
+            .replace(b"CREATE ROLE postgres;\n", b"")
+        )
+        docker(
+            "exec",
+            "-i",
+            container,
+            "psql",
+            "-Xq",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            "postgres",
+            "-d",
+            dbname,
+            input_data=roles,
+        )
+        with (archive / "database.dump").open("rb") as stream:
+            proc = subprocess.run(  # noqa: S603  Fixed Docker argv; source identifiers validated, SQL uses stdin.
+                [  # noqa: S607  Operator's local Docker CLI.
+                    "docker",
+                    "exec",
+                    "-i",
+                    container,
+                    "pg_restore",
+                    "--single-transaction",
+                    "--exit-on-error",
+                    "-U",
+                    "postgres",
+                    "-d",
+                    dbname,
+                ],
+                stdin=stream,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=240,
             )
-            require_empty(count, allow_nonempty)
-            roles = (
-                (archive / "roles.sql")
-                .read_bytes()
-                .replace(b"CREATE ROLE postgres;\n", b"")
+            if proc.returncode:
+                raise Refused("Restore failed; throwaway database removed")
+        restore_metadata(container, manifest)
+        snap = Snapshot(container, local_socket=True)
+        try:
+            actual = fingerprint(snap)
+        finally:
+            snap.close()
+        if actual != manifest["expected"]:
+            raise Refused(
+                "Restored data, schema or permissions differ from the exported snapshot"
             )
-            docker(
-                "exec",
-                "-i",
-                container,
-                "psql",
-                "-Xq",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-U",
-                "postgres",
-                "-d",
-                dbname,
-                input_data=roles,
-            )
-            with (archive / "database.dump").open("rb") as stream:
-                proc = subprocess.run(
-                    [
-                        "docker",
-                        "exec",
-                        "-i",
-                        container,
-                        "pg_restore",
-                        "--single-transaction",
-                        "--exit-on-error",
-                        "-U",
-                        "postgres",
-                        "-d",
-                        dbname,
-                    ],
-                    stdin=stream,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                    timeout=240,
-                )
-                if proc.returncode:
-                    raise Refused("Restore failed; throwaway database removed")
-            restore_metadata(container, manifest)
-            snap = Snapshot(container, local_socket=True)
-            try:
-                actual = fingerprint(snap)
-            finally:
-                snap.close()
-            if actual != manifest["expected"]:
-                raise Refused(
-                    "Restored data, schema or permissions differ from the exported snapshot"
-                )
-            verify_claim_boundary(container, dbname)
+        verify_claim_boundary(container, dbname)
     print(
         json.dumps({"restore_seconds": time.perf_counter() - started, "verified": True})
     )
