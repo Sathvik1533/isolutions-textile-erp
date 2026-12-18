@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from core.identity.models import Grant
 from core.identity.views import CoreAPIView
+from core.orgctx.service import require_context
 from core.problems import Problem
 from core.urls import handler404, handler500
 from core.urls import urlpatterns as core_urlpatterns
@@ -37,8 +38,17 @@ class TestTenantScopedView(CoreAPIView):
         return Response({"tenant_id": str(tenant_id), "ok": True})
 
 
+class TestContextProtectedView(CoreAPIView):
+    """Stands in for every later business endpoint: it must call require_context, which revalidates live."""
+
+    def get(self, request: Request) -> Response:
+        ctx = require_context(request)
+        return Response({"company": str(ctx.company_id), "branch": str(ctx.branch_id), "ok": True})
+
+
 urlpatterns = [
     *core_urlpatterns,
     path("api/v1/test-grants/", TestGrantProtectedView.as_view()),
+    path("api/v1/test-context/", TestContextProtectedView.as_view()),
     path("api/v1/test-tenants/<uuid:tenant_id>/grants/", TestTenantScopedView.as_view()),
 ]
