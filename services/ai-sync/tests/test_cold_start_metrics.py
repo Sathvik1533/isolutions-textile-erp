@@ -85,3 +85,41 @@ class WorkloadTimingTests(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "^Auth workload benchmark failed$"),
         ):
             verify.run_workload_command("Auth", ["test"], timeout=2)
+
+    def test_expired_fixture_token_fails_without_sending_a_core_request(self):
+        import io
+        import sys
+
+        source = mock.Mock()
+        # The fixture token is intentionally too short to start a bounded /me request.
+        source.DEFAULT_SYNTHETIC_USERS = {"clerk": ("fixture-only", "U", "site")}
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"access":"fixture","expires_in":2}'
+        with (
+            mock.patch.dict(sys.modules, {"authsvc.verifier": source}),
+            mock.patch.object(sys, "argv", ["-", "core"]),
+            mock.patch.object(sys, "stdin", io.StringIO("go\n")),
+            mock.patch.object(sys, "stdout", io.StringIO()) as stdout,
+            mock.patch("time.sleep"),
+            mock.patch("urllib.request.urlopen", return_value=response) as http,
+            self.assertRaisesRegex(SystemExit, "^CX2B_TOKEN_EXPIRED$"),
+        ):
+            exec(compile(verify._AUTH_WORKLOAD, "cx2b-private-runner", "exec"), {})  # noqa: S102  Execute static owned fixture.
+        self.assertEqual(stdout.getvalue(), "CX2B_READY\n")
+        http.assert_called_once()
+
+    def test_rate_limit_and_missing_seed_fail_with_fixed_status_only(self):
+        import sys
+        from urllib.error import HTTPError
+
+        source = mock.Mock()
+        source.DEFAULT_SYNTHETIC_USERS = {"clerk": ("fixture-only", "U", "site")}
+        for status in (401, 429):
+            with (
+                self.subTest(status=status),
+                mock.patch.dict(sys.modules, {"authsvc.verifier": source}),
+                mock.patch.object(sys, "argv", ["-", "auth"]),
+                mock.patch("urllib.request.urlopen", side_effect=HTTPError("", status, "", {}, None)),
+                self.assertRaisesRegex(SystemExit, f"^CX2B_LOGIN_{status}$"),
+            ):
+                exec(compile(verify._AUTH_WORKLOAD, "cx2b-private-runner", "exec"), {})  # noqa: S102

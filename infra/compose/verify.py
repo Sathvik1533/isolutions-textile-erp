@@ -910,9 +910,99 @@ def measure_core_after_token(name: str) -> tuple[float, float]:
                 process.wait(timeout=5)
 
 
+_AUTH_MIGRATE = """
+import os
+from pathlib import Path
+from urllib.parse import quote
+
+from alembic import command
+from alembic.config import Config
+
+password = Path('/run/secrets/auth_migrator').read_text().rstrip('\\n')
+database = quote(os.environ['CX2B_POSTGRES_DB'], safe='')
+os.environ['DATABASE_URL'] = (
+    'postgresql://auth_migrator:' + quote(password, safe='') + '@postgres:5432/' + database
+)
+command.upgrade(Config('/app/alembic.ini'), 'head')
+"""
+
+
+def prepare_auth_timing_schema() -> None:
+    # Existing Compose bootstrap owns role provisioning. The benchmark alone
+    # uses its auth owner file and Auth's packaged migration on the internal net.
+    image = (
+        run_workload_command(
+            "Auth migration image", [*COMPOSE, "images", "-q", "auth"], timeout=10
+        )
+        .decode()
+        .strip()
+    )
+    if not re.fullmatch(r"(?:sha256:)?[0-9a-f]{12,64}", image):
+        raise RuntimeError("Expected one locally built Auth image")
+    database = run_workload_command(
+        "Auth migration database",
+        [*COMPOSE, "exec", "-T", "postgres", "sh", "-ec", 'printf %s "$POSTGRES_DB"'],
+        timeout=10,
+    ).decode()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", database):
+        raise RuntimeError("Expected a disposable PostgreSQL fixture database")
+    network = run_workload_command(
+        "Auth migration network",
+        [
+            "docker",
+            "network",
+            "inspect",
+            "--format",
+            '{{.Internal}} {{index .Labels "com.docker.compose.project"}}',
+            "isolutions_default",
+        ],
+        timeout=10,
+    )
+    if network.strip() != b"true isolutions":
+        raise RuntimeError("Auth migration requires the private Compose network")
+    secret_file = ROOT / "secrets" / "auth_migrator"
+    if not secret_file.is_file():
+        raise RuntimeError("Auth migration owner file missing")
+    run_workload_command(
+        "Auth schema migration",
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            "isolutions_default",
+            "--memory",
+            "192m",
+            "--cpus",
+            "0.5",
+            "--pids-limit",
+            "64",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "-e",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "-e",
+            f"CX2B_POSTGRES_DB={database}",
+            "-v",
+            f"{secret_file}:/run/secrets/auth_migrator:ro",
+            "--entrypoint",
+            "python",
+            image,
+            "-",
+        ],
+        timeout=30,
+        script=_AUTH_MIGRATE,
+    )
+
+
 def measure_workloads() -> None:
     if os.environ.get("APP_ENV") not in {"local", "ci"}:
         raise RuntimeError("Workload measurement requires a local or ci environment")
+    prepare_auth_timing_schema()
     run_workload_command(
         "Synthetic identity seed",
         [
