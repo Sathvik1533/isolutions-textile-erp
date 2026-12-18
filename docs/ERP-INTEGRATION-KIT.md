@@ -241,3 +241,61 @@ PASTE-READY MESSAGE (print this, filled in):
 - Our screens, API and reports never use his table names; only the mapping and connector do.
 - Drafts are never in a notice's data samples and never leave the desktop.
 - If a notice is late or silent, we keep building on the last known status and say so in the board.
+
+### 11.4 Make it automatic: the reminder fires by itself (tested)
+A saved instruction ("remember to run /erp-notice") is only a hint; Claude can forget it. A **hook** is run by the tools themselves, so it cannot be forgotten. Two small hooks use one script:
+1. **After every `git commit`** the script prints "ERP NOTICE DUE" in his terminal if a relevant file changed since the last notice.
+2. **At the start of every Claude Code session** the same script tells Claude, so Claude says it in its first reply and offers to run `/erp-notice`.
+The script is read-only, costs nothing (no AI call), stays silent when nothing relevant changed, and never fails a commit. It also sees staged and modified files, not only committed ones.
+
+What stays manual on purpose: **sending**. The notice contains his real table structure, so he reads it once and sends it privately. Nothing leaves his machine by itself.
+
+**Install once** (Jay's Claude can do it for him; about 5 minutes):
+1. Save the script below as `erp-handoff/hooks/notice-check.js`.
+2. Add to `.claude/settings.json` (merge with what is there):
+```json
+{ "hooks": { "SessionStart": [ { "hooks": [ { "type": "command", "command": "node erp-handoff/hooks/notice-check.js claude" } ] } ] } }
+```
+3. Create `.git/hooks/post-commit` with these two lines (on Windows, Git for Windows runs it):
+```sh
+#!/bin/sh
+node erp-handoff/hooks/notice-check.js terminal || true
+```
+4. After he sends a notice, `/erp-notice` already moves `erp-handoff/LAST-NOTICE`, which silences the reminder until the next relevant change.
+5. Adjust the `RELEVANT` list in the script if his folders differ from the ones in his repository today.
+
+```js
+#!/usr/bin/env node
+// Prints a reminder when files that matter to the cloud/mobile team changed since the last notice.
+// Usage: node erp-handoff/hooks/notice-check.js [terminal|claude]. Read-only; never fails the caller.
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const mode = process.argv[2] || 'terminal';
+try {
+  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+  const lastFile = path.join(root, 'erp-handoff', 'LAST-NOTICE');
+  if (!fs.existsSync(lastFile)) process.exit(0);
+  const last = fs.readFileSync(lastFile, 'utf8').trim();
+  // committed changes since the last notice plus tracked or staged uncommitted changes
+  const names = execFileSync('git', ['diff', '--name-only', last], { cwd: root, encoding: 'utf8' })
+    .split('\n').filter(Boolean);
+  const RELEVANT = [
+    /^database\//, /\.sql$/i, /\.ini$/i,
+    /^src\/[^/]+\.Domain\/Entities\//, /^src\/[^/]+\.Contracts\//,
+    /\/Persistence\/Configurations\//, /\/Authentication\//, /\/Security\//,
+  ];
+  const hits = names.filter((n) => RELEVANT.some((r) => r.test(n)));
+  if (hits.length === 0) process.exit(0);
+  const list = hits.slice(0, 8).join(', ') + (hits.length > 8 ? ' ...' : '');
+  const msg = `ERP NOTICE DUE: ${hits.length} relevant file(s) changed since ${last}: ${list}.`;
+  if (mode === 'claude') {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart',
+      additionalContext: msg + ' Tell the user in your first reply, and offer to run /erp-notice now. The notice file must be reviewed by the user and sent privately; never send it yourself.' } }));
+  } else {
+    console.error(msg + ' Run /erp-notice in Claude, review the file, then send it privately.');
+  }
+} catch (e) { process.exit(0); }
+```
+
+**Optional later (not recommended yet):** a hook can also start `claude -p "/erp-notice"` by itself so a draft notice is waiting. We skip it for now: it spends his usage silently, and a draft nobody reviewed is the one that could carry real data by mistake.
