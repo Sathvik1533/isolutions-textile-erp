@@ -2,24 +2,44 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
-## CX2 Cold-start measurements — WORKING
-- **Branch / PR:** feat/CX2-cold-start-baseline, [PR #19](https://github.com/Sathvik1533/isolutions-textile-erp/pull/19) (DRAFT); implementation d16033c, base e09a40d. Head is this report checkpoint commit.
-- **Model:** GPT-6.1 Sol, Codex. **Estimate / actual:** 2–3 hours incl. 45–60 minutes CI; initial implementation about 15 minutes, CI not yet run.
+## CX2 Cold-start measurements — BLOCKED
+- **Branch / PR:** feat/CX2-cold-start-baseline, [PR #19](https://github.com/Sathvik1533/isolutions-textile-erp/pull/19) (DRAFT); green measured head d3941e0b09f36329c336c0a9bf2a13afaca054d7, environment-guard implementation 96936f1; base e09a40d. Latest head is this report checkpoint commit.
+- **Model:** GPT-6.1 Sol, Codex. **Estimate / actual:** 2–3 hours incl. 45–60 minutes CI; about 30 minutes so far including about 8 minutes CI waiting (approximate).
 - **Files:** infra/compose/verify.py; services/ai-sync/tests/test_cold_start_metrics.py; docs/reports/CODEX.md.
 - **Re-run:** `python3 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`; full Compose CI runs `python3 infra/compose/verify.py`.
 
 | Acceptance | Result | Evidence |
 |---|---|---|
-| Ten starts per service, min/p50/p95/max | PENDING | Live Compose CI will print table |
+| Ten starts per service, min/p50/p95/max | PASS | CI amd64 [50287028137](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50287028137), table below; all14 checks passed on d3941e0 |
 | Never healthy fails clearly, finite bound | PASS unit | Six local controls pass. Initial four failed before helpers existed. Production-environment control visibly reached mocked Docker before the guard, then refused without Docker afterward |
 | No performance thresholds | PASS unit | Very large finite latencies accepted; negative/non-finite/empty samples refused |
 | First workload request vs 100th | NOT RUN | Current main Auth and ai-sync expose probes only; readiness request timings are explicitly labelled as probes |
-| Separate development and CI numbers | NOT RUN | CI pending. Full Mac stack avoided under decision45 |
+| Separate development and CI numbers | PARTIAL | CI numbers below. Development timings NOT RUN to preserve the short single-service Mac policy (#45) |
 | Gitleaks/actionlint/Trivy | PASS / PASS / N/A | Local history scan and actionlint exit0; this item changes no runtime image |
 
 - **Questions for Claude:** nominate safe workload endpoints for Auth and ai-sync once available. This implementation measures process restart to observed health/readiness via Nginx and 1st/100th readiness requests after readiness. It explicitly does not claim business workload timings. No new endpoints or credentials introduced.
 - **Gaps:** first workload endpoint and development timings remain unverified; caches remain warm; Nginx DNS and polling add observation delay. Host clock jumps, concurrent measurements on one Docker daemon, and process crash mid-sampling still need controls. APP_ENV outside local/ci is refused before Docker. The Docker command and HTTP calls have timeouts. No mutation retried. No target set.
-- **Next:** current published d3941e0 CI is collecting timings. Local guard follow-up is committed separately; publish it with measured-evidence update after the current run. Then verify exact published head and continue independent CX3. Workload-endpoint clarification remains open. R2/spend/real data: none.
+- **Next:** push the environment-guard and evidence follow-ups, verify their exact-head CI, then continue independent CX3. Workload-endpoint clarification remains open; no wait for Claude is required. R2/spend/real data: none.
+
+
+CI amd64 evidence, milliseconds, n=10 per row. p95 uses nearest rank, so equals max
+for this sample size. Shared database, Valkey and OS caches were retained.
+These are process restart and observed probe measurements through Nginx.
+
+| Service | Metric | Min | p50 | p95 | Max |
+|---|---|---:|---:|---:|---:|
+| Core | First healthz | 1861.596 | 1908.591 | 2375.575 | 2375.575 |
+| Core | First readyz | 2062.070 | 2175.296 | 2773.990 | 2773.990 |
+| Core | First measured readyz | 2.150 | 2.324 | 833.883 | 833.883 |
+| Core | 100th measured readyz | 1.277 | 1.426 | 1.820 | 1.820 |
+| Auth | First healthz | 3262.863 | 3318.274 | 3390.424 | 3390.424 |
+| Auth | First readyz | 3283.821 | 3339.466 | 3423.485 | 3423.485 |
+| Auth | First measured readyz | 2.777 | 2.951 | 3.379 | 3.379 |
+| Auth | 100th measured readyz | 2.061 | 2.196 | 37.967 | 37.967 |
+| AI/sync | First healthz | 2297.893 | 2378.561 | 2582.523 | 2582.523 |
+| AI/sync | First readyz | 2340.685 | 2399.083 | 2600.058 | 2600.058 |
+| AI/sync | First measured readyz | 7.711 | 8.444 | 54.270 | 54.270 |
+| AI/sync | 100th measured readyz | 6.764 | 7.582 | 34.241 | 34.241 |
 
 ## CX1 Alembic for ai-sync — READY FOR REVIEW
 - **Branch / PR:** feat/CX1-aisync-alembic, [PR #15](https://github.com/Sathvik1533/isolutions-textile-erp/pull/15) (DRAFT). Full green final head **a15f962dc77ae6aa790e8045920c20c9c54ad3be** (all 14 checks passed). Latest report/harness follow-up is the commit containing this section; verify its checks before merge.
