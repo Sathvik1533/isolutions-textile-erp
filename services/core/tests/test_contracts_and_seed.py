@@ -293,3 +293,44 @@ def test_full_1m_row_synthetic_seed_on_pg17(synthetic_db):
     assert tenant_b.piece_count == 350_000
     assert tenant_other.piece_count == 0
     assert tenant_other.total_meters == Decimal("0.00")
+
+
+# ---- review findings 9 and 10 (TECH-DEBT D08) ----
+@pytest.mark.parametrize("app_env", ["production", "staging", "", "prod", "development"])
+def test_seed_refuses_everywhere_except_local_and_ci_before_touching_the_database(app_env, monkeypatch):
+    from unittest import mock
+
+    from core.synthetic_seed import SeedRefusedError, seed_synthetic_dataset
+
+    monkeypatch.setenv("APP_ENV", app_env)
+    conn = mock.MagicMock()
+    with pytest.raises(SeedRefusedError, match="APP_ENV"):
+        seed_synthetic_dataset(conn, row_count=10)
+    conn.cursor.assert_not_called()  # nothing was dropped, created or even opened
+    assert "DROP SCHEMA" not in str(conn.mock_calls)
+
+
+def test_seed_command_line_refuses_in_production_with_exit_code_3_and_never_connects(monkeypatch, capsys):
+    from unittest import mock
+
+    from core import synthetic_seed
+
+    monkeypatch.setenv("APP_ENV", "production")
+    with mock.patch("core.synthetic_seed.psycopg.connect") as connect:
+        code = synthetic_seed.main(["--rows", "10", "--dsn", "postgresql://u:p@127.0.0.1:1/db"])
+    assert code == 3 and connect.call_count == 0
+    assert "refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("app_env", ["local", "ci"])
+def test_seed_guard_allows_local_and_ci(app_env):
+    from core.synthetic_seed import require_seed_environment
+
+    require_seed_environment({"APP_ENV": app_env})  # control: the guard does not block the allowed environments
+
+
+def test_seed_generator_is_kept_out_of_the_production_image():
+    from pathlib import Path
+
+    ignore = (Path(__file__).resolve().parent.parent / ".dockerignore").read_text().splitlines()
+    assert "core/synthetic_seed.py" in [line.strip() for line in ignore]

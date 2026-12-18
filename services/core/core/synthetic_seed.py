@@ -21,6 +21,23 @@ import psycopg
 from core.contracts import EXPECTED_FIVE_PIECES
 
 SCHEMA_NAME = "temp_synthetic"
+# The seed DROPs and recreates SCHEMA_NAME. Only a developer machine or CI may run it (TECH-DEBT D08).
+SEED_ALLOWED_ENVS = frozenset({"local", "ci"})
+
+
+class SeedRefusedError(RuntimeError):
+    """The seed was asked to run where it must never run."""
+
+
+def require_seed_environment(environ: dict[str, str] | os._Environ[str] | None = None) -> None:
+    """Refuse outside local and ci, BEFORE any database connection is opened. An unset APP_ENV is refused too."""
+    app_env = (environ if environ is not None else os.environ).get("APP_ENV", "").strip()
+    if app_env not in SEED_ALLOWED_ENVS:
+        raise SeedRefusedError(
+            f"synthetic seed refused: APP_ENV must be one of {sorted(SEED_ALLOWED_ENVS)} (got {app_env or 'unset'!r}); "
+            f"it drops and recreates the {SCHEMA_NAME} schema"
+        )
+
 
 TENANT_WEIGHTS: tuple[float, ...] = (
     0.45,
@@ -364,6 +381,8 @@ def seed_synthetic_dataset(
     row_count: int = 1_000_000,
     reset_schema: bool = True,
 ) -> SeedReport:
+    if reset_schema:
+        require_seed_environment()  # the destructive path: refuse before touching the database
     if seed < 0:
         raise ValueError("seed must be non-negative")
     counts_by_tenant = allocate_tenant_counts(row_count)
@@ -605,6 +624,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42, help="Deterministic seed integer.")
     parser.add_argument("--dsn", type=str, default=None, help="PostgreSQL DSN (defaults to DATABASE_URL env).")
     args = parser.parse_args(argv)
+
+    try:
+        require_seed_environment()
+    except SeedRefusedError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 3
 
     dsn = args.dsn or os.environ.get("DATABASE_URL", "")
     if not dsn:
