@@ -211,7 +211,6 @@ def check_routes() -> None:
             "/internal/v1/sessions/introspect",
             "/internal/v1/identity/resolve",
             "/internal/v1/jwks",
-            "/internal/v1/service-check",
             "/docs",
             "/openapi.json",
             "/admin/",
@@ -232,17 +231,19 @@ import asyncio, os
 from uuid import uuid4
 import httpx
 from authsvc.config import read_config
-from authsvc.core_client import check_core_service
+from authsvc.core_client import resolve_identity
 
 cfg = read_config(os.environ)
+UNKNOWN = {"erp_user_ref": "ci-unknown-ref", "site": "ci-site"}
 
 async def main():
     rid = uuid4().hex
-    status, body, echoed = await check_core_service(cfg, rid)
-    assert status == 200 and body == {"status": "ok"} and echoed == rid, (status, body, echoed)
+    # A valid service token and an unknown ERP user must return 404, which resolve_identity maps to None.
+    assert await resolve_identity(cfg, "ci-unknown-ref", "ci-site", rid) is None
     async with httpx.AsyncClient(timeout=3.0) as client:
+        url = f"{cfg.core_base_url}/internal/v1/identity/resolve"
         for bad_headers in ({"X-Request-ID": rid}, {"X-Request-ID": rid, "X-Service-Token": "wrong-token"}):
-            r = await client.get(f"{cfg.core_base_url}/internal/v1/service-check", headers=bad_headers)
+            r = await client.post(url, json=UNKNOWN, headers=bad_headers)
             assert r.status_code == 401 and r.headers["X-Request-ID"] == rid, (r.status_code, r.text)
             assert r.json()["code"] == "SERVICE_UNAUTHORIZED", r.json()
 
