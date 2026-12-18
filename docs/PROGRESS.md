@@ -268,3 +268,9 @@ Reviewed all seven Antigravity units from their handover bundles (heads and base
 ## T01, T02 and T03 merged (Claude, 18 Dec 2026)
 PRs #6, #7 and #8 merged into `main` by merge commit (`29aec67`, `591fba4`, `9be0757`). CI amd64 on the last PR heads: PR #6 14/14 including the live Compose job (idle 317.7 MiB, after light load 356.5 MiB of 4096 MiB); PR #7 and #8 green (mobile and design-tokens jobs ran for the first time). CI on the final `main` commit: CI, Security and TypeScript succeeded. CodeRabbit skipped on all three, per the standing rule. Decisions #49 to #51 and debt D11, D12 recorded. Next: T04 in a new session (HANDOFF.md).
 
+## Reviews, briefs and login spec (Claude, 18 Dec 2026 evening)
+- PR #20 merged: T04 review record, T05 and Google/login-polish briefs, login screen spec, decisions #53 to #58, `expo-haptics` ~58.0.8 pin. Docs only; hygiene check passed, CI green.
+- PR #17 (T04): NOT ACCEPTED YET on head 650458c, three fixes required. PR #15 (CX1): ACCEPT, needs Sathvik for the CI change. PR #19 (CX2): ACCEPT as partial. Re-run by Claude: CX1 ruff, format, mypy, pip-audit clean; CX2 unit tests 6/6 with a negative control. NOT RUN locally: CX1 database tests, container smoke, PR #17 tests.
+- Login polish tests (local branch `test/login-polish-spec`, not pushed): 31 login, 10 hygiene, 13 platform, 6 token tests added on top of PR #17 head; existing suites 64/64; the new failures are expected spec gaps. Observation: one run of the existing suites showed 5 failures while another Jest process ran; two clean reruns passed 64/64 (cause not proven).
+- Decision #59: logo deferred; the login keeps a placeholder slot.
+
