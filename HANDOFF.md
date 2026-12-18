@@ -24,16 +24,16 @@
 6. Django must only verify tokens (public key from JWKS); it never issues them or holds the signing key.
 
 ### First thing a Claude session does after `/resume-development`
-1. `git fetch`, then look for a **"Review request (builder to Claude)"** section at the top of this file and for open draft PRs (`gh pr list`). If one exists, **review it first**, following docs/briefs/REVIEW-CHECKLIST.md, before starting any new work. Claude's usage is limited: verify, do not re-derive.
+1. `git fetch`, then read **docs/reports/ANTIGRAVITY.md** and **docs/reports/CODEX.md** (any section marked READY FOR REVIEW or BLOCKED) and list open draft PRs (`gh pr list`). If one exists, **review it first**, following docs/briefs/REVIEW-CHECKLIST.md, before starting any new work. Claude's usage is limited: verify, do not re-derive.
 2. If nothing is waiting, continue the next task using the division of work in docs/briefs/README.md (Claude writes the T05 and T06 tests and the row-level-security SQL; Antigravity builds the rest from briefs).
-3. Builders (Antigravity) are started with the launch prompt in docs/briefs/README.md, which gives them this same context.
+3. Two builders run in parallel: Antigravity (lane A, T04) and Codex (lane B, CX1 to CX4), each started with its launch prompt in docs/briefs/README.md. Each writes only its own report file. Review lane by lane, merge independent PRs, then update HANDOFF.md, PROGRESS.md and TECH-DEBT.md yourself.
 
 ### Not run yet, and which task owns it
 | Item | Owner |
 |---|---|
 | Load and p95 tests, per-tenant concurrency | T32 |
-| Backup and restore drill (PITR), signed release, store submission | M7 deployment tasks (T24 onward) |
-| Cold-start and first-request measurement (D11) | add to the Compose job at T04, targets at T32 |
+| Backup and restore drill (PITR), signed release, store submission | local dump/restore drill is Codex CX3; PITR, signed release, store submission stay M7 (T24 onward) |
+| Cold-start and first-request measurement (D11) | Codex CX2 measures; targets at T32 |
 | Azure PostgreSQL compatibility (D12) | T24, after Sathvik approves the cost |
 | Real sample data from Mama | T12, after a privacy review; until then everything is synthetic |
 | Physical-device and screen-reader tests | T03 acceptance once Mama answers D6 |

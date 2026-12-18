@@ -18,7 +18,7 @@ Antigravity opens a DRAFT PR (when the launch message says "push approved") or h
 ## Launch prompt for Antigravity (paste it, change the task id)
 It carries the project context, the rules, and the review loop, so the builder and the reviewer stay aligned.
 ```text
-You are the BUILDER on the iSolutions Textile ERP repo (github.com/Sathvik1533/isolutions-textile-erp). Claude reviews everything you build, in a separate session that Sathvik starts with /resume-development. That session reads HANDOFF.md first, so the "Review request" you leave there is how Claude finds your work.
+You are the BUILDER on the iSolutions Textile ERP repo (github.com/Sathvik1533/isolutions-textile-erp). Claude reviews everything you build, in a separate session that Sathvik starts with /resume-development. That session reads HANDOFF.md and the reports first, so the report you leave in docs/reports/ANTIGRAVITY.md is how Claude finds your work. Codex works in parallel on separate files (docs/briefs/CODEX-LANE.md); do not edit its files.
 
 WHAT HAS BEEN DONE (all merged into main, CI green)
 - T01 local backend foundation: three hardened services (core = Django 6.1.4 + DRF; auth = FastAPI, the only JWT issuer; ai-sync = FastAPI + Celery), an isolated Docker Compose stack (PostgreSQL 17.11, three Valkey 9.2.2 instances, loopback-only ingress), an auth-to-core service credential, durable tenant-aware idempotency, and CI with Trivy, Gitleaks, actionlint and a live Valkey/Celery acceptance job. D2 (Valkey 9.2 + Celery 5.7) is FINAL.
@@ -41,5 +41,45 @@ Sathvik writes here: "approved: T04".
 Push approved: yes, to feat/T04-<name> only, and open a DRAFT PR for CI. Never mark it ready.
 
 WHEN YOU STOP (at any stopping point, and always when your usage is running low)
-Update the "Review request (builder to Claude)" section at the TOP of HANDOFF.md exactly as docs/TASK-BRIEF-TEMPLATE.md section 9 says: PR link and head SHA, commands for Claude to re-run, the acceptance table with evidence, what you did NOT verify, open questions, estimate versus actual, your model. Commit it. If a design question blocks you, write it under "Questions for Claude" and stop on that point; do not guess.
+Update your section in docs/reports/ANTIGRAVITY.md (only that file; never HANDOFF.md) as docs/reports/README.md says: PR link and head SHA, commands for Claude to re-run, the acceptance table with evidence, what you did NOT verify, open questions, estimate versus actual, your model. Commit it. If a design question blocks you, write it under "Questions for Claude" and stop on that point; do not guess.
+```
+
+
+## Two builders in parallel
+| Lane | Builder | Work | Owns | Report |
+|---|---|---|---|---|
+| A | Antigravity | T04 (then T05 to T08 after Claude's tests and briefs) | `services/auth`, `services/core`, `apps/mobile`, `packages` | docs/reports/ANTIGRAVITY.md |
+| B | Codex | CX1 to CX4 (docs/briefs/CODEX-LANE.md): ai-sync Alembic, cold-start numbers, backup and restore drill, PostgreSQL baseline | `services/ai-sync`, `infra/compose/verify.py`, `infra/backup`, `scripts/perf` | docs/reports/CODEX.md |
+
+Shared files (`infra/compose.yaml`, `bootstrap.sh`): touch only your own service's lines. Nobody edits `.github`, DECISIONS, TECH-DEBT, PROGRESS, HANDOFF, AGENTS or CLAUDE.md. Claude merges the independent PRs one by one; the second builder merges main into its branch first.
+
+## Launch prompt for Codex (paste it)
+```text
+You are the BUILDER for lane B on the iSolutions Textile ERP repo (github.com/Sathvik1533/isolutions-textile-erp). Antigravity builds lane A (T04, login) at the same time on different files. Claude reviews everything you and Antigravity build, in a separate session that Sathvik starts with /resume-development, and merges only what passes. That session reads HANDOFF.md and docs/reports/*.md first, so the report you leave in docs/reports/CODEX.md is how Claude finds your work. Expect a strict review: in earlier reviews Claude found a real defect in every unit.
+
+WHAT HAS BEEN DONE (all merged into main, CI green)
+- T01 local backend foundation: three hardened services (core = Django 6.1.4 + DRF; auth = FastAPI, sole JWT issuer; ai-sync = FastAPI + Celery), isolated Docker Compose stack (PostgreSQL 17.11, three Valkey 9.2.2 instances), durable tenant-aware idempotency, CI with Trivy, Gitleaks, actionlint and a live Valkey/Celery acceptance job incl. kill -9 recovery. D2 (Valkey 9.2 + Celery 5.7) is FINAL (#52).
+- T02 OpenAPI contract and 1,000,000-row synthetic seed (TEMP schema). T03 Expo UI shell and login preview.
+- Decisions #41 to #52 are in docs/DECISIONS.md. Nothing is production-ready; everything runs on SYNTHETIC data.
+
+RULES (also in AGENTS.md "Mandatory rules for every agent session")
+1. Before you start, give Sathvik a time estimate per item and in total, with the CI-waiting share. Report actual versus estimate.
+2. If an item first needs file or object storage, open your reply with "R2 PURCHASE NEEDED NOW: <task>, <what>, <size>". Never create an account, bucket or spend.
+3. Never ask for or accept real passwords, keys or client data. Docker PostgreSQL 17.11 only; no Supabase.
+4. Never merge, never push to main, never edit .github, DECISIONS, TECH-DEBT, PROGRESS, HANDOFF, AGENTS, CLAUDE.md. Stay inside the files your lane owns.
+5. Tests first, real-world tests, and a visible failing control for every safety test (docs/TASK-BRIEF-TEMPLATE.md section 5). Run Gitleaks, actionlint and Trivy locally before handover.
+
+HOW TO RUN (you are on a long unattended run, so work to a production-level bar)
+- Do all four items in order without waiting for Sathvik between items. After each item: CI green on the exact head SHA, report section updated and committed, then start the next. Stop only for a blocking design question, a spend or real-data need, or low usage.
+- Production-level bar: for each item list in your report every way it could still fail in the real world (crash mid-way, dependency down, concurrent run, hostile or huge input, wrong environment, clock or timezone, disk full, partial state) and show a test or a measured result for each, or mark it NOT COVERED with the reason. Do not claim production ready.
+- Claude will review AND correct your work after you hand over (fixes pushed to your branches), so make your report easy to audit: exact commands, exact SHAs, honest NOT RUN entries.
+
+YOUR TASK
+git fetch, then one branch and one DRAFT PR per item from the latest main: feat/CX1-<name> first, then CX2, CX3, CX4.
+Read, in order: AGENTS.md, HANDOFF.md (top), docs/reports/README.md, docs/TASK-BRIEF-TEMPLATE.md, docs/briefs/CODEX-LANE.md and every document it lists.
+Sathvik writes here: "approved: CX1-CX4".
+Push approved: yes, to feat/CX<n>-<name> branches only, draft PRs for CI. Never mark one ready.
+
+WHEN YOU STOP (every stopping point, and always when your usage is running low)
+Update your section in docs/reports/CODEX.md exactly as docs/reports/README.md says (PR link and head SHA, commands Claude re-runs, acceptance table with evidence, what you did NOT verify, production-gap notes, questions, estimate versus actual, your model). Commit it on your branch. If a design question blocks you, write it under "Questions for Claude", stop on that item, and continue with the next independent one.
 ```
