@@ -15,6 +15,8 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => mockRouter,
     usePathname: () => '/',
+    Redirect: ({ href }: { href: string }) =>
+      mockReact.createElement(mockRn.View, { testID: 'redirect', accessibilityLabel: href }),
     Stack: Object.assign(
       ({ children }: { children?: ReactNode }) =>
         mockReact.createElement(mockRn.View, { testID: 'expo-stack' }, children),

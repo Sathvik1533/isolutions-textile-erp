@@ -21,6 +21,10 @@ import { TextField, type TextFieldRef } from '@/components/TextField';
 import { isPreviewBuild } from '@/auth/previewMode';
 import { useTheme } from '@/theme/ThemeContext';
 
+// TEMP limits so a huge paste cannot freeze the screen. T04 replaces them with the ERP verifier's real rules.
+const USERNAME_MAX_LENGTH = 64;
+const PASSWORD_MAX_LENGTH = 128;
+
 type LoginBannerState =
   | { readonly kind: 'none' }
   | {
@@ -293,6 +297,7 @@ export default function LoginScreen() {
                 autoCorrect={false}
                 autoComplete="username"
                 textContentType="username"
+                maxLength={USERNAME_MAX_LENGTH}
                 returnKeyType="next"
                 editable={!isSubmitting}
                 onSubmitEditing={() => passwordRef.current?.focus()}
@@ -317,6 +322,7 @@ export default function LoginScreen() {
                 autoCorrect={false}
                 autoComplete="current-password"
                 textContentType="password"
+                maxLength={PASSWORD_MAX_LENGTH}
                 returnKeyType="done"
                 editable={!isSubmitting}
                 onSubmitEditing={handleSignIn}
