@@ -1,13 +1,25 @@
 """PostgreSQL helpers for ai-sync: schema initialization (migrator role) and bounded readiness ping."""
 
 import os
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 import psycopg
 
 DB_CONNECT_TIMEOUT_SECONDS = 2
 READY_STATEMENT_TIMEOUT_MS = 1500
 
-HEAD_REVISION = "0001"
+
+def migration_config() -> "Config":
+    from pathlib import Path
+
+    from alembic.config import Config
+
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    return config
 
 
 class SchemaVersionError(RuntimeError):
@@ -24,19 +36,18 @@ def schema_revision(database_url: str) -> str | None:
 
 
 def require_schema_head(database_url: str) -> None:
-    if schema_revision(database_url) != HEAD_REVISION:
+    from alembic.script import ScriptDirectory
+
+    expected = ScriptDirectory.from_config(migration_config()).get_current_head()
+    if expected is None or schema_revision(database_url) != expected:
         raise SchemaVersionError("Database migration required: ai-sync schema is not at head")
 
 
 def ensure_schema(database_url: str) -> None:
     """Run versioned migrations using the separately supplied owner credential."""
-    from pathlib import Path
-
     from alembic import command
-    from alembic.config import Config
 
-    config = Config()
-    config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    config = migration_config()
     config.attributes["database_url"] = database_url
     command.upgrade(config, "head")
 

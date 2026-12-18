@@ -18,17 +18,11 @@ SCHEMA_SQL: tuple[LiteralString, ...] = (
         PRIMARY KEY (tenant_id, task_name, idempotency_key)
     )
     """,
-    # Least privilege (TECH-DEBT D06): the runtime role may only INSERT and SELECT claims. If it could UPDATE or
-    # DELETE them, a bug or a compromise could erase a claim and let a duplicate effect through. Runs as the table
-    # owner on every start, so it also corrects the default privileges that bootstrap.sh grants to new tables.
     """
-    DO $$
-    BEGIN
-        IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'aisync_app') THEN
-            REVOKE UPDATE, DELETE, TRUNCATE ON aisync.idempotency_claims FROM aisync_app;
-        END IF;
-    END
-    $$
+    GRANT SELECT, INSERT ON aisync.idempotency_claims TO aisync_app
+    """,
+    """
+    REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON aisync.idempotency_claims FROM aisync_app
     """,
     """
     CREATE TABLE IF NOT EXISTS aisync.mock_effects (
