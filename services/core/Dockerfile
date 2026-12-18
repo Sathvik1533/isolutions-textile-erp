@@ -10,8 +10,17 @@ WORKDIR /app
 COPY pyproject.toml poetry.lock ./
 # Exactly the locked production dependencies (no dev tools); our own code is copied in the runtime stage.
 RUN poetry install --only main --no-root
+# The app never runs pip. Poetry seeds a copy into the venv; remove it so it cannot ship (and so its vendored libraries are not scanned).
+RUN /app/.venv/bin/python -m pip uninstall -y pip setuptools wheel
 
 FROM ${PYTHON_IMAGE} AS runtime
+# Debian security fixes released after the pinned base image was built (Trivy CRITICAL/HIGH, fix available). This makes
+# the result depend on build day: the digest pins the base, not the patch level. Review the trade-off in docs/PROGRESS.md.
+# pip is removed because the app installs nothing at run time and pip's vendored libraries carried every Python finding.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall -y pip
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
