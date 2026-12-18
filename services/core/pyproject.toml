@@ -72,6 +72,11 @@ module = [
   "core.identity.views",
   "core.identity.migrations.*",
   "core.identity.management.commands.*",
+  "core.orgctx.apps",
+  "core.orgctx.models",
+  "core.orgctx.views",
+  "core.orgctx.migrations.*",
+  "core.orgctx.management.commands.*",
 ]
 disallow_subclassing_any = false
 

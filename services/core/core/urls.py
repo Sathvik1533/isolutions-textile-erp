@@ -2,6 +2,7 @@ from django.urls import path
 
 from core import health
 from core.identity import views as identity_views
+from core.orgctx import views as context_views
 
 handler404 = "core.problems.not_found"
 handler500 = "core.problems.server_error"
@@ -11,6 +12,8 @@ urlpatterns = [
     path("readyz", health.readyz),
     path("api/v1/me", identity_views.MeView.as_view()),
     path("api/v1/sync-status/", identity_views.SyncStatusView.as_view()),
+    path("api/v1/context/options", context_views.ContextOptionsView.as_view()),
+    path("api/v1/context", context_views.ContextView.as_view()),
     path("internal/v1/identity/resolve", identity_views.IdentityResolveView.as_view()),
     path("internal/v1/identity/users/<uuid:user_id>", identity_views.IdentityStateView.as_view()),
     path("internal/v1/identity/events", identity_views.IdentityEventView.as_view()),

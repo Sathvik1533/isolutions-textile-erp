@@ -15,7 +15,7 @@ ALLOWED_HOSTS = _cfg.allowed_hosts
 DATABASES = {"default": _cfg.database}
 
 # Minimal on purpose: no admin, sessions or django.contrib.auth apps (less attack surface).
-INSTALLED_APPS = ["rest_framework", "core.identity"]
+INSTALLED_APPS = ["rest_framework", "core.identity", "core.orgctx"]
 MIDDLEWARE = [
     "core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
