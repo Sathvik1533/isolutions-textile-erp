@@ -13,13 +13,13 @@ import pytest
 from core.contracts import (
     REQUIRED_SNAPSHOT_FIELDS,
     ContractValidationError,
-    main as contracts_main,
     validate_contract_files,
     validate_openapi_contract,
     validate_problem_details,
     validate_snapshot_response,
     validate_temp_fixtures,
 )
+from core.contracts import main as contracts_main
 from core.synthetic_seed import (
     FIXTURE_TENANT_ID,
     query_fixture_parity,
@@ -160,6 +160,16 @@ def test_negative_rejects_non_temp_markers_and_missing_snapshot_fields():
         bad_spec["components"]["schemas"]["SnapshotResponse"]["required"].remove(field)
         with pytest.raises(ContractValidationError, match=field):
             validate_openapi_contract(bad_spec)
+
+    none_items_fixture = copy.deepcopy(fixtures)
+    none_items_fixture["snapshot_response"]["items"] = None
+    with pytest.raises(ContractValidationError, match="items"):
+        validate_temp_fixtures(none_items_fixture)
+
+    missing_items_fixture = copy.deepcopy(fixtures)
+    del missing_items_fixture["snapshot_response"]["items"]
+    with pytest.raises(ContractValidationError, match="items"):
+        validate_temp_fixtures(missing_items_fixture)
 
 
 def test_negative_rejects_534_25_fixture_parity_mismatch():

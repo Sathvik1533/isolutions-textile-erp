@@ -216,6 +216,9 @@ def validate_snapshot_response(payload: Any) -> None:
     if isinstance(permission_epoch, bool) or not isinstance(permission_epoch, int) or permission_epoch < 0:
         raise ContractValidationError("SnapshotResponse.permission_epoch must be an integer >= 0")
 
+    if "items" not in payload or not isinstance(payload["items"], list):
+        raise ContractValidationError("SnapshotResponse.items must be a list")
+
 
 def validate_piece_record(piece: Any, *, index: int) -> Decimal:
     if not isinstance(piece, dict):
@@ -330,6 +333,10 @@ def validate_temp_fixtures(fixtures: dict[str, Any]) -> None:
         if key not in fixtures:
             raise ContractValidationError(f"Fixtures missing required top-level key {key!r}")
 
+    for list_key in ("temp_tenant", "temp_company", "temp_branch", "temp_outlet", "temp_fiscal_year", "temp_user"):
+        if not isinstance(fixtures[list_key], list):
+            raise ContractValidationError(f"Fixtures key {list_key!r} must be a list")
+
     for idx, tenant in enumerate(fixtures["temp_tenant"]):
         validate_opaque_id(tenant.get("tenant_id"), field_name=f"temp_tenant[{idx}].tenant_id")
         validate_code_string(
@@ -432,7 +439,10 @@ def validate_temp_fixtures(fixtures: dict[str, Any]) -> None:
 
     snapshot = fixtures["snapshot_response"]
     validate_snapshot_response(snapshot)
-    for idx, item in enumerate(snapshot.get("items", [])):
+    items = snapshot.get("items")
+    if not isinstance(items, list):
+        raise ContractValidationError("SnapshotResponse.items must be a list")
+    for idx, item in enumerate(items):
         validate_piece_record(item, index=idx)
 
     problems = fixtures["problem_details"]
