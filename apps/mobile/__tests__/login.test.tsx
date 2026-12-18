@@ -40,12 +40,13 @@ async function renderWithProviders(
   ui: React.ReactElement,
   initialMode: 'system' | 'light' | 'dark' = 'light',
 ) {
-  const result = await render(
-    <ThemeProvider initialMode={initialMode}>
-      <AuthProvider>{ui}</AuthProvider>
-    </ThemeProvider>,
-  );
+  let result!: ReturnType<typeof render>;
   await act(async () => {
+    result = render(
+      <ThemeProvider initialMode={initialMode}>
+        <AuthProvider>{ui}</AuthProvider>
+      </ThemeProvider>,
+    );
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -176,6 +177,8 @@ describe('LoginScreen (T04 real authentication + error handling)', () => {
           expires_in: 300,
         }),
       );
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     await waitFor(() => {
@@ -218,7 +221,11 @@ describe('LoginScreen (T04 real authentication + error handling)', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
 
     await fireEvent.changeText(screen.getByTestId('username-input'), 'valid_user');
-    await fireEvent.press(screen.getByLabelText('Try again'));
+    await act(async () => {
+      await fireEvent.press(screen.getByLabelText('Try again'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     await waitFor(() => {
       expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)');
@@ -492,7 +499,11 @@ describe('Authenticated 4-tab shell (T04 Home /api/v1/me + More sign-out)', () =
     await fireEvent.press(screen.getByTestId('more-theme-dark'));
     expect(screen.getByText('Appearance (active: dark)')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId('more-sign-out-button'));
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('more-sign-out-button'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     await waitFor(() => {
       expect(mockRouter.replace).toHaveBeenCalledWith('/');
     });
@@ -509,9 +520,15 @@ describe('Authenticated 4-tab shell (T04 Home /api/v1/me + More sign-out)', () =
         rotationPending: false,
       }),
     );
-    await sessionManager.restoreSession();
+    await act(async () => {
+      await sessionManager.restoreSession();
+    });
 
-    await fireEvent.press(screen.getByTestId('more-sign-out-all-button'));
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('more-sign-out-all-button'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringMatching(/\/api\/v1\/auth\/logout-all$/),
