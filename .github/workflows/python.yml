@@ -48,7 +48,7 @@ jobs:
         service: ${{ fromJSON(needs.detect.outputs.services) }}
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17.11
         env:
           POSTGRES_USER: erp_ci
           POSTGRES_PASSWORD: erp_ci_only
@@ -56,9 +56,9 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U erp_ci" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:7
+        image: valkey/valkey:9.2.2
         ports: ["6379:6379"]
-        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+        options: --health-cmd "valkey-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: ${{ matrix.service }}
@@ -69,8 +69,7 @@ jobs:
       DJANGO_SECRET_KEY: change-me-ci-only
       DJANGO_ALLOWED_HOSTS: localhost,testserver
       SERVICE_TOKEN_FROM_AUTH: change-me-ci-only
-      REDIS_CACHE_URL: redis://localhost:6379/0
-      REDIS_BROKER_URL: redis://localhost:6379/1
+      VALKEY_BROKER_URL: redis://:change-me-ci-only@localhost:6379/1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,7 +106,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17.11
         env:
           POSTGRES_USER: erp_ci
           POSTGRES_PASSWORD: erp_ci_only

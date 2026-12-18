@@ -1,5 +1,10 @@
 # Mobile-first UI design
 Reuse approved Mama visual references in reference/notion-page-blueprint.md and reference/notion-handoff.md; mock data illustrative. Do not impose new palette as final. Candidate muted navy/teal, clean white/neutral surface, clear success/error, accessible contrast and readable numbers; request Mama approval of actual light/dark palettes, logo/typography before final UI styling.
+## Visual direction (DECISIONS #47)
+Mama's reference design is the agreed inspiration: light/neutral surface, large rounded inputs with leading icons, one dark primary button, show/hide password toggle, clear hierarchy (large heading, short subtitle, one primary action). Tailor it to the ERP and apply it consistently on every page. All colours, radii, spacing and type sizes belong in **one design-tokens file** (`packages/design-tokens`, T03); screens never hard-code them, so a palette change is one edit. Do not copy the reference's illustrations, car imagery, "Auto market" branding or its errors (duplicated "Forgot Password?", the "Sing in" typo).
+
+**Login screen, proposed tailoring (pending Mama's confirmation; not decisions):** username and password (ERP verifier, ADR-37), not email; no "Create Account" screen (users come from the ERP directory); no Google or Apple sign-in (not in the approved auth design); no "remember me" (mandatory 15-minute inactivity logout); password reset route to be confirmed with Mama. Release builds must never accept the T03 mock sign-in (it works only when `__DEV__` is true); T04 wires the real login.
+
 ## Navigation and screens
 1. Login: username/password, secure generic errors.
 2. Company selection: dependent Company > Branch > Outlet, FY by company, auto-select unique options, No Company Access + Logout.

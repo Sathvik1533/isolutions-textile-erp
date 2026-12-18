@@ -2,10 +2,12 @@
 
 import json
 import os
+import re
 import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
@@ -21,6 +23,57 @@ COMPOSE = [
     "--profile",
     "full",
 ]
+MEMORY_BUDGET_MIB = 4096.0
+_MEM_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(KiB|MiB|GiB|kB|MB|GB|B)\s*$")
+_MEM_FACTORS_MIB = {
+    "B": 1.0 / (1024.0 * 1024.0),
+    "KiB": 1.0 / 1024.0,
+    "MiB": 1.0,
+    "GiB": 1024.0,
+    "kB": 1000.0 / (1024.0 * 1024.0),
+    "MB": (1000.0 * 1000.0) / (1024.0 * 1024.0),
+    "GB": (1000.0 * 1000.0 * 1000.0) / (1024.0 * 1024.0),
+}
+
+
+def parse_mem_mib(usage: str) -> float:
+    if not isinstance(usage, str) or not usage.strip():
+        raise ValueError(f"Malformed MemUsage string: {usage!r}")
+    parts = usage.split("/")
+    if len(parts) > 2:
+        raise ValueError(f"Malformed MemUsage string: {usage!r}")
+    if len(parts) == 2 and not parts[1].strip():
+        raise ValueError(f"Malformed MemUsage string: {usage!r}")
+    match = _MEM_RE.match(parts[0].strip())
+    if not match:
+        raise ValueError(f"Malformed MemUsage string: {usage!r}")
+    value = float(match.group(1))
+    unit = match.group(2)
+    return value * _MEM_FACTORS_MIB[unit]
+
+
+def evaluate_memory_budget(
+    rows: list[tuple[str, str]],
+    states: dict[str, dict[str, Any]],
+    budget_mib: float = MEMORY_BUDGET_MIB,
+) -> dict[str, float]:
+    assert rows, "No container memory rows reported"
+    for name, state in states.items():
+        restart_count = state["RestartCount"]
+        oom_killed = (
+            state["OOMKilled"] if "OOMKilled" in state else state["State"]["OOMKilled"]
+        )
+        assert not isinstance(restart_count, bool) and restart_count == 0, (
+            f"{name} RestartCount={restart_count}"
+        )
+        assert oom_killed is False, f"{name} OOMKilled={oom_killed}"
+
+    usage_mib = {name: parse_mem_mib(mem_usage) for name, mem_usage in rows}
+    total_mib = sum(usage_mib.values())
+    assert total_mib <= budget_mib, (
+        f"Total memory {total_mib:.2f} MiB exceeds budget {budget_mib:.2f} MiB"
+    )
+    return usage_mib
 
 
 def output(*args: str) -> str:
@@ -81,6 +134,7 @@ def check_stack() -> None:
             service
         )
         assert info["Config"]["StopTimeout"] == 40, service
+        assert info["RestartCount"] == 0 and not info["State"]["OOMKilled"], service
         networks = {"isolutions_default"}
         bindings = host["PortBindings"] or {}
         if service == "proxy":
@@ -92,7 +146,6 @@ def check_stack() -> None:
             assert bindings == expected, service
             assert execute("proxy", "id", "-u") == "101"
             execute("proxy", "nginx", "-t")
-            assert info["RestartCount"] == 0 and not info["State"]["OOMKilled"]
             health_log = info["State"]["Health"]["Log"]
             healthy = next(
                 sample["End"] for sample in health_log if sample["ExitCode"] == 0
@@ -330,9 +383,9 @@ def check_valkey() -> None:
         )
 
 
-def _effect_count(tenant_id: str, key: str) -> int:
+def _query_count(table: str, tenant_id: str, key: str) -> int:
     sql = (
-        "SELECT count(*) FROM aisync.mock_effects "
+        f"SELECT count(*) FROM aisync.{table} "
         f"WHERE tenant_id = '{tenant_id}' AND idempotency_key = '{key}'"
     )
     return int(
@@ -344,6 +397,26 @@ def _effect_count(tenant_id: str, key: str) -> int:
             "sh",
             sql,
         )
+    )
+
+
+def _effect_count(tenant_id: str, key: str) -> int:
+    return _query_count("mock_effects", tenant_id, key)
+
+
+def _claim_count(tenant_id: str, key: str) -> int:
+    return _query_count("idempotency_claims", tenant_id, key)
+
+
+def _wait_worker_log(task_id: str, status_msg: str, timeout: float = 75.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        logs = output(*COMPOSE, "logs", "--no-color", "worker")
+        if any(task_id in line and status_msg in line for line in logs.splitlines()):
+            return
+        time.sleep(1.0)
+    raise AssertionError(
+        f"Expected ({task_id!r}, {status_msg!r}) in worker logs within {timeout}s"
     )
 
 
@@ -361,14 +434,14 @@ def _wait_effect(
 
 
 def check_broker_and_idempotency() -> None:
-    def enqueue(expr: str) -> None:
-        execute(
+    def enqueue(expr: str) -> str:
+        return execute(
             "ai-sync",
             "python",
             "/opt/launch.py",
             "python",
             "-c",
-            f"from aisync.worker import app; from aisync.tasks import mock_ai; app.set_current(); {expr}",
+            f"from aisync.worker import app; from aisync.tasks import mock_ai; app.set_current(); r = {expr}; print(r.id)",
         )
 
     k_dup = f"slice7-dup-{uuid4().hex[:16]}"
@@ -379,18 +452,21 @@ def check_broker_and_idempotency() -> None:
     k_brk = f"slice7-brk-{uuid4().hex[:16]}"
 
     # Queue retry exhaustion early so its ~62s backoff overlaps with the other checks.
-    enqueue(
+    exhaust_id = enqueue(
         f"mock_ai.delay({k_exhaust!r}, 'exhaust', tenant_id='tenant-a', fail_times=10)"
     )
 
     # 1. Task run, duplicate-processing safety, and tenant-aware isolation.
     enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")
     _wait_effect("tenant-a", k_dup, 1)
-    enqueue(f"mock_ai.delay({k_dup!r}, 'run2', tenant_id='tenant-a')")
+    enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")  # same key AND payload: a redelivery
     time.sleep(2)
-    assert _effect_count("tenant-a", k_dup) == 1
+    assert (
+        _effect_count("tenant-a", k_dup) == 1 and _claim_count("tenant-a", k_dup) == 1
+    )
     enqueue(f"mock_ai.delay({k_dup!r}, 'run3', tenant_id='tenant-b')")
     _wait_effect("tenant-b", k_dup, 1)
+    assert _claim_count("tenant-b", k_dup) == 1
 
     # 2. Countdown / ETA.
     enqueue(
@@ -421,7 +497,10 @@ def check_broker_and_idempotency() -> None:
         "60",
         "worker",
     )
-    _wait_effect("tenant-a", k_kill, 1, timeout=25.0)
+    # Recovery takes about visibility_timeout (45 s in CI, 600 s in production) plus one 10 s restore sweep.
+    _wait_effect("tenant-a", k_kill, 1, timeout=150.0)
+    time.sleep(12)  # one more sweep: a duplicate redelivery would show up as a second effect
+    assert _effect_count("tenant-a", k_kill) == 1 and _claim_count("tenant-a", k_kill) == 1
 
     # 5. Broker restart preserves queued task (AOF + noeviction).
     output(*COMPOSE, "stop", "worker")
@@ -438,19 +517,66 @@ def check_broker_and_idempotency() -> None:
         "worker",
     )
     _wait_effect("tenant-a", k_brk, 1, timeout=25.0)
+    _wait_worker_log(exhaust_id, "task failed", timeout=75.0)
     assert _effect_count("tenant-a", k_exhaust) == 0
+    assert _claim_count("tenant-a", k_exhaust) == 0
     print(
         "Valkey 9.2.2 + Celery 5.7.0 acceptance (run, dedup, tenant, ETA, retry, exhaustion, kill -9, broker restart) passed."
     )
 
 
+def measure_memory(stage: str) -> dict[str, float]:
+    cids = [c for c in output(*COMPOSE, "ps", "-q").splitlines() if c]
+    assert cids, f"No running Compose containers found for {stage}"
+    stats_raw = output(
+        "docker",
+        "stats",
+        "--no-stream",
+        "--format",
+        r"{{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}",
+        *cids,
+    )
+    table_rows: list[tuple[str, str, str, str]] = []
+    for line in stats_raw.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) != 4:
+            raise ValueError(f"Malformed docker stats row: {line!r}")
+        table_rows.append((parts[0], parts[1], parts[2], parts[3]))
+
+    inspect_raw = output("docker", "inspect", *cids)
+    states = {
+        info["Name"].lstrip("/"): {
+            "RestartCount": info["RestartCount"],
+            "OOMKilled": info["State"]["OOMKilled"],
+        }
+        for info in json.loads(inspect_raw)
+    }
+    usage_mib = evaluate_memory_budget(
+        [(name, mem_usage) for name, mem_usage, _, _ in table_rows],
+        states,
+        budget_mib=MEMORY_BUDGET_MIB,
+    )
+    total_mib = sum(usage_mib.values())
+    print(f"=== Compose memory ({stage}) ===")
+    for name, mem_usage, mem_perc, pids in table_rows:
+        print(
+            f"  {name:24s}  {usage_mib[name]:7.2f} MiB  ({mem_usage})  {mem_perc}  PIDs={pids}"
+        )
+    print(f"Total ({stage}): {total_mib:.2f} MiB / {MEMORY_BUDGET_MIB:.1f} MiB budget")
+    return usage_mib
+
+
 if __name__ == "__main__":
     check_stack()
+    measure_memory("idle")
     check_routes()
     check_egress()
     check_roles()
     check_valkey()
     check_broker_and_idempotency()
+    measure_memory("after light load")
     proxy_id = output(*COMPOSE, "ps", "-q", "proxy")
     print(
         "Proxy memory after light probe traffic:",

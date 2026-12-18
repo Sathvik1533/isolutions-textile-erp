@@ -13,8 +13,8 @@ from celery import shared_task
 from celery.signals import task_failure, task_postrun, task_prerun, task_retry
 
 from aisync.celery_app import MAX_RETRIES, RETRY_BACKOFF_MAX_SECONDS
-from aisync.config import read_config
-from aisync.idempotency import claim_and_record_effect, require_idempotency_key, require_tenant_id
+from aisync.config import LOCAL_ENVS, read_config
+from aisync.idempotency import claim_and_record_effect, payload_hash, require_idempotency_key, require_tenant_id
 from aisync.jsonlog import request_id_var
 
 log = logging.getLogger("aisync.task")
@@ -41,24 +41,30 @@ def mock_ai(
     self: Any,
     idempotency_key: str,
     text: str,
-    tenant_id: str = "default",
+    tenant_id: str,
     fail_times: int = 0,
     sleep_seconds: float = 0.0,
 ) -> bool:
-    """Deterministic stand-in for an AI call with durable tenant-aware idempotency in PostgreSQL."""
-    del text  # validated/unused in mock mode; never logged
+    """Deterministic stand-in for an AI call with durable tenant-aware idempotency in PostgreSQL.
+
+    tenant_id has NO default: a missing tenant must fail loudly, never share a "default" tenant (DECISIONS #43).
+    fail_times and sleep_seconds are failure-injection knobs for the Compose acceptance tests only.
+    """
     require_idempotency_key(idempotency_key)  # ValueError is not retried: bad input never succeeds on retry
     require_tenant_id(tenant_id)
+    cfg = read_config(os.environ)
+    if (fail_times or sleep_seconds) and cfg.app_env not in LOCAL_ENVS:
+        raise ValueError("fail_times and sleep_seconds are test-only parameters, disabled outside local and ci")
     if sleep_seconds > 0:
         time.sleep(min(sleep_seconds, 10.0))
     if self.request.retries < fail_times:
         raise TransientError("simulated transient failure")
-    cfg = read_config(os.environ)
     return claim_and_record_effect(
         cfg.database_url,
         tenant_id=tenant_id,
         task_name="aisync.mock_ai",
         idempotency_key=idempotency_key,
+        payload_hash=payload_hash(text),  # the text itself is never stored or logged, only its hash
     )
 
 

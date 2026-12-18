@@ -2,3 +2,12 @@
 # 18 Dec 2026 (Claude, T01 slice 2): the literal class name "Ed25519PrivateKey" in a list of FORBIDDEN strings.
 # The test asserts Django source never mentions signing material (ADR-37); it is not a key.
 0d136d7f30bff7419214cd7fdef7ff5a3444c781:services/core/tests/test_boundaries.py:generic-api-key:6
+# 18 Dec 2026 (Claude review of T01 slices 7-10): synthetic idempotency keys in services/ai-sync/tests/test_idempotency.py,
+# flagged by generic-api-key in earlier commits of PR 6. They are test strings, not credentials. The file now uses
+# low-entropy keys, so nothing new triggers; these fingerprints only cover history that cannot be rewritten
+# without a force-push.
+a9b5cdb94be3188353d051affd96cb875aaaa72c:services/ai-sync/tests/test_idempotency.py:generic-api-key:22
+932c00f8781f45b9d4fd89543c2bbe8dd3786ab3:services/ai-sync/tests/test_idempotency.py:generic-api-key:22
+88bce47013e914aab154750faea096596cdac417:services/ai-sync/tests/test_idempotency.py:generic-api-key:90
+88bce47013e914aab154750faea096596cdac417:services/ai-sync/tests/test_idempotency.py:generic-api-key:106
+88bce47013e914aab154750faea096596cdac417:services/ai-sync/tests/test_idempotency.py:generic-api-key:123
