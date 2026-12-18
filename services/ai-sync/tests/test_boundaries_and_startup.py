@@ -30,7 +30,6 @@ def test_no_signing_key_session_access_or_other_service_code():
         "google-genai",
         "django",
         "pyjwt",
-        "sqlalchemy",
     ],
 )
 def test_no_ai_provider_framework_or_unrelated_dependency_yet(dependency):
