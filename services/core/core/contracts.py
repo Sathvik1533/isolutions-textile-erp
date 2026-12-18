@@ -11,14 +11,21 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-DECIMAL_STRING_RE = re.compile(r"^-?\d+\.\d{2,}$")
-UTC_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$")
-CODE_STRING_RE = re.compile(r"^[0-9A-Za-z-]+$")
-LEADING_ZERO_CODE_RE = re.compile(r"^0[0-9A-Za-z-]+$")
+# Real-world input rules (review of T02, 18 Dec 2026).
+# ASCII digits only: Python's \d also matches Gujarati, Devanagari and Arabic-Indic digits, and a regional keyboard in
+# Surat produces exactly those. Always fullmatch: "$" accepts a trailing newline. Sizes are bounded so one request
+# cannot carry a million-digit number or a 100 KB identifier.
+DECIMAL_STRING_RE = re.compile(r"-?[0-9]{1,15}\.[0-9]{2,6}")
+# Opaque ID: 4 to 64 characters; no spaces, slashes, newlines or control characters.
+OPAQUE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{3,63}")
+UTC_TIMESTAMP_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z")
+CODE_STRING_RE = re.compile(r"[0-9A-Za-z-]{1,32}")
+LEADING_ZERO_CODE_RE = re.compile(r"0[0-9A-Za-z-]+")
 
 PLATFORM_SCHEMAS: frozenset[str] = frozenset({"ProblemDetails", "HealthStatus", "ReadyStatus"})
 
@@ -114,16 +121,20 @@ class ContractValidationError(ValueError):
 
 
 def validate_opaque_id(value: Any, *, field_name: str = "id") -> str:
-    if not isinstance(value, str) or len(value.strip()) < 4:
-        raise ContractValidationError(f"{field_name} must be a non-empty opaque string ID (min length 4)")
+    if not isinstance(value, str) or not OPAQUE_ID_RE.fullmatch(value):
+        raise ContractValidationError(
+            f"{field_name} must be an opaque ID of 4 to 64 letters, digits, dot, dash, colon or underscore"
+        )
     return value
 
 
 def validate_decimal_string(value: Any, *, field_name: str = "amount") -> Decimal:
     if isinstance(value, bool | int | float) or not isinstance(value, str):
         raise ContractValidationError(f"{field_name} must be a decimal string, never a JSON number")
-    if not DECIMAL_STRING_RE.match(value):
-        raise ContractValidationError(f"{field_name}={value!r} must match decimal string pattern ^-?\\d+\\.\\d{{2,}}$")
+    if not DECIMAL_STRING_RE.fullmatch(value):
+        raise ContractValidationError(
+            f"{field_name}={value!r} must be ASCII digits with 2 to 6 decimals and at most 15 integer digits"
+        )
     try:
         return Decimal(value)
     except InvalidOperation as exc:
@@ -133,16 +144,20 @@ def validate_decimal_string(value: Any, *, field_name: str = "amount") -> Decima
 def validate_code_string(value: Any, *, field_name: str = "code", require_leading_zero: bool = False) -> str:
     if isinstance(value, bool | int | float) or not isinstance(value, str):
         raise ContractValidationError(f"{field_name} must be a string preserving leading zeros")
-    if not CODE_STRING_RE.match(value):
+    if not CODE_STRING_RE.fullmatch(value):
         raise ContractValidationError(f"{field_name}={value!r} contains invalid code characters")
-    if require_leading_zero and not LEADING_ZERO_CODE_RE.match(value):
+    if require_leading_zero and not LEADING_ZERO_CODE_RE.fullmatch(value):
         raise ContractValidationError(f"{field_name}={value!r} must preserve a leading zero")
     return value
 
 
 def validate_utc_timestamp(value: Any, *, field_name: str = "timestamp") -> str:
-    if not isinstance(value, str) or not UTC_TIMESTAMP_RE.match(value):
+    if not isinstance(value, str) or not UTC_TIMESTAMP_RE.fullmatch(value):
         raise ContractValidationError(f"{field_name}={value!r} must be a UTC ISO-8601 timestamp ending in Z")
+    try:
+        datetime.strptime(value[:19], "%Y-%m-%dT%H:%M:%S")  # the shape is right; is it a real date and time?
+    except ValueError:
+        raise ContractValidationError(f"{field_name}={value!r} is not a real calendar date and time") from None
     return value
 
 

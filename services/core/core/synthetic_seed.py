@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 import psycopg
 
-from core.contracts import EXPECTED_FIVE_PIECES
+from core.contracts import EXPECTED_FIVE_PIECES, validate_opaque_id
 
 SCHEMA_NAME = "temp_synthetic"
 # The seed DROPs and recreates SCHEMA_NAME. Only a developer machine or CI may run it (TECH-DEBT D08).
@@ -232,9 +232,8 @@ class SeedReport:
 
 
 def require_tenant_id(tenant_id: str | None) -> str:
-    if not isinstance(tenant_id, str) or not tenant_id.strip():
-        raise ValueError("tenant_id is required and must be a non-empty string")
-    return tenant_id
+    # The contract's own ID rule, so a hostile or malformed tenant id is refused at the boundary and never reaches SQL.
+    return validate_opaque_id(tenant_id, field_name="tenant_id")
 
 
 def allocate_tenant_counts(row_count: int) -> list[int]:

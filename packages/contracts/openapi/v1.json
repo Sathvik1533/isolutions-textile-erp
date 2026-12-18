@@ -976,27 +976,28 @@
         "type": "string",
         "x-temp-schema": true,
         "description": "TEMP canonical decimal string for quantities and monetary amounts (never JSON number).",
-        "pattern": "^-?\\d+\\.\\d{2,}$"
+        "pattern": "^-?[0-9]{1,15}\\.[0-9]{2,6}$"
       },
       "CodeString": {
         "type": "string",
         "x-temp-schema": true,
         "description": "TEMP preserved leading-zero string code.",
         "minLength": 1,
-        "pattern": "^[0-9A-Za-z-]+$"
+        "pattern": "^[0-9A-Za-z-]{1,32}$"
       },
       "UtcTimestamp": {
         "type": "string",
         "x-temp-schema": true,
         "description": "TEMP UTC ISO-8601 timestamp ending in Z.",
-        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?Z$"
       },
       "OpaqueId": {
         "type": "string",
         "x-temp-schema": true,
         "description": "TEMP stable opaque string identifier.",
         "minLength": 4,
-        "maxLength": 128
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{3,63}$"
       },
       "TempTenant": {
         "type": "object",
