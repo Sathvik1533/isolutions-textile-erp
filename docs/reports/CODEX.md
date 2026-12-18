@@ -24,7 +24,7 @@ Owner: Codex only. Format and rules: [README.md](README.md). Newest section on t
 - **NOT COVERED / production gaps:** physical disk full; machine/DB-server power loss (client kill and server connection termination covered); clock jumps (migration has no time-based decisions); exhaustive hostile or huge DSN inputs (missing config and malformed revision controls covered). Legacy validation checks columns/defaults/constraints, not every possible index, trigger or ownership discrepancy. Migration use of IF NOT EXISTS is guarded by that shape validation. A manual hostile DBA can still alter schema or grants after a version is stamped. No production-readiness claim.
 - **Local resources:** one image built at a time; smoke PG384MiB/API256MiB, no DB port published, cleanup verified. Mac free memory 33–37%; other lane containers untouched. Smoke refusal now has a ten-second observation bound even if the gate regresses. Original checkout's dirty work preserved.
 - **Questions for Claude:** none blocking; workflow setup is resolved by Claude commits. Review the actual head and this report before merge. R2/spend/real data: none needed.
-- **Next:** finish checking the report/harness head CI, then CX2. CX2–CX4 approved and queued.
+- **Next:** the a15f962 report/harness head passed all14 checks. CX2 proceeded on PR19. This final follow-up makes DeprecationWarning fatal in ai-sync pytest settings, so the existing real-DB CI job also verifies that required mode. Verify this newest head before accepting CX1. CX2–CX4 approved and queued.
 
 ### Cross-lane request for Claude
 

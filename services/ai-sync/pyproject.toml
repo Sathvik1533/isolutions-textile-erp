@@ -27,6 +27,7 @@ mypy = "^2.5.0"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["error::DeprecationWarning"]
 addopts = "-p no:cacheprovider"
 
 [tool.ruff]
