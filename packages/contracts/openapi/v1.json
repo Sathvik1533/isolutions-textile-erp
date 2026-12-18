@@ -1,0 +1,1627 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "iSolutions Textile ERP Canonical API (TEMP)",
+    "version": "1.0.0-temp",
+    "description": "TEMP canonical API v1 contract per ADR-05 and docs/API-SCHEMA-CONTRACT.md. All business schemas are temporary synthetic contracts pending desktop/website schema signoff.",
+    "x-temp-contract": true
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:18000",
+      "description": "Local loopback compose proxy"
+    }
+  ],
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "authLogin",
+        "summary": "Authenticate user via FastAPI auth service and ERP verifier (TEMP)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuthLoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Issued EdDSA access token and opaque refresh token",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthTokenResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "429": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "authRefresh",
+        "summary": "Rotate single-use opaque refresh token (TEMP)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuthRefreshRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated access and refresh tokens",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthTokenResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "authLogout",
+        "summary": "Revoke current device session or all user sessions (TEMP)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuthLogoutRequest" }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Session revoked",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/contexts": {
+      "get": {
+        "operationId": "listContexts",
+        "summary": "List authorized company, branch, outlet, and fiscal-year contexts for the authenticated tenant (TEMP)",
+        "responses": {
+          "200": {
+            "description": "Authorized hierarchical contexts",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContextListResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/contexts/select": {
+      "post": {
+        "operationId": "selectContext",
+        "summary": "Select active company, branch, outlet, and fiscal-year context (TEMP)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ContextSelectRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validated active context selection",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ContextSelection" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports": {
+      "get": {
+        "operationId": "listReports",
+        "summary": "List authorized report catalogue for current context (TEMP)",
+        "responses": {
+          "200": {
+            "description": "Authorized report summaries",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReportCatalogueResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/manifest": {
+      "get": {
+        "operationId": "getReportManifest",
+        "summary": "Fetch versioned report manifest including columns, filters, group dimensions, and output permissions (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versioned report manifest",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReportManifest" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/search": {
+      "post": {
+        "operationId": "searchReport",
+        "summary": "Execute manual report search and create a bounded ordered snapshot (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReportSearchRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Initial snapshot response with manifest version, query context, watermark, summary, opaque cursor, and permission epoch",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/snapshots/{id}/page": {
+      "post": {
+        "operationId": "pageSnapshot",
+        "summary": "Fetch next or previous page within an authorized snapshot using opaque cursor (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SnapshotPageRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Snapshot page response",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/snapshots/{id}/drill": {
+      "post": {
+        "operationId": "drillSnapshot",
+        "summary": "Drill into nested piece-level records within an authorized snapshot (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SnapshotDrillRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Snapshot drill response",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/snapshots/{id}/group": {
+      "post": {
+        "operationId": "groupSnapshot",
+        "summary": "Dynamically group an authorized snapshot across manifest dimensions with exact decimal totals (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SnapshotGroupRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grouped snapshot response",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/snapshots/{id}/exports": {
+      "post": {
+        "operationId": "exportSnapshot",
+        "summary": "Queue Excel, PDF, or Print export job for an authorized snapshot (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SnapshotExportRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted async export task",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AiTaskStatus" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/preferences": {
+      "get": {
+        "operationId": "getPreferences",
+        "summary": "Get per-user grid and report UI preferences (TEMP)",
+        "responses": {
+          "200": {
+            "description": "User preferences",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserPreferences" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" }
+        }
+      },
+      "patch": {
+        "operationId": "updatePreferences",
+        "summary": "Update per-user grid or report UI preferences (TEMP)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserPreferences" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user preferences",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserPreferences" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/admin/activity": {
+      "get": {
+        "operationId": "listAdminActivity",
+        "summary": "List tenant-scoped authorized admin monitoring activity (TEMP)",
+        "responses": {
+          "200": {
+            "description": "Admin activity feed",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminActivityResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/communication/settings": {
+      "get": {
+        "operationId": "getCommunicationSettings",
+        "summary": "Get tenant/company communication channel settings (TEMP)",
+        "responses": {
+          "200": {
+            "description": "Communication settings",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CommunicationSettings" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      },
+      "patch": {
+        "operationId": "updateCommunicationSettings",
+        "summary": "Update tenant/company communication channel settings with audit (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CommunicationSettings" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated communication settings",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CommunicationSettings" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/communication/audit": {
+      "get": {
+        "operationId": "listCommunicationAudit",
+        "summary": "Query communication audit history with manual Search semantics (TEMP)",
+        "responses": {
+          "200": {
+            "description": "Communication audit entries",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CommunicationAuditResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/ai/tasks": {
+      "post": {
+        "operationId": "createAiTask",
+        "summary": "Submit bounded async AI assistant task returning HTTP 202 and task ID (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AiTaskRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "AI task accepted",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AiTaskStatus" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "429": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/ai/tasks/{id}": {
+      "get": {
+        "operationId": "getAiTask",
+        "summary": "Poll status and verified citations of an async AI task (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "AI task status",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AiTaskStatus" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/smart-entry/drafts": {
+      "post": {
+        "operationId": "createSmartEntryDraft",
+        "summary": "Stage a Smart Entry draft for human review before ERP export (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SmartEntryDraftRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Staged Smart Entry draft",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmartEntryDraft" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/smart-entry/{id}/approve": {
+      "post": {
+        "operationId": "approveSmartEntryDraft",
+        "summary": "Approve a staged Smart Entry draft after explicit human review (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SmartEntryDecisionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved Smart Entry draft",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmartEntryDraft" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/smart-entry/{id}/export": {
+      "post": {
+        "operationId": "exportSmartEntryDraft",
+        "summary": "Queue approved Smart Entry draft for ERP sync export (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SmartEntryDecisionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Export command queued",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmartEntryDraft" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/billing/wallet": {
+      "get": {
+        "operationId": "getBillingWallet",
+        "summary": "Read tenant credit wallet balance and reservation ledger summary (TEMP)",
+        "responses": {
+          "200": {
+            "description": "Tenant wallet summary",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BillingWallet" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/billing/webhooks": {
+      "post": {
+        "operationId": "ingestBillingWebhook",
+        "summary": "Verify and process billing provider webhook idempotently (TEMP)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BillingWebhookEvent" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook acknowledged",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BillingWebhookAck" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/sync/v1/events": {
+      "post": {
+        "operationId": "ingestSyncEvents",
+        "summary": "Ingest idempotent desktop ERP connector change-tracking event batch (TEMP)",
+        "security": [
+          { "SiteCredential": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SyncEventBatch" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Sync event batch accepted",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SyncEventAck" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/sync/v1/commands": {
+      "get": {
+        "operationId": "pollSyncCommands",
+        "summary": "Poll pending site-scoped commands for desktop ERP connector (TEMP)",
+        "security": [
+          { "SiteCredential": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending sync commands",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SyncCommandList" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" }
+        }
+      },
+      "post": {
+        "operationId": "ackSyncCommand",
+        "summary": "Submit or acknowledge a desktop ERP sync command (TEMP)",
+        "security": [
+          { "SiteCredential": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SyncCommandAckRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command state updated",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SyncCommand" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "summary": "Process liveness probe (database-free)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service alive",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthStatus" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz",
+        "summary": "Dependency readiness probe",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service ready",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReadyStatus" }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReadyStatus" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "EdDSA JWT"
+      },
+      "SiteCredential": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "EdDSA Site JWT (aud=isolutions-sync)"
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "Correlation request identifier echoed across services",
+        "schema": { "type": "string", "minLength": 1 }
+      },
+      "PermissionEpoch": {
+        "description": "Authoritative tenant permission epoch integer",
+        "schema": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "parameters": {
+      "ResourceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "minLength": 1 }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string", "minLength": 8, "maxLength": 128 }
+      }
+    },
+    "responses": {
+      "ProblemError": {
+        "description": "RFC 9457 application/problem+json error envelope",
+        "headers": {
+          "X-Request-ID": { "$ref": "#/components/headers/RequestId" }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "description": "RFC 9457 application/problem+json error envelope shared across all services (docs/AUTH-ARCHITECTURE.md section 8).",
+        "additionalProperties": false,
+        "required": ["type", "title", "status", "code", "detail", "request_id", "retryable"],
+        "properties": {
+          "type": { "type": "string", "format": "uri" },
+          "title": { "type": "string", "minLength": 1 },
+          "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_INPUT",
+              "UNAUTHENTICATED",
+              "FORBIDDEN",
+              "STALE_PERMISSION",
+              "STALE_SNAPSHOT",
+              "SYNC_PENDING",
+              "CONFLICT",
+              "LIMIT_REACHED",
+              "PROVIDER_UNAVAILABLE",
+              "AUTH_INVALID_CREDENTIALS",
+              "AUTH_REQUIRED",
+              "AUTH_TOKEN_INVALID",
+              "AUTH_SESSION_ENDED",
+              "AUTH_SESSION_EXPIRED",
+              "PERMISSION_DENIED",
+              "TENANT_ACCESS_DENIED",
+              "AUTH_RATE_LIMITED",
+              "AUTH_VERIFIER_UNAVAILABLE",
+              "AUTH_UNAVAILABLE",
+              "AI_UNAVAILABLE",
+              "SERVICE_UNAUTHORIZED",
+              "NOT_FOUND",
+              "METHOD_NOT_ALLOWED",
+              "INTERNAL_ERROR"
+            ]
+          },
+          "detail": { "type": "string", "minLength": 1 },
+          "request_id": { "type": "string", "minLength": 1 },
+          "retryable": { "type": "boolean" }
+        }
+      },
+      "HealthStatus": {
+        "type": "object",
+        "description": "Database-free liveness probe payload.",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] }
+        }
+      },
+      "ReadyStatus": {
+        "type": "object",
+        "description": "Dependency readiness probe payload.",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ready", "unavailable"] }
+        }
+      },
+      "DecimalString": {
+        "type": "string",
+        "x-temp-schema": true,
+        "description": "TEMP canonical decimal string for quantities and monetary amounts (never JSON number).",
+        "pattern": "^-?\\d+\\.\\d{2,}$"
+      },
+      "CodeString": {
+        "type": "string",
+        "x-temp-schema": true,
+        "description": "TEMP preserved leading-zero string code.",
+        "minLength": 1,
+        "pattern": "^[0-9A-Za-z-]+$"
+      },
+      "UtcTimestamp": {
+        "type": "string",
+        "x-temp-schema": true,
+        "description": "TEMP UTC ISO-8601 timestamp ending in Z.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+      },
+      "OpaqueId": {
+        "type": "string",
+        "x-temp-schema": true,
+        "description": "TEMP stable opaque string identifier.",
+        "minLength": 4,
+        "maxLength": 128
+      },
+      "TempTenant": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic tenant DTO per ADR-05.",
+        "required": ["tenant_id", "tenant_code", "name", "version", "source_epoch", "created_at"],
+        "properties": {
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_code": { "$ref": "#/components/schemas/CodeString" },
+          "name": { "type": "string", "minLength": 1 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "created_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "TempCompany": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic company DTO per ADR-05.",
+        "required": ["company_id", "tenant_id", "company_code", "name", "version", "source_epoch", "created_at"],
+        "properties": {
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_code": { "$ref": "#/components/schemas/CodeString" },
+          "name": { "type": "string", "minLength": 1 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "created_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "TempBranch": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic branch DTO per ADR-05.",
+        "required": ["branch_id", "tenant_id", "company_id", "branch_code", "name", "version", "source_epoch", "created_at"],
+        "properties": {
+          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "branch_code": { "$ref": "#/components/schemas/CodeString" },
+          "name": { "type": "string", "minLength": 1 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "created_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "TempOutlet": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic outlet DTO per ADR-05.",
+        "required": ["outlet_id", "tenant_id", "branch_id", "outlet_code", "name", "version", "source_epoch", "created_at"],
+        "properties": {
+          "outlet_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "outlet_code": { "$ref": "#/components/schemas/CodeString" },
+          "name": { "type": "string", "minLength": 1 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "created_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "TempFiscalYear": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic fiscal-year DTO per ADR-05.",
+        "required": ["fiscal_year_id", "tenant_id", "company_id", "year_code", "starts_at", "ends_at", "is_active", "version", "source_epoch"],
+        "properties": {
+          "fiscal_year_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "year_code": { "$ref": "#/components/schemas/CodeString" },
+          "starts_at": { "$ref": "#/components/schemas/UtcTimestamp" },
+          "ends_at": { "$ref": "#/components/schemas/UtcTimestamp" },
+          "is_active": { "type": "boolean" },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "TempUser": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic user directory projection DTO (no passwords or hashes) per ADR-05.",
+        "required": ["user_id", "tenant_id", "username", "display_name", "role_hint", "is_active", "credential_epoch", "permission_epoch", "version", "source_epoch", "updated_at"],
+        "properties": {
+          "user_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "username": { "type": "string", "minLength": 1 },
+          "display_name": { "type": "string", "minLength": 1 },
+          "role_hint": { "type": "string", "minLength": 1 },
+          "is_active": { "type": "boolean" },
+          "credential_epoch": { "type": "integer", "minimum": 1 },
+          "permission_epoch": { "type": "integer", "minimum": 1 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "TempPiece": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP synthetic textile piece DTO carrying preserved leading-zero codes and decimal-string quantities per ADR-05.",
+        "required": [
+          "piece_id",
+          "tenant_id",
+          "company_id",
+          "branch_id",
+          "outlet_id",
+          "fiscal_year_id",
+          "piece_code",
+          "lot_code",
+          "quality",
+          "design",
+          "colour",
+          "quantity",
+          "unit",
+          "rate_amount",
+          "currency",
+          "version",
+          "source_epoch",
+          "recorded_at"
+        ],
+        "properties": {
+          "piece_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "outlet_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "fiscal_year_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "piece_code": { "$ref": "#/components/schemas/CodeString" },
+          "lot_code": { "$ref": "#/components/schemas/CodeString" },
+          "quality": { "type": "string", "minLength": 1 },
+          "design": { "type": "string", "minLength": 1 },
+          "colour": { "type": "string", "minLength": 1 },
+          "quantity": { "$ref": "#/components/schemas/DecimalString" },
+          "unit": { "type": "string", "enum": ["m", "pcs", "kg"] },
+          "rate_amount": { "$ref": "#/components/schemas/DecimalString" },
+          "currency": { "type": "string", "enum": ["INR"] },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "recorded_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "TempReportFixture": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP deterministic report summary fixture per ADR-05 and docs/DOMAIN-REPORTING.md.",
+        "required": ["fixture_id", "tenant_id", "report_code", "name", "expected_count", "expected_sum", "expected_avg", "unit", "version", "source_epoch", "created_at"],
+        "properties": {
+          "fixture_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "report_code": { "$ref": "#/components/schemas/CodeString" },
+          "name": { "type": "string", "minLength": 1 },
+          "expected_count": { "type": "integer", "minimum": 0 },
+          "expected_sum": { "$ref": "#/components/schemas/DecimalString" },
+          "expected_avg": { "$ref": "#/components/schemas/DecimalString" },
+          "unit": { "type": "string", "enum": ["m", "pcs", "INR"] },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "created_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "AuthLoginRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP auth login payload.",
+        "required": ["username", "password", "device_id"],
+        "properties": {
+          "username": { "type": "string", "minLength": 1 },
+          "password": { "type": "string", "minLength": 1 },
+          "device_id": { "$ref": "#/components/schemas/OpaqueId" }
+        }
+      },
+      "AuthRefreshRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP refresh rotation payload.",
+        "required": ["refresh_token", "device_id"],
+        "properties": {
+          "refresh_token": { "type": "string", "minLength": 16 },
+          "device_id": { "$ref": "#/components/schemas/OpaqueId" }
+        }
+      },
+      "AuthLogoutRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP logout request payload.",
+        "required": ["all_devices"],
+        "properties": {
+          "all_devices": { "type": "boolean" }
+        }
+      },
+      "AuthTokenResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP issued token pair response.",
+        "required": ["access_token", "refresh_token", "token_type", "expires_in"],
+        "properties": {
+          "access_token": { "type": "string", "minLength": 16 },
+          "refresh_token": { "type": "string", "minLength": 16 },
+          "token_type": { "type": "string", "enum": ["Bearer"] },
+          "expires_in": { "type": "integer", "enum": [300] }
+        }
+      },
+      "ContextListResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP authorized company/branch/outlet/fiscal-year context tree.",
+        "required": ["companies", "branches", "outlets", "fiscal_years", "version", "source_epoch"],
+        "properties": {
+          "companies": { "type": "array", "items": { "$ref": "#/components/schemas/TempCompany" } },
+          "branches": { "type": "array", "items": { "$ref": "#/components/schemas/TempBranch" } },
+          "outlets": { "type": "array", "items": { "$ref": "#/components/schemas/TempOutlet" } },
+          "fiscal_years": { "type": "array", "items": { "$ref": "#/components/schemas/TempFiscalYear" } },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ContextSelectRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP context selection request.",
+        "required": ["company_id", "branch_id", "outlet_id", "fiscal_year_id"],
+        "properties": {
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "outlet_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "fiscal_year_id": { "$ref": "#/components/schemas/OpaqueId" }
+        }
+      },
+      "ContextSelection": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP validated active context selection.",
+        "required": ["tenant_id", "company_id", "branch_id", "outlet_id", "fiscal_year_id", "permission_epoch", "version", "source_epoch"],
+        "properties": {
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "outlet_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "fiscal_year_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "permission_epoch": { "type": "integer", "minimum": 0 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ReportSummary": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP report catalogue summary entry.",
+        "required": ["report_id", "report_code", "group", "name", "manifest_version"],
+        "properties": {
+          "report_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "report_code": { "$ref": "#/components/schemas/CodeString" },
+          "group": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "manifest_version": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "ReportCatalogueResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP authorized report catalogue response.",
+        "required": ["reports", "permission_epoch", "version", "source_epoch"],
+        "properties": {
+          "reports": { "type": "array", "items": { "$ref": "#/components/schemas/ReportSummary" } },
+          "permission_epoch": { "type": "integer", "minimum": 0 },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ReportManifest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP versioned dynamic report manifest.",
+        "required": ["report_id", "manifest_version", "name", "group", "columns", "group_dimensions", "outputs", "version", "source_epoch"],
+        "properties": {
+          "report_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "manifest_version": { "type": "integer", "minimum": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "group": { "type": "string", "minLength": 1 },
+          "columns": { "type": "array", "items": { "type": "string" } },
+          "group_dimensions": { "type": "array", "items": { "type": "string" } },
+          "outputs": { "type": "array", "items": { "type": "string" } },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ReportSearchRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP manual report search filter request.",
+        "required": ["context", "filters", "page_size"],
+        "properties": {
+          "context": { "$ref": "#/components/schemas/ContextSelectRequest" },
+          "filters": { "type": "object", "additionalProperties": true },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
+        }
+      },
+      "SnapshotPageRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP snapshot cursor pagination request.",
+        "required": ["cursor", "page_size"],
+        "properties": {
+          "cursor": { "type": "string" },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
+        }
+      },
+      "SnapshotDrillRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP snapshot nested piece drill request.",
+        "required": ["group_key", "cursor", "page_size"],
+        "properties": {
+          "group_key": { "type": "string", "minLength": 1 },
+          "cursor": { "type": "string" },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
+        }
+      },
+      "SnapshotGroupRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP dynamic grouping request over an authorized snapshot.",
+        "required": ["dimensions", "cursor", "page_size"],
+        "properties": {
+          "dimensions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "cursor": { "type": "string" },
+          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
+        }
+      },
+      "SnapshotExportRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP snapshot export request.",
+        "required": ["format", "visible_columns_only"],
+        "properties": {
+          "format": { "type": "string", "enum": ["xlsx", "pdf", "print"] },
+          "visible_columns_only": { "type": "boolean" }
+        }
+      },
+      "SnapshotQueryContext": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP query context bound to a snapshot.",
+        "required": ["tenant_id", "company_id", "branch_id", "outlet_id", "fiscal_year_id", "report_id"],
+        "properties": {
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "outlet_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "fiscal_year_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "report_id": { "$ref": "#/components/schemas/OpaqueId" }
+        }
+      },
+      "SnapshotSummary": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP exact decimal summary reconciled across the full authorized snapshot.",
+        "required": ["piece_count", "total_quantity", "average_quantity", "unit"],
+        "properties": {
+          "piece_count": { "type": "integer", "minimum": 0 },
+          "total_quantity": { "$ref": "#/components/schemas/DecimalString" },
+          "average_quantity": { "$ref": "#/components/schemas/DecimalString" },
+          "unit": { "type": "string", "enum": ["m", "pcs", "kg"] }
+        }
+      },
+      "SnapshotResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP canonical report snapshot response per docs/API-SCHEMA-CONTRACT.md.",
+        "required": [
+          "snapshot_id",
+          "manifest_version",
+          "query_context",
+          "watermark",
+          "summary",
+          "cursor",
+          "permission_epoch",
+          "items",
+          "version",
+          "source_epoch"
+        ],
+        "properties": {
+          "snapshot_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "manifest_version": { "type": "integer", "minimum": 1 },
+          "query_context": { "$ref": "#/components/schemas/SnapshotQueryContext" },
+          "watermark": { "$ref": "#/components/schemas/UtcTimestamp" },
+          "summary": { "$ref": "#/components/schemas/SnapshotSummary" },
+          "cursor": { "type": "string" },
+          "permission_epoch": { "type": "integer", "minimum": 0 },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/TempPiece" } },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "UserPreferences": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP user grid and appearance preferences.",
+        "required": ["user_id", "report_id", "page_size", "column_order", "version", "updated_at"],
+        "properties": {
+          "user_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "report_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "page_size": { "type": "integer", "minimum": 10, "maximum": 500 },
+          "column_order": { "type": "array", "items": { "type": "string" } },
+          "version": { "type": "integer", "minimum": 1 },
+          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "AdminActivityItem": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP admin monitoring activity record.",
+        "required": ["activity_id", "tenant_id", "actor_user_id", "action", "occurred_at"],
+        "properties": {
+          "activity_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "actor_user_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "action": { "type": "string", "minLength": 1 },
+          "occurred_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "AdminActivityResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP admin monitoring activity response.",
+        "required": ["items", "cursor", "permission_epoch"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/AdminActivityItem" } },
+          "cursor": { "type": "string" },
+          "permission_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "CommunicationSettings": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP tenant/company communication toggle settings.",
+        "required": ["tenant_id", "company_id", "whatsapp_enabled", "email_enabled", "version", "updated_at"],
+        "properties": {
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "whatsapp_enabled": { "type": "boolean" },
+          "email_enabled": { "type": "boolean" },
+          "version": { "type": "integer", "minimum": 1 },
+          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "CommunicationAuditEntry": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP communication audit record.",
+        "required": ["audit_id", "tenant_id", "company_id", "channel", "status", "occurred_at"],
+        "properties": {
+          "audit_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "channel": { "type": "string", "enum": ["whatsapp", "email", "print"] },
+          "status": { "type": "string", "enum": ["sent", "failed", "blocked"] },
+          "occurred_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "CommunicationAuditResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP communication audit search response.",
+        "required": ["items", "cursor", "permission_epoch"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CommunicationAuditEntry" } },
+          "cursor": { "type": "string" },
+          "permission_epoch": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "AiTaskRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP async AI task submission payload.",
+        "required": ["task_kind", "prompt_text"],
+        "properties": {
+          "task_kind": { "type": "string", "enum": ["speak_to_erp", "bi_assistant", "export"] },
+          "prompt_text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+        }
+      },
+      "AiTaskStatus": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP async AI or export task status payload.",
+        "required": ["task_id", "tenant_id", "status", "created_at", "updated_at"],
+        "properties": {
+          "task_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "status": { "type": "string", "enum": ["queued", "running", "succeeded", "failed"] },
+          "created_at": { "$ref": "#/components/schemas/UtcTimestamp" },
+          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "SmartEntryDraftRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP staged Smart Entry creation payload.",
+        "required": ["company_id", "source_mode", "pieces"],
+        "properties": {
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "source_mode": { "type": "string", "enum": ["manual", "voice", "photo"] },
+          "pieces": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/TempPiece" } }
+        }
+      },
+      "SmartEntryDecisionRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP Smart Entry approval or export trigger payload.",
+        "required": ["version"],
+        "properties": {
+          "version": { "type": "integer", "minimum": 1 },
+          "note": { "type": "string" }
+        }
+      },
+      "SmartEntryDraft": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP staged Smart Entry draft DTO.",
+        "required": ["draft_id", "tenant_id", "company_id", "status", "version", "source_epoch", "updated_at"],
+        "properties": {
+          "draft_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "status": { "type": "string", "enum": ["draft", "approved", "exported"] },
+          "version": { "type": "integer", "minimum": 1 },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "BillingWallet": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP tenant credit wallet DTO with decimal-string balances.",
+        "required": ["tenant_id", "available_amount", "reserved_amount", "currency", "version", "updated_at"],
+        "properties": {
+          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "available_amount": { "$ref": "#/components/schemas/DecimalString" },
+          "reserved_amount": { "$ref": "#/components/schemas/DecimalString" },
+          "currency": { "type": "string", "enum": ["INR"] },
+          "version": { "type": "integer", "minimum": 1 },
+          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "BillingWebhookEvent": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP billing provider webhook payload.",
+        "required": ["event_id", "event_type", "amount", "currency", "occurred_at"],
+        "properties": {
+          "event_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "event_type": { "type": "string", "minLength": 1 },
+          "amount": { "$ref": "#/components/schemas/DecimalString" },
+          "currency": { "type": "string", "enum": ["INR"] },
+          "occurred_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "BillingWebhookAck": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP billing webhook acknowledgment.",
+        "required": ["event_id", "accepted"],
+        "properties": {
+          "event_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "accepted": { "type": "boolean" }
+        }
+      },
+      "SyncEventBatch": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP desktop connector change-tracking batch.",
+        "required": ["site_id", "batch_id", "source_epoch", "events"],
+        "properties": {
+          "site_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "batch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "source_epoch": { "type": "integer", "minimum": 0 },
+          "events": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+        }
+      },
+      "SyncEventAck": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP sync event batch acknowledgment.",
+        "required": ["batch_id", "accepted_count", "watermark"],
+        "properties": {
+          "batch_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "accepted_count": { "type": "integer", "minimum": 0 },
+          "watermark": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "SyncCommand": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP desktop connector command DTO.",
+        "required": ["command_id", "site_id", "kind", "status", "issued_at"],
+        "properties": {
+          "command_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "site_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "kind": { "type": "string", "minLength": 1 },
+          "status": { "type": "string", "enum": ["pending", "acknowledged", "failed"] },
+          "issued_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      },
+      "SyncCommandList": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP pending sync commands list.",
+        "required": ["commands"],
+        "properties": {
+          "commands": { "type": "array", "items": { "$ref": "#/components/schemas/SyncCommand" } }
+        }
+      },
+      "SyncCommandAckRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP sync command acknowledgment request.",
+        "required": ["command_id", "status", "acknowledged_at"],
+        "properties": {
+          "command_id": { "$ref": "#/components/schemas/OpaqueId" },
+          "status": { "type": "string", "enum": ["acknowledged", "failed"] },
+          "acknowledged_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+        }
+      }
+    }
+  }
+}
