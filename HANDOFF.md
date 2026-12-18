@@ -20,6 +20,7 @@
 3. **Replace hand-written DDL with real migrations first (D07):** SQLAlchemy + Alembic in the `auth` schema; one service owns each table (#44).
 4. **Rate-limit counters** go in the non-evictable session Valkey instance with atomic counters, bounded TTLs, separate namespaces, memory protection and a safe in-process fallback (DECISIONS #41).
 5. **Replace `ServiceCheckView` (D03)** with the real identity endpoints, and **remove the mobile mock sign-in** (`apps/mobile/src/auth/previewMode.ts`, D10) when the real login is wired into the T03 screen.
+   Also replace the **preview-only tab guard** in `apps/mobile/app/(tabs)/_layout.tsx` with a real session guard (session in `expo-secure-store`, redirect to the login when there is none), remove the hard-coded sample figures on the Home tab, and replace the TEMP login field limits (username 64, password 128) with the ERP verifier's real rules (D13).
 6. Django must only verify tokens (public key from JWKS); it never issues them or holds the signing key.
 
 ### Not run yet, and which task owns it
