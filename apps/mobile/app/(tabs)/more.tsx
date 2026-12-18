@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ThemeMode } from '@isolutions/design-tokens';
 
+import { useAuth } from '@/auth/AuthContext';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
 import { useTheme } from '@/theme/ThemeContext';
@@ -16,7 +17,35 @@ const THEME_OPTIONS: readonly { readonly mode: ThemeMode; readonly label: string
 
 export default function MoreTabScreen() {
   const router = useRouter();
+  const { logout, logoutAll } = useAuth();
   const { mode, resolvedMode, setMode, palette, tokens, minTouchTarget } = useTheme();
+  const [signingOut, setSigningOut] = useState<'none' | 'device' | 'all'>('none');
+
+  const handleSignOut = async () => {
+    if (signingOut !== 'none') {
+      return;
+    }
+    setSigningOut('device');
+    try {
+      await logout();
+      router.replace('/');
+    } finally {
+      setSigningOut('none');
+    }
+  };
+
+  const handleSignOutAll = async () => {
+    if (signingOut !== 'none') {
+      return;
+    }
+    setSigningOut('all');
+    try {
+      await logoutAll();
+      router.replace('/');
+    } finally {
+      setSigningOut('none');
+    }
+  };
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safeArea, { backgroundColor: palette.bg }]}>
@@ -108,12 +137,28 @@ export default function MoreTabScreen() {
           message={`Token status: ${tokens.status}. Admin and billing tools are deferred to later milestones.`}
         />
 
-        <Button
-          testID="more-sign-out-button"
-          variant="secondary"
-          label="Return to sign-in"
-          onPress={() => router.replace('/')}
-        />
+        <View style={{ gap: tokens.spacing.sm }}>
+          <Button
+            testID="more-sign-out-button"
+            variant="secondary"
+            label={signingOut === 'device' ? 'Signing out...' : 'Sign out'}
+            loading={signingOut === 'device'}
+            disabled={signingOut !== 'none'}
+            onPress={() => {
+              void handleSignOut();
+            }}
+          />
+          <Button
+            testID="more-sign-out-all-button"
+            variant="destructive"
+            label={signingOut === 'all' ? 'Signing out all devices...' : 'Sign out all devices'}
+            loading={signingOut === 'all'}
+            disabled={signingOut !== 'none'}
+            onPress={() => {
+              void handleSignOutAll();
+            }}
+          />
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

@@ -8,6 +8,9 @@ dependencies = [
   "djangorestframework==3.18.3",
   "psycopg[binary,pool]==3.3.10",
   "gunicorn (>=27.0.1,<28.0.0)",
+  "pyjwt[crypto]==2.15.1",
+  "cryptography==51.0.1",
+  "httpx==0.29.0",
 ]
 
 [tool.poetry]
@@ -60,7 +63,16 @@ module = "core.health"
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
-module = "core.internal"
+module = [
+  "core.internal",
+  "core.problems",
+  "core.identity.apps",
+  "core.identity.models",
+  "core.identity.authn",
+  "core.identity.views",
+  "core.identity.migrations.*",
+  "core.identity.management.commands.*",
+]
 disallow_subclassing_any = false
 
 # Tests are type-checked (bodies included) but need not annotate every test function and fixture.

@@ -1,22 +1,29 @@
-import inspect
 import logging
-from pathlib import Path
+import uuid
 
 import pytest
 
-from core.internal import ServiceCheckView
+
+def test_legacy_service_check_endpoint_is_removed(client):
+    res = client.get("/internal/v1/service-check", HTTP_X_REQUEST_ID="abcd1234efgh5678")
+    assert res.status_code == 404
+    assert res["Content-Type"] == "application/problem+json"
+    assert res.json()["code"] == "NOT_FOUND"
 
 
-def _has_shortcut_marker(source: str, class_name: str) -> bool:
-    lines = source.splitlines()
-    for idx, line in enumerate(lines):
-        if line.startswith(f"class {class_name}"):
-            preceding = "\n".join(lines[max(0, idx - 3) : idx])
-            return "shortcut:" in preceding
-    return False
-
-
-def test_service_check_rejects_missing_wrong_and_bearer(client, caplog):
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        ("post", "/internal/v1/identity/resolve", {"erp_user_ref": "U1", "site": "site-a"}),
+        ("get", f"/internal/v1/identity/users/{uuid.uuid4()}", None),
+        (
+            "post",
+            "/internal/v1/identity/events",
+            {"event_id": "evt-1", "type": "credential_changed", "erp_user_ref": "U1", "site": "site-a"},
+        ),
+    ],
+)
+def test_internal_identity_endpoints_reject_missing_wrong_and_bearer(client, caplog, method, path, payload):
     rid = "abcd1234efgh5678"
     for headers in (
         {"HTTP_X_REQUEST_ID": rid},
@@ -25,7 +32,8 @@ def test_service_check_rejects_missing_wrong_and_bearer(client, caplog):
         {"HTTP_X_REQUEST_ID": rid, "HTTP_AUTHORIZATION": "Bearer fake-jwt"},
     ):
         with caplog.at_level(logging.INFO):
-            res = client.get("/internal/v1/service-check", **headers)
+            kwargs = {"data": payload, "content_type": "application/json"} if payload is not None else {}
+            res = getattr(client, method)(path, **kwargs, **headers)
         assert res.status_code == 401
         assert res["Content-Type"] == "application/problem+json"
         assert res["X-Request-ID"] == rid
@@ -36,11 +44,21 @@ def test_service_check_rejects_missing_wrong_and_bearer(client, caplog):
     assert "wrong-token" not in caplog.text
 
 
-@pytest.mark.parametrize("method", ["post", "put", "delete"])
-def test_service_check_rejects_wrong_method_with_valid_token(client, settings, method):
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/internal/v1/identity/resolve"),
+        ("put", "/internal/v1/identity/resolve"),
+        ("post", f"/internal/v1/identity/users/{uuid.uuid4()}"),
+        ("delete", f"/internal/v1/identity/users/{uuid.uuid4()}"),
+        ("get", "/internal/v1/identity/events"),
+        ("put", "/internal/v1/identity/events"),
+    ],
+)
+def test_internal_identity_endpoints_reject_wrong_method_with_valid_token(client, settings, method, path):
     rid = "abcd1234efgh5678"
     res = getattr(client, method)(
-        "/internal/v1/service-check",
+        path,
         HTTP_X_REQUEST_ID=rid,
         HTTP_X_SERVICE_TOKEN=settings.SERVICE_TOKEN_FROM_AUTH,
     )
@@ -50,23 +68,30 @@ def test_service_check_rejects_wrong_method_with_valid_token(client, settings, m
     assert res.json()["code"] == "METHOD_NOT_ALLOWED"
 
 
-def test_service_check_accepts_valid_credential_and_echoes_request_id(client, settings, caplog):
+@pytest.mark.django_db
+def test_internal_resolve_accepts_valid_credential_and_echoes_request_id(client, settings, caplog):
+    from core.identity.models import IdentityUser, Membership, Tenant
+
+    tenant = Tenant.objects.create(site="site-a", name="Tenant A")
+    user = IdentityUser.objects.create(site="site-a", erp_user_ref="U1", display_name="Clerk")
+    Membership.objects.create(user=user, tenant=tenant)
+
     rid = "abcd1234efgh5678"
     with caplog.at_level(logging.INFO):
-        res = client.get(
-            "/internal/v1/service-check",
+        res = client.post(
+            "/internal/v1/identity/resolve",
+            data={"erp_user_ref": "U1", "site": "site-a"},
+            content_type="application/json",
             HTTP_X_REQUEST_ID=rid,
             HTTP_X_SERVICE_TOKEN=settings.SERVICE_TOKEN_FROM_AUTH,
         )
     assert res.status_code == 200
     assert res["Cache-Control"] == "no-store"
     assert res["X-Request-ID"] == rid
-    assert res.json() == {"status": "ok"}
+    assert res.json() == {
+        "user_id": str(user.pk),
+        "tenant_id": str(tenant.pk),
+        "cep": 1,
+        "pep": 1,
+    }
     assert settings.SERVICE_TOKEN_FROM_AUTH not in caplog.text
-
-
-def test_service_check_view_has_shortcut_marker():
-    source = Path(inspect.getfile(ServiceCheckView)).read_text(encoding="utf-8")
-    assert _has_shortcut_marker(source, "ServiceCheckView")
-    assert "T04" in source
-    assert not _has_shortcut_marker("class ServiceCheckView(InternalView):\n    pass\n", "ServiceCheckView")

@@ -68,7 +68,7 @@ function collectTsFiles(dir: string): string[] {
   return files;
 }
 
-describe('T03 mobile safety and token enforcement scanner', () => {
+describe('T04 mobile safety, auth boundary, and token enforcement scanner', () => {
   const mobileRoot = path.resolve(__dirname, '..');
   const scanRoots = [
     path.join(mobileRoot, 'app'),
@@ -76,7 +76,7 @@ describe('T03 mobile safety and token enforcement scanner', () => {
     path.join(mobileRoot, 'src', 'theme'),
   ];
 
-  it('finds zero hard-coded style tokens, forbidden strings, or network calls in app/ and src/', () => {
+  it('finds zero hard-coded style tokens, forbidden strings, or network calls in app/ and src/components|theme', () => {
     const files = scanRoots.flatMap((dir) => collectTsFiles(dir));
     expect(files.length).toBeGreaterThanOrEqual(8);
 
@@ -86,6 +86,21 @@ describe('T03 mobile safety and token enforcement scanner', () => {
     });
 
     expect(allViolations).toEqual([]);
+  });
+
+  it('removes previewMode.ts and keeps AsyncStorage/previewMode/axios/XHR out of src/auth/', () => {
+    expect(fs.existsSync(path.join(mobileRoot, 'src', 'auth', 'previewMode.ts'))).toBe(false);
+
+    const authFiles = collectTsFiles(path.join(mobileRoot, 'src', 'auth'));
+    expect(authFiles.length).toBeGreaterThanOrEqual(4);
+    for (const file of authFiles) {
+      const content = fs.readFileSync(file, 'utf8');
+      expect(content).not.toMatch(/\bAsyncStorage\b/);
+      expect(content).not.toMatch(/\bpreviewMode\b/);
+      expect(content).not.toMatch(/\bisPreviewBuild\b/);
+      expect(content).not.toMatch(/\baxios\b/);
+      expect(content).not.toMatch(/\bXMLHttpRequest\b/);
+    }
   });
 
   it('negative safety test: fails on hard-coded hex/rgb/fontSize/borderRadius/spacing fixtures', () => {
