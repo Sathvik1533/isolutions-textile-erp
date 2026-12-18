@@ -2,24 +2,43 @@
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
 ## Where we are and how to continue — 18 Dec 2026, Claude (read first)
 
-**Resume in a NEW session with `/resume-development`.** It reads git first, then this file, then the task row. Trust git over any text here. Do not restart T01; it is finished except for the merge and the open debt below.
+**State of `main` (verify with `git log origin/main`):** PRs #6 (T01), #7 (T02) and #8 (T03) are merged and CI on `main` is green. Trust git over this text.
 
-**Completed**
-- **T01 slices 1 to 10** (env template, core, auth, ai-sync with Celery, Compose, service credential, Valkey/Celery acceptance, memory, CI hardening, docs), built by Claude, Codex and Antigravity, then strictly reviewed and fixed by Claude.
-- **Review fixes:** required tenant, test knobs refused outside local and ci, Gitleaks, credential rejection mapped to 503, Trivy and actionlint fixes in the Slice 9 CI, pip removed from images, crash recovery (D04), payload hash and claims-table privileges (D05, D06).
-- **T02 (contracts and 1M seed):** built and reviewed; fixes on `fix/T02-review-fixes`; it still needs its own PR.
-- **T03 (UI shell, tokens, login look):** built and reviewed; fixes (release builds accept no credentials, password managers) saved as a bundle in `/Users/k.sathvik/t01-handover/review-fixes/`; it still needs its own PR.
-- **Decisions #41 to #48** recorded, including R2 (below).
+**To continue: open a NEW session in this repo and run `/resume-development`.** It reads git, then this file, then the task row. Do not redo T01, T02 or T03.
 
-**Still to do (in other sessions)**
-1. Merge status of PR #6 into `main`: check `git log origin/main` and `gh pr view 6`.
-2. Open the T02 and T03 PRs and get them through CI (the mobile CI job runs for the first time).
-3. T03 device testing (needs Mama's device matrix, D6), then T04 (real login, port the 87-test spike), T05 and T06 (tenant context, RBAC and row-level security; Claude writes these), then T07 onward.
-4. Open debt D07, D09, D10 in docs/TECH-DEBT.md. Valkey stays CONDITIONAL (D2) until the live `kill -9` step passes in CI and Claude accepts the evidence.
+### Done
+| Task | State | What it is not |
+|---|---|---|
+| **T01** local backend foundation (slices 1 to 10) | Complete, reviewed, CI amd64 green including the live Valkey 9.2 + Celery acceptance (kill -9, broker restart, dedup, ETA, retry) | Not production-ready: no real login, no business tables, no load test, no restore drill |
+| **T02** OpenAPI contract, TEMP DTO fixtures, 1M-row synthetic seed | Complete, reviewed; seed guarded and kept out of the image | TEMP schema only (ADR-05); real schema waits for T12 |
+| **T03** Expo UI shell, design tokens, static login look | Complete as a PREVIEW; mock sign-in works only in `__DEV__` | No device testing (needs Mama's device matrix, D6); palette not approved by Mama; the login is not real until T04 |
 
-**Cloudflare R2 (DECISIONS #48):** Sathvik is ready to purchase R2 whenever Claude says the storage task needs it. Do not create an account, bucket or spend before that task. When it starts: privacy and vendor review, spend cap and billing alert, costed comparison with Azure Blob, storage behind an interface, then ask Sathvik for the go-ahead.
+### Next task: T04 (real login), in a new session
+**Estimate (rough): 5 to 7 hours of agent time across 1 or 2 sessions, of which about 1.5 hours is CI waiting.** Per DECISIONS #51, give a fresh estimate before starting.
+1. **Start by reading** docs/AUTH-ARCHITECTURE.md, the T04 rows in docs/TASKS.md (including "T04 (auth acceptance)"), DECISIONS #37, #41, #42, #44, and TECH-DEBT D03, D07, D10.
+2. **Port the existing 87-test spike** (`tests/spikes/auth-contract`) into `services/auth` and `services/core`. The 87 tests must pass in the real services on Django 6.1.4 and the 5.2 fallback. Last run on `main`: 87 passed on both versions, normal and deprecation-as-error modes (17 Dec); the workflow also runs weekly.
+3. **Replace hand-written DDL with real migrations first (D07):** SQLAlchemy + Alembic in the `auth` schema; one service owns each table (#44).
+4. **Rate-limit counters** go in the non-evictable session Valkey instance with atomic counters, bounded TTLs, separate namespaces, memory protection and a safe in-process fallback (DECISIONS #41).
+5. **Replace `ServiceCheckView` (D03)** with the real identity endpoints, and **remove the mobile mock sign-in** (`apps/mobile/src/auth/previewMode.ts`, D10) when the real login is wired into the T03 screen.
+6. Django must only verify tokens (public key from JWKS); it never issues them or holds the signing key.
 
-**Rules that still apply:** CI-first (DECISIONS #45), ask before each commit and push, never claim production readiness, no real data or secrets, Antigravity works locally and hands over bundles for review.
+### Not run yet, and which task owns it
+| Item | Owner |
+|---|---|
+| Load and p95 tests, per-tenant concurrency | T32 |
+| Backup and restore drill (PITR), signed release, store submission | M7 deployment tasks (T24 onward) |
+| Cold-start and first-request measurement (D11) | add to the Compose job at T04, targets at T32 |
+| Azure PostgreSQL compatibility (D12) | T24, after Sathvik approves the cost |
+| Real sample data from Mama | T12, after a privacy review; until then everything is synthetic |
+| Physical-device and screen-reader tests | T03 acceptance once Mama answers D6 |
+| Valkey 9.2 + Celery D2 final status | Evidence now passes in CI; Sathvik confirms, then DECISIONS #34 is marked final |
+
+### Rules in force (DECISIONS #41 to #51)
+- **Databases:** development and CI use Docker PostgreSQL 17.11. No Supabase or Supabase MCP in V1 development. Never paste real passwords, keys or real client data into a chat; services read secrets from Compose secrets (#50).
+- **Merging:** Claude may merge a reviewed PR when all checks are green and it touches no decision, security boundary, CI setting or spend (#49). Otherwise ask.
+- **Estimates:** give a time estimate before every task (#51). CI-first (#45). Never claim production readiness.
+- **Roles:** Claude writes and reviews the security-critical work (T05 and T06 tenant context and RBAC especially) and reviews every PR; Antigravity builds bulk work from a written brief and hands over locally; Codex keeps the handoff current.
+- **Cloudflare R2 (#48):** Sathvik is ready to purchase when told the storage task needs it. Nothing is bought; no account or bucket exists.
 
 ## Latest T01 checkpoint — 18 Dec 2026, Claude (strict review and fixes) — read first
 
