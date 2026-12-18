@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "I solutions.Aiii",
+    "slug": "isolutions-textile-erp",
+    "scheme": "isolutions-erp",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.isolutionsaiii.erp",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.isolutionsaiii.erp"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar"
+    ]
+  }
+}
