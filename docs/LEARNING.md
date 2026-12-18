@@ -183,3 +183,23 @@ Check questions — (1) Why does `verify.py` scope `docker stats` to `COMPOSE ps
 3. `services/{core,auth,ai-sync}/tests/test_graceful_drain.py` mount a **test-only** slow endpoint under real `gunicorn` / `uvicorn` (never shipping `/sleep` in production), send `SIGTERM` during a ~0.4s request, assert the in-flight request finishes `200`, and assert new post-`SIGTERM` connections are refused/closed.
 
 Check questions — (1) Why do we test `scripts/test_dockerfile_guard.sh` by breaking `.venv` on purpose instead of relying only on passing Docker builds? (2) Why must `test_graceful_drain.py` verify both an in-flight `200` AND that post-`SIGTERM` connections are refused?
+
+## Database-per-tenant on a shared server (ADR-61, taught, unchecked)
+The story, as a building:
+```text
+   THE BUILDING (one PostgreSQL server)                    THE MANAGER'S BOOK (tenant registry)
+   +-----------------------------------+                   tenant_A -> flat 12, server 1
+   | flat A  | flat B  | flat C | ...  |  <- each flat is   tenant_B -> flat 07, server 1
+   | own key | own key | own key|      |     a tenant       tenant_C -> flat 03, server 2 (moved)
+   +-----------------------------------+     database
+   shared pipes and wires: water = CPU, power = RAM, lift = disk
+```
+1. Each flat (tenant database) has its own lock and key, so a neighbour cannot walk in. That is the **data boundary**.
+2. The pipes, wires and lift are shared. If one flat runs a huge report, everyone's water pressure drops. A separate lock does not give separate water: that is why a separate database does not isolate CPU, RAM or disk.
+3. So the manager fits **meters and valves**: limits on how many taps a flat can open at once (concurrency limits), a fixed number of hoses for the whole building (the connection budget), a reserved tap for the front door (login) and for small errands (light requests), and a queue that serves flats in turn (fair scheduling).
+4. If the meter board itself (Valkey) goes dark, the valves close to a safe default and heavy jobs wait; they never open fully.
+5. When a flat keeps overloading the building, the manager first tunes its work, then adds a bigger pump, then opens a second building and moves the family. Moving uses a fence (no writes for a short time), a count and checksum of every box carried, and a way back if something is missing. The family's postal address (`api.isolutionsaiii.com`) never changes.
+6. Buying a building per family (a server per client) is not the plan: the budget is about 5,000 rupees a month and we buy more only when measurements say so, with the owner's approval.
+Where this applies later: any product that serves many customers from one cloud account (shared hosting, SaaS) uses the same trade-off between isolation, cost and noisy neighbours.
+
+Check questions — (1) A tenant's database is separate, yet another tenant's report got slow. Which shared resources explain it, and which two controls reduce it? (2) What should happen to heavy report requests when Valkey, which holds the admission counters, is unreachable, and why must it not be "no limits"? (3) Name three steps of tenant relocation that protect against losing data.
