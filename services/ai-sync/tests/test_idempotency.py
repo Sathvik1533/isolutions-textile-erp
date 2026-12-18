@@ -21,7 +21,7 @@ def test_claim_validates_inputs_before_connecting():
             "postgresql://u:p@127.0.0.1:1/db",
             tenant_id="",
             task_name="aisync.mock_ai",
-            idempotency_key="test-idempotency-key-0001",
+            idempotency_key="key-00000000-00000000",
         )
     with pytest.raises(ValueError, match="idempotency_key"):
         claim_and_record_effect(
@@ -30,7 +30,7 @@ def test_claim_validates_inputs_before_connecting():
             task_name="aisync.mock_ai",
             idempotency_key="short",
         )
-    assert require_idempotency_key("test-idempotency-key-0001") == "test-idempotency-key-0001"
+    assert require_idempotency_key("key-00000000-00000000") == "key-00000000-00000000"
 
 
 class _FakeTx:
@@ -87,7 +87,7 @@ def test_claim_and_record_effect_commits_claim_and_effect_together():
             "postgresql://u:p@127.0.0.1:1/db",
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
-            idempotency_key="test-idempotency-key-0001",
+            idempotency_key="key-00000000-00000000",
         )
     assert claimed is True
     assert len(conn.queries) == 2
@@ -103,7 +103,7 @@ def test_claim_and_record_effect_skips_effect_on_duplicate():
             "postgresql://u:p@127.0.0.1:1/db",
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
-            idempotency_key="test-idempotency-key-0001",
+            idempotency_key="key-00000000-00000000",
         )
     assert claimed is False
     assert len(conn.queries) == 1
@@ -120,6 +120,6 @@ def test_claim_and_record_effect_rolls_back_when_effect_fails():
             "postgresql://u:p@127.0.0.1:1/db",
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
-            idempotency_key="test-idempotency-key-0001",
+            idempotency_key="key-00000000-00000000",
         )
     assert conn.tx_state["rolled_back"] is True
