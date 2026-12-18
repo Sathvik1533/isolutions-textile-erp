@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import type { ReactNode } from 'react';
+import { configure } from '@testing-library/react-native';
+
+configure({ defaultIncludeHiddenElements: true });
 
 export const mockRouter = {
   push: jest.fn(),
@@ -57,18 +60,49 @@ jest.mock('expo-status-bar', () => ({
   StatusBar: () => null,
 }));
 
+jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+  impactAsync: jest.fn(async () => undefined),
+  notificationAsync: jest.fn(async () => undefined),
+  selectionAsync: jest.fn(async () => undefined),
+}));
+
 jest.mock('react-native-reanimated', () => {
+  const mockReact = require('react') as typeof import('react');
   const mockRn = require('react-native') as typeof import('react-native');
   return {
     __esModule: true,
     default: {
       View: mockRn.View,
     },
-    useSharedValue: (initial: unknown) => ({ value: initial }),
+    useSharedValue: (initial: unknown) => {
+      const ref = mockReact.useRef<{
+        value: unknown;
+        get: () => unknown;
+        set: (next: unknown) => void;
+      } | null>(null);
+      if (!ref.current) {
+        const sv = {
+          value: initial,
+          get: () => sv.value,
+          set: (next: unknown) => {
+            sv.value = next;
+          },
+        };
+        ref.current = sv;
+      }
+      return ref.current;
+    },
     useAnimatedStyle: (fn: () => Record<string, unknown>) => fn(),
     withTiming: (value: unknown) => value,
+    withDelay: (_delayMs: number, value: unknown) => value,
+    withSequence: (...values: unknown[]) => values.at(-1),
+    withRepeat: (value: unknown) => value,
+    cancelAnimation: jest.fn(),
     Easing: {
       out: (fn: unknown) => fn,
+      inOut: (fn: unknown) => fn,
       cubic: (t: number) => t,
     },
   };
@@ -99,6 +133,7 @@ jest.mock('lucide-react-native', () => {
     Lock: createIcon('Lock'),
     Menu: createIcon('Menu'),
     User: createIcon('User'),
+    X: createIcon('X'),
     AlertCircle: createIcon('AlertCircle'),
     CheckCircle2: createIcon('CheckCircle2'),
     Info: createIcon('Info'),

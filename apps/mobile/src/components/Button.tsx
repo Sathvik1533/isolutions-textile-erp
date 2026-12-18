@@ -1,5 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useTheme } from '@/theme/ThemeContext';
 
@@ -18,6 +19,11 @@ export interface ButtonProps {
   readonly style?: ViewStyle;
 }
 
+const PRESSED_SCALE = 0.98;
+const RESTING_SCALE = 1;
+const DISABLED_OPACITY = 0.6;
+const REDUCE_MOTION_PRESSED_OPACITY = 0.85;
+
 export function Button({
   label,
   onPress,
@@ -30,8 +36,13 @@ export function Button({
   testID,
   style,
 }: ButtonProps) {
-  const { palette, tokens, minTouchTarget } = useTheme();
+  const { palette, tokens, minTouchTarget, reduceMotion } = useTheme();
   const isDisabled = disabled || loading;
+  const scale = useSharedValue(RESTING_SCALE);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
 
   const backgroundColor =
     variant === 'primary'
@@ -48,53 +59,62 @@ export function Button({
   const borderColor = variant === 'secondary' ? palette.border : 'transparent';
 
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
-      disabled={isDisabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        {
-          minHeight: Math.max(minTouchTarget, tokens.layout.buttonHeight),
-          borderRadius: tokens.radius.pill,
-          paddingHorizontal: tokens.spacing.lg,
-          backgroundColor,
-          borderColor,
-          borderWidth: variant === 'secondary' ? tokens.layout.borderWidth : undefined,
-          width: fullWidth ? '100%' : undefined,
-          opacity: isDisabled ? 0.6 : pressed ? 0.88 : 1,
-          shadowColor: palette.text,
-          shadowOpacity: variant === 'primary' ? tokens.elevation[1].shadowOpacity : 0,
-          shadowRadius: variant === 'primary' ? tokens.elevation[1].shadowRadius : 0,
-          shadowOffset: {
-            width: 0,
-            height: variant === 'primary' ? tokens.elevation[1].shadowOffsetY : 0,
+    <Animated.View style={[{ width: fullWidth ? '100%' : undefined }, animatedStyle]}>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
+        disabled={isDisabled}
+        onPress={onPress}
+        onPressIn={() => {
+          if (!isDisabled && !reduceMotion) {
+            scale.set(withTiming(PRESSED_SCALE, { duration: tokens.motion.fast }));
+          }
+        }}
+        onPressOut={() => {
+          if (!reduceMotion) {
+            scale.set(withTiming(RESTING_SCALE, { duration: tokens.motion.fast }));
+          }
+        }}
+        style={({ pressed }) => [
+          styles.base,
+          {
+            minHeight: Math.max(minTouchTarget, tokens.layout.buttonHeight),
+            borderRadius: tokens.radius.pill,
+            paddingHorizontal: tokens.spacing.lg,
+            backgroundColor,
+            borderColor,
+            borderWidth: variant === 'secondary' ? tokens.layout.borderWidth : undefined,
+            width: fullWidth ? '100%' : undefined,
+            opacity: isDisabled
+              ? DISABLED_OPACITY
+              : pressed && reduceMotion
+                ? REDUCE_MOTION_PRESSED_OPACITY
+                : 1,
+            elevation: tokens.elevation[0].elevation,
           },
-          elevation: variant === 'primary' ? tokens.elevation[1].elevation : 0,
-        },
-        style,
-      ]}
-    >
-      <View style={[styles.content, { gap: tokens.spacing.sm }]}>
-        {loading ? (
-          <ActivityIndicator testID="button-loading-indicator" size="small" color={textColor} />
-        ) : null}
-        <Text
-          style={{
-            color: textColor,
-            fontSize: tokens.typography.bodyStrong.fontSize,
-            lineHeight: tokens.typography.bodyStrong.lineHeight,
-            fontWeight: tokens.typography.bodyStrong.fontWeight,
-          }}
-        >
-          {label}
-        </Text>
-      </View>
-    </Pressable>
+          style,
+        ]}
+      >
+        <View style={[styles.content, { gap: tokens.spacing.sm }]}>
+          {loading ? (
+            <ActivityIndicator testID="button-loading-indicator" size="small" color={textColor} />
+          ) : null}
+          <Text
+            style={{
+              color: textColor,
+              fontSize: tokens.typography.bodyStrong.fontSize,
+              lineHeight: tokens.typography.bodyStrong.lineHeight,
+              fontWeight: tokens.typography.bodyStrong.fontWeight,
+            }}
+          >
+            {label}
+          </Text>
+        </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

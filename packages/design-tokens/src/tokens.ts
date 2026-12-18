@@ -1,11 +1,15 @@
 /**
- * Design tokens for I solutions.Aiii Textile ERP.
+ * Design tokens for iSolutions.aiii Textile ERP.
  *
  * Status: candidate / unapproved pending O06 (Mama sign-off on palette, logo, and typography).
  * Do not present candidate values as final.
  */
 
 export const TOKEN_STATUS = 'candidate / unapproved pending O06' as const;
+
+export const brand = {
+  name: 'iSolutions.aiii',
+} as const;
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type ResolvedThemeMode = 'light' | 'dark';
@@ -20,6 +24,7 @@ export interface ColorPalette {
   readonly borderFocus: string;
   readonly primary: string;
   readonly onPrimary: string;
+  readonly accent: string;
   readonly success: string;
   readonly warning: string;
   readonly danger: string;
@@ -28,37 +33,39 @@ export interface ColorPalette {
 }
 
 export const lightPalette: ColorPalette = {
-  bg: '#F4F5F6',
+  bg: '#F8F9FA',
   surface: '#FFFFFF',
   surfaceRaised: '#FAFAFA',
-  text: '#141619',
-  textMuted: '#525866',
-  border: '#D4D7DD',
-  borderFocus: '#1B3B5F',
-  primary: '#17191C',
+  text: '#0F172A',
+  textMuted: '#475569',
+  border: '#E2E8F0',
+  borderFocus: '#2563EB',
+  primary: '#0F172A',
   onPrimary: '#FFFFFF',
+  accent: '#2563EB',
   success: '#116343',
   warning: '#8A4B00',
   danger: '#B42318',
   info: '#0F5C6E',
-  focusRing: '#0F5C6E',
+  focusRing: '#2563EB',
 };
 
 export const darkPalette: ColorPalette = {
-  bg: '#0E1114',
-  surface: '#171B20',
+  bg: '#0B0F17',
+  surface: '#131926',
   surfaceRaised: '#1F242B',
-  text: '#F4F6F8',
-  textMuted: '#A6AFBD',
-  border: '#2E353F',
-  borderFocus: '#6EC6D9',
-  primary: '#F4F6F8',
-  onPrimary: '#111317',
+  text: '#F8FAFC',
+  textMuted: '#94A3B8',
+  border: '#262B37',
+  borderFocus: '#38BDF8',
+  primary: '#F8FAFC',
+  onPrimary: '#0B0F17',
+  accent: '#38BDF8',
   success: '#4CD495',
   warning: '#F5B841',
   danger: '#FF7A70',
   info: '#5EC8DE',
-  focusRing: '#6EC6D9',
+  focusRing: '#38BDF8',
 };
 
 export const colors: Record<ResolvedThemeMode, ColorPalette> = {
@@ -160,8 +167,17 @@ export const touch = {
 
 export const layout = {
   maxFormWidth: 440,
-  inputHeight: 54,
-  buttonHeight: 54,
+  inputHeight: 56,
+  buttonHeight: 56,
+  logoSlotHeight: 56,
+  logoSlotMaxWidth: 200,
+  helperLineHeight: 20,
+  smallHeightCollapseThreshold: 560,
+  entranceRiseDistance: 8,
+  entranceStaggerMs: 40,
+  shakeOffset: 4,
+  shakeDurationMs: 240,
+  skeletonDelayMs: 200,
   borderWidth: 1,
   focusBorderWidth: 1.5,
   iconSizeSm: 18,
@@ -173,6 +189,7 @@ export const layout = {
 
 export const tokens = {
   status: TOKEN_STATUS,
+  brand,
   colors,
   typography,
   spacing,

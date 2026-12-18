@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
+import { AccessibilityInfo, useColorScheme } from 'react-native';
 import {
   tokens,
   type ColorPalette,
@@ -7,6 +7,8 @@ import {
   type ResolvedThemeMode,
   type ThemeMode,
 } from '@isolutions/design-tokens';
+
+import { getPlatformAdapter } from './platform';
 
 export interface ThemeContextValue {
   readonly mode: ThemeMode;
@@ -59,8 +61,7 @@ export function ThemeProvider({ children, initialMode = 'system' }: ThemeProvide
     return systemScheme === 'dark' ? 'dark' : 'light';
   }, [mode, systemScheme]);
 
-  const minTouchTarget =
-    Platform.OS === 'android' ? tokens.touch.minTargetAndroid : tokens.touch.minTargetIos;
+  const minTouchTarget = getPlatformAdapter().minTouchTarget;
 
   const value = useMemo<ThemeContextValue>(
     () => ({
