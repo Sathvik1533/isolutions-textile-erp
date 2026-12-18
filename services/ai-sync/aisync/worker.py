@@ -4,5 +4,8 @@ import os
 
 from aisync.celery_app import make_celery
 from aisync.config import read_config
+from aisync.db import require_schema_head
 
-app = make_celery(read_config(os.environ))
+config = read_config(os.environ)
+require_schema_head(config.database_url)
+app = make_celery(config)
