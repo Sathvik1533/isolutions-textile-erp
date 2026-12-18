@@ -1,14 +1,17 @@
 import asyncio
 import json
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import replace
 
 import httpx
 import pytest
 
+from authsvc.breaker import CircuitBreaker
 from authsvc.config import Config, read_config
-from authsvc.core_client import check_core_service
+from authsvc.core_client import check_core_service, check_user_state, resolve_identity
+from authsvc.problems import Problem
 
 pytestmark = pytest.mark.anyio
 
@@ -279,3 +282,59 @@ async def test_core_client_negative_no_secret_url_or_html_leak(caplog: pytest.Lo
     for forbidden in (secret, internal_url, "core:8000", raw_html, "502 Bad Gateway"):
         assert forbidden not in serialized_outputs
         assert forbidden not in serialized_logs
+
+
+async def test_resolve_identity_and_check_user_state_contracts() -> None:
+    uid = uuid.uuid4()
+    tid = uuid.uuid4()
+    cfg = _cfg()
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/internal/v1/identity/resolve":
+            return httpx.Response(200, json={"user_id": str(uid), "tenant_id": str(tid), "cep": 1, "pep": 2})
+        return httpx.Response(200, json={"active": True, "cep": 1, "pep": 2})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(ok_handler)) as client:
+        resolved = await resolve_identity(cfg, "U1", "site-a", "req12345678", client=client)
+        assert resolved == {"user_id": str(uid), "tenant_id": str(tid), "cep": 1, "pep": 2}
+        state = await check_user_state(cfg, uid, tid, "req12345678", client=client)
+        assert state == {"active": True, "cep": 1, "pep": 2}
+
+    def not_found_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"code": "NOT_FOUND"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(not_found_handler)) as client:
+        assert await resolve_identity(cfg, "U1", "site-a", "req12345678", client=client) is None
+        assert await check_user_state(cfg, uid, tid, "req12345678", client=client) == {"active": False}
+
+
+async def test_core_client_breaker_trips_and_malformed_payloads_map_to_503() -> None:
+    cfg = _cfg()
+    uid = uuid.uuid4()
+    tid = uuid.uuid4()
+    breaker = CircuitBreaker("test-core", failures=2, reset_after=10.0)
+
+    def boom_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(boom_handler)) as client:
+        for _ in range(2):
+            with pytest.raises(Problem) as exc:
+                await resolve_identity(cfg, "U1", "site-a", "req12345678", client=client, breaker=breaker)
+            assert exc.value.status == 503 and exc.value.code == "AUTH_UNAVAILABLE"
+        assert breaker.is_open
+        with pytest.raises(Problem) as exc_open:
+            await check_user_state(cfg, uid, tid, "req12345678", client=client, breaker=breaker)
+        assert exc_open.value.status == 503 and exc_open.value.code == "AUTH_UNAVAILABLE"
+
+    def bad_payload_handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"user_id": str(uid), "tenant_id": str(tid), "cep": True, "pep": 1})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(bad_payload_handler)) as client:
+        with pytest.raises(Problem) as exc_bad:
+            await resolve_identity(cfg, "U1", "site-a", "req12345678", client=client)
+        assert exc_bad.value.status == 503 and exc_bad.value.code == "AUTH_UNAVAILABLE"
+
+        with pytest.raises(Problem) as exc_bad2:
+            await check_user_state(cfg, uid, tid, "req12345678", client=client)
+        assert exc_bad2.value.status == 503 and exc_bad2.value.code == "AUTH_UNAVAILABLE"
