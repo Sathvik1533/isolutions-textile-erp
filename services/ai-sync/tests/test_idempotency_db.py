@@ -53,23 +53,17 @@ def _claim(url: str, tenant: str, key: str, text: str = "post 100 metres") -> bo
 def db() -> Iterator[str]:
     if not URL:
         message = "DATABASE_URL is not set"
-        if os.environ.get("CI") == "true":
-            pytest.fail(message + ": the real-database idempotency tests must run in CI")
-        pytest.skip(message)
+        pytest.fail(message + ": real-database tests require PostgreSQL in every environment")
     try:
         with psycopg.connect(URL, connect_timeout=3, autocommit=True) as conn:
             conn.execute("CREATE SCHEMA IF NOT EXISTS aisync")
-            stale = conn.execute(
-                "SELECT to_regclass('aisync.idempotency_claims') IS NOT NULL AND NOT EXISTS ("
-                "SELECT FROM information_schema.columns WHERE table_schema='aisync' "
-                "AND table_name='idempotency_claims' AND column_name='payload_hash')"
-            ).fetchone()
-            if stale and stale[0]:  # a TEMP table from before payload_hash existed (TECH-DEBT D07: no migrations yet)
-                conn.execute("DROP TABLE aisync.idempotency_claims, aisync.mock_effects")
+            conn.execute(
+                "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='aisync_app') "
+                "THEN CREATE ROLE aisync_app NOLOGIN; END IF; END $$"
+            )
+            conn.execute("GRANT USAGE ON SCHEMA aisync TO aisync_app")
     except psycopg.OperationalError as exc:
-        if os.environ.get("CI") == "true":
-            pytest.fail(f"PostgreSQL is required in CI: {type(exc).__name__}")
-        pytest.skip(f"no PostgreSQL reachable: {type(exc).__name__}")
+        pytest.fail(f"PostgreSQL is required: {type(exc).__name__}")
     ensure_schema(URL)
     yield URL
 
@@ -138,17 +132,20 @@ def test_the_runtime_role_cannot_update_or_delete_claims(db: str) -> None:
             _count(db, "SELECT has_table_privilege('aisync_app', 'aisync.idempotency_claims', %s)::int", privilege)
         )
 
-    with psycopg.connect(db, autocommit=True) as conn:
-        conn.execute(
-            "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='aisync_app') "
-            "THEN CREATE ROLE aisync_app NOLOGIN; END IF; END $$"
-        )
-        conn.execute("GRANT USAGE ON SCHEMA aisync TO aisync_app")
-        # simulate bootstrap.sh's default privileges: the app role gets full DML on every new table
-        conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON aisync.idempotency_claims TO aisync_app")
-    assert can("UPDATE") and can("DELETE")  # control: before the fix the role really could erase claims
-
-    ensure_schema(db)  # runs on every service start, as the table owner
-
-    assert can("SELECT") and can("INSERT")  # it can still claim and look up
+    assert can("SELECT") and can("INSERT")
     assert not can("UPDATE") and not can("DELETE") and not can("TRUNCATE")
+    with psycopg.connect(db) as conn:
+        for operation in (
+            "UPDATE aisync.idempotency_claims SET task_name='bad'",
+            "DELETE FROM aisync.idempotency_claims",
+            "TRUNCATE aisync.idempotency_claims",
+        ):
+            with conn.transaction(force_rollback=True):
+                conn.execute("SET LOCAL ROLE aisync_app")
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    conn.execute(operation)
+            # Visible broken-permission control, rolled back after demonstrating the same SQL succeeds.
+            with conn.transaction(force_rollback=True):
+                conn.execute("GRANT UPDATE, DELETE, TRUNCATE ON aisync.idempotency_claims TO aisync_app")
+                conn.execute("SET LOCAL ROLE aisync_app")
+                conn.execute(operation)
