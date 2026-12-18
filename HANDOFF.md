@@ -1,5 +1,33 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CURRENT STATE — read this first (updated 18 Dec 2026, Claude)
+
+**To continue, open a Claude session in this repo and run `/resume-development`.** Then follow "First thing a Claude session does" below. Trust git and GitHub over this text: `git fetch`, `gh pr list --state all`, `gh pr list --label review-requested`.
+
+**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16. Decisions #41 to #52.
+
+**In review, nothing merged yet:**
+| Item | Where | State |
+|---|---|---|
+| T04 real login (Antigravity, lane A) | PR #17, branch `feat/T04-real-login`, label `review-requested`, report `docs/reports/ANTIGRAVITY.md` | Code complete. Claude pushed `1c3a7f4`: the Compose probe now checks `/internal/v1/identity/resolve` (the old `service-check` route is removed by T04). CI on that head was still running when this was written. Not reviewed, not merged. |
+| CX1 ai-sync Alembic (Codex, lane B) | PR #15, branch `feat/CX1-aisync-alembic`, draft, report `docs/reports/CODEX.md` | Codex is still working. Claude pushed `125b1c1`: the CI smoke step now migrates a throwaway PostgreSQL 17.11 before starting ai-sync, plus a negative check that an unmigrated database is refused. Codex has since pushed `8cd572b` and `7e5a537` on top. CI was pending. Not reviewed. |
+| CX2 to CX4 (Codex) | not started | queued after CX1 |
+| T05 and T06 | not started | Claude writes the tests and the row-level-security SQL first; the brief is not written yet |
+
+**Mobile device check (T04):** not yet recorded as evidence. Sathvik reports the login screen appears on his Android phone via Expo Go on the same Wi-Fi. Record it as evidence only after a checked run (device model, Expo Go version, the screens tested, and the result). Sign-in needs the auth and core services running on the Mac; without them the expected result is an error, not a pass.
+
+**Next session, in order:**
+1. `/resume-development`: read this section, then `gh pr list --state all`, then the two reports.
+2. Review PR #17 with `docs/briefs/REVIEW-CHECKLIST.md`. Check that CI is green on the exact head SHA, and that the report's head SHA is the PR head (the report still names `91c8c3f`; the PR head is now `1c3a7f4` or later, so the report is stale until Antigravity updates it). Post findings as PR comments. Merge only under DECISIONS #49.
+3. Review PR #15 once Codex marks its report READY FOR REVIEW.
+4. Only after T04 is accepted: write the T05 tests first, then the T05 brief for Antigravity.
+
+**Rules that stay in force:** no merge unless every check is green on the reviewed head SHA, no decision, security boundary, CI or branch setting, or spend is touched, and production readiness is covered. Builders never edit HANDOFF, PROGRESS, TECH-DEBT, DECISIONS, AGENTS, CLAUDE or `.github`. No purchase (Google AI Pro is not bought; R2 is not bought) without Sathvik's explicit approval.
+
+---
+
+## Previous state (superseded by the section above, kept for history)
+
 ## Where we are and how to continue — 18 Dec 2026, Claude (read first)
 
 **State of `main` (verify with `git log origin/main`):** PRs #6 (T01), #7 (T02) and #8 (T03) are merged and CI on `main` is green. Trust git over this text.
