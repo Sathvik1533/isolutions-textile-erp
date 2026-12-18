@@ -75,3 +75,18 @@ def test_secrets_never_appear_in_errors_or_repr():
     with pytest.raises(ConfigError) as exc:
         read_config({**PROD, "VALKEY_BROKER_URL": "redis://:change-me-but-secret@h:6379/0"})
     assert "change-me-but-secret" not in str(exc.value)
+
+
+@pytest.mark.parametrize("value", ["419", "100", "20", "3601", "abc", "-5"])
+def test_production_visibility_timeout_cannot_be_lowered_below_the_safe_floor(value):
+    with pytest.raises(ConfigError, match="AISYNC_VISIBILITY_TIMEOUT_SECONDS"):
+        read_config({**PROD, "AISYNC_VISIBILITY_TIMEOUT_SECONDS": value})
+
+
+def test_visibility_timeout_default_and_bounds():
+    assert read_config(PROD).visibility_timeout_seconds == 600  # about 10 minutes to recover a crashed worker's task
+    assert read_config({**PROD, "AISYNC_VISIBILITY_TIMEOUT_SECONDS": "420"}).visibility_timeout_seconds == 420
+    ci = {**GOOD, "APP_ENV": "ci"}
+    assert read_config({**ci, "AISYNC_VISIBILITY_TIMEOUT_SECONDS": "45"}).visibility_timeout_seconds == 45
+    with pytest.raises(ConfigError, match="AISYNC_VISIBILITY_TIMEOUT_SECONDS"):
+        read_config({**ci, "AISYNC_VISIBILITY_TIMEOUT_SECONDS": "14"})  # even ci has a floor

@@ -497,7 +497,10 @@ def check_broker_and_idempotency() -> None:
         "60",
         "worker",
     )
-    _wait_effect("tenant-a", k_kill, 1, timeout=25.0)
+    # Recovery takes about visibility_timeout (45 s in CI, 600 s in production) plus one 10 s restore sweep.
+    _wait_effect("tenant-a", k_kill, 1, timeout=150.0)
+    time.sleep(12)  # one more sweep: a duplicate redelivery would show up as a second effect
+    assert _effect_count("tenant-a", k_kill) == 1 and _claim_count("tenant-a", k_kill) == 1
 
     # 5. Broker restart preserves queued task (AOF + noeviction).
     output(*COMPOSE, "stop", "worker")

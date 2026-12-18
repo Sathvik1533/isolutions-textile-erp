@@ -19,7 +19,7 @@ Both roles validate configuration first and exit 1 with one JSON line on a bad o
 | `acks_late` + `reject_on_worker_lost` | a crash means redelivery, not a lost job |
 | `prefetch_multiplier=1`, `max_tasks_per_child=100` | fairness, little work lost on a crash, bounded memory growth |
 | soft limit 60 s, hard limit 90 s | tasks cannot run forever |
-| `visibility_timeout` 1800 s | must exceed hard limit + longest retry delay, or a healthy task is redelivered and runs twice (tested) |
+| `visibility_timeout` 600 s (`AISYNC_VISIBILITY_TIMEOUT_SECONDS`, floor 420 s in production, 15 s in local/ci) and a restore sweep every 10 s | a killed worker's task is redelivered after about the timeout plus one sweep (about 10 minutes). The floor must exceed hard limit + longest retry delay, or a healthy task runs twice. Proven by a local experiment; the live proof is the Compose job |
 | retry: exponential backoff from 2 s, capped 300 s, full jitter, 5 retries, only `TransientError` | spread-out retries; bad input is never retried |
 | Celery's own task lines silenced; `aisync.task` logs name, id, state, timing, request id only | Celery prints arguments and results, which for AI are prompts |
 

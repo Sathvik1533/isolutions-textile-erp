@@ -162,6 +162,9 @@ jobs:
       COMPOSE_FILE: infra/compose.yaml
       COMPOSE_PROFILES: full
       APP_ENV: ci
+      # Job level on purpose: verify.py recreates the worker, so every step must see the same value. Production uses 600.
+      # CI uses a short timeout (45 s, above the longest 32 s retry delay of these tests) so the kill -9 test finishes quickly.
+      AISYNC_VISIBILITY_TIMEOUT_SECONDS: "45"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

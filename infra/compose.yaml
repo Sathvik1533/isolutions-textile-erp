@@ -51,6 +51,7 @@ x-ai: &ai
     DB_ROLE: aisync_app
     AI_PROVIDER_MODE: ${AI_PROVIDER_MODE:-mock}
     AI_MONTHLY_SPEND_CAP_INR: ${AI_MONTHLY_SPEND_CAP_INR:-0}
+    AISYNC_VISIBILITY_TIMEOUT_SECONDS: ${AISYNC_VISIBILITY_TIMEOUT_SECONDS:-600}
   secrets:
     - {source: aisync_app, target: db_password}
     - {source: broker_password, target: broker_password}

@@ -8,7 +8,11 @@ from celery.exceptions import Retry
 from celery.utils.time import get_exponential_backoff_interval
 
 from aisync import celery_app, tasks
-from aisync.config import read_config
+from aisync.config import (
+    VISIBILITY_TIMEOUT_DEFAULT,
+    VISIBILITY_TIMEOUT_PROD_MIN,
+    read_config,
+)
 from aisync.idempotency import require_idempotency_key
 from aisync.jsonlog import logging_config, request_id_var
 
@@ -41,8 +45,30 @@ def test_reliability_and_safety_settings(app):
 def test_visibility_timeout_exceeds_the_longest_unacknowledged_period(app):
     # Redis-type brokers redeliver after visibility_timeout. A shorter value makes a healthy long task run twice.
     longest = app.conf.task_time_limit + celery_app.RETRY_BACKOFF_MAX_SECONDS
+    assert app.conf.broker_transport_options["visibility_timeout"] == VISIBILITY_TIMEOUT_DEFAULT
     assert app.conf.broker_transport_options["visibility_timeout"] > longest
     assert app.conf.task_soft_time_limit < app.conf.task_time_limit
+
+
+def test_the_production_floor_covers_the_longest_legitimate_unacknowledged_period():
+    # config.py cannot import celery_app (it would be circular), so this test ties the two together.
+    assert VISIBILITY_TIMEOUT_PROD_MIN > celery_app.HARD_TIME_LIMIT_SECONDS + celery_app.RETRY_BACKOFF_MAX_SECONDS
+
+
+def test_crash_recovery_sweep_runs_every_ten_seconds_not_every_hundred(app):
+    opts = app.conf.broker_transport_options
+    assert opts["unacked_restore_interval"] == celery_app.RESTORE_SWEEP_INTERVAL_SECONDS == 10
+    assert opts["unacked_restore_throttle"] == 1  # the library default (10) would delay recovery by about 100 s
+
+
+def test_a_configured_visibility_timeout_reaches_the_broker_options():
+    env = {
+        "APP_ENV": "ci",
+        "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+        "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+        "AISYNC_VISIBILITY_TIMEOUT_SECONDS": "45",
+    }
+    assert celery_app.make_celery(read_config(env)).conf.broker_transport_options["visibility_timeout"] == 45
 
 
 def test_broker_url_is_not_exposed_through_task_or_log_defaults(app):

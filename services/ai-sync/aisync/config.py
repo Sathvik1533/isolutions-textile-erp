@@ -22,6 +22,16 @@ WORKER_CONCURRENCY = (
 )  # one process by default: the whole stack shares a 4 GB budget
 
 
+# How long a crashed worker's task waits before the broker hands it to another worker (default 600 s, about 10 minutes).
+# The floor outside local/ci must exceed the longest legitimate unacknowledged period: hard task limit 90 s plus the
+# longest retry delay 300 s, plus a margin. Lower than that and a healthy long task is redelivered and runs twice.
+# tests/test_celery.py asserts the floor against the real constants. local and ci may go lower so tests run fast.
+VISIBILITY_TIMEOUT_PROD_MIN = 420
+VISIBILITY_TIMEOUT_LOCAL_MIN = 15
+VISIBILITY_TIMEOUT_MAX = 3600
+VISIBILITY_TIMEOUT_DEFAULT = 600
+
+
 class ConfigError(RuntimeError):
     pass
 
@@ -35,6 +45,7 @@ class Config:
     ai_provider_mode: str
     ai_spend_cap_inr: int
     worker_concurrency: int
+    visibility_timeout_seconds: int
 
 
 def _bounded_int(environ: Mapping[str, str], name: str, bounds: tuple[int, int, int]) -> int:
@@ -108,4 +119,13 @@ def read_config(environ: Mapping[str, str]) -> Config:
         ai_provider_mode=mode,
         ai_spend_cap_inr=_bounded_int(environ, "AI_MONTHLY_SPEND_CAP_INR", SPEND_CAP_INR),
         worker_concurrency=_bounded_int(environ, "AISYNC_WORKER_CONCURRENCY", WORKER_CONCURRENCY),
+        visibility_timeout_seconds=_bounded_int(
+            environ,
+            "AISYNC_VISIBILITY_TIMEOUT_SECONDS",
+            (
+                VISIBILITY_TIMEOUT_DEFAULT,
+                VISIBILITY_TIMEOUT_LOCAL_MIN if app_env in LOCAL_ENVS else VISIBILITY_TIMEOUT_PROD_MIN,
+                VISIBILITY_TIMEOUT_MAX,
+            ),
+        ),
     )

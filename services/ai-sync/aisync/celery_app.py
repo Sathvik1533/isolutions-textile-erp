@@ -16,9 +16,13 @@ SOFT_TIME_LIMIT_SECONDS = 60  # the task gets SoftTimeLimitExceeded and can clea
 HARD_TIME_LIMIT_SECONDS = 90  # then the worker process is killed
 RETRY_BACKOFF_MAX_SECONDS = 300
 MAX_RETRIES = 5
-# Redis-type brokers redeliver an unacknowledged message after this long. It MUST exceed the longest a message can
-# legitimately stay unacknowledged (a running task plus its longest retry delay), or a healthy task runs twice.
-VISIBILITY_TIMEOUT_SECONDS = 1800
+# Redis-type brokers keep an unacknowledged message until visibility_timeout has passed AND a restore sweep runs.
+# A killed worker's task therefore comes back after about visibility_timeout plus one sweep.
+# Measured in the T01 review (18 Dec 2026): with a 20 s timeout and the throttle removed, a task killed by `kill -9`
+# was redelivered after 30 s with exactly one effect. With the library default throttle (10 x 10 s) a sweep only
+# scans about every 100 s. The timeout MUST exceed the longest a message can legitimately stay unacknowledged
+# (see config.VISIBILITY_TIMEOUT_PROD_MIN), or a healthy task is redelivered and runs twice.
+RESTORE_SWEEP_INTERVAL_SECONDS = 10
 # tests/test_celery.py asserts this invariant
 
 
@@ -38,7 +42,10 @@ def make_celery(config: Config) -> Celery:
         task_time_limit=HARD_TIME_LIMIT_SECONDS,
         broker_connection_retry_on_startup=True,  # wait for the broker instead of exiting while Valkey starts
         broker_transport_options={
-            "visibility_timeout": VISIBILITY_TIMEOUT_SECONDS,
+            "visibility_timeout": config.visibility_timeout_seconds,
+            "unacked_restore_interval": RESTORE_SWEEP_INTERVAL_SECONDS,
+            # scan on every sweep; the library default only scans every 10th (about 100 s)
+            "unacked_restore_throttle": 1,
             "socket_connect_timeout": 2,
             "socket_timeout": 5,
             "health_check_interval": 25,
