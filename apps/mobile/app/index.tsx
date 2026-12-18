@@ -18,6 +18,7 @@ import type { ThemeMode } from '@isolutions/design-tokens';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
 import { TextField, type TextFieldRef } from '@/components/TextField';
+import { isPreviewBuild } from '@/auth/previewMode';
 import { useTheme } from '@/theme/ThemeContext';
 
 type LoginBannerState =
@@ -38,6 +39,7 @@ const THEME_OPTIONS: readonly { readonly mode: ThemeMode; readonly label: string
 export default function LoginScreen() {
   const router = useRouter();
   const { mode, setMode, palette, tokens, minTouchTarget } = useTheme();
+  const preview = isPreviewBuild();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -140,6 +142,18 @@ export default function LoginScreen() {
       } else {
         passwordRef.current?.focus();
       }
+      return;
+    }
+
+    if (!preview) {
+      // No real login exists until T04. A release build must not accept any credentials.
+      setBanner({
+        kind: 'error',
+        title: 'Sign in unavailable',
+        message: 'Sign in is not available in this build.',
+        supportCode: 'T03-NO-AUTH',
+      });
+      AccessibilityInfo.announceForAccessibility('Sign in is not available in this build.');
       return;
     }
 
@@ -277,8 +291,8 @@ export default function LoginScreen() {
                 placeholder="Enter your username"
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete="off"
-                textContentType="none"
+                autoComplete="username"
+                textContentType="username"
                 returnKeyType="next"
                 editable={!isSubmitting}
                 onSubmitEditing={() => passwordRef.current?.focus()}
@@ -301,32 +315,34 @@ export default function LoginScreen() {
                 placeholder="Enter your password"
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete="off"
-                textContentType="none"
+                autoComplete="current-password"
+                textContentType="password"
                 returnKeyType="done"
                 editable={!isSubmitting}
                 onSubmitEditing={handleSignIn}
               />
 
-              <View
-                testID="password-reset-placeholder"
-                style={{
-                  paddingHorizontal: tokens.spacing.xs,
-                  paddingVertical: tokens.spacing.xs,
-                }}
-              >
-                <Text
+              {preview ? (
+                <View
+                  testID="password-reset-placeholder"
                   style={{
-                    color: palette.textMuted,
-                    fontSize: tokens.typography.caption.fontSize,
-                    lineHeight: tokens.typography.caption.lineHeight,
-                    fontWeight: tokens.typography.caption.fontWeight,
+                    paddingHorizontal: tokens.spacing.xs,
+                    paddingVertical: tokens.spacing.xs,
                   }}
                 >
-                  Password reset placeholder: Managed by your ERP administrator. Password changes
-                  stay in the ERP until identity integration arrives.
-                </Text>
-              </View>
+                  <Text
+                    style={{
+                      color: palette.textMuted,
+                      fontSize: tokens.typography.caption.fontSize,
+                      lineHeight: tokens.typography.caption.lineHeight,
+                      fontWeight: tokens.typography.caption.fontWeight,
+                    }}
+                  >
+                    Password reset placeholder: Managed by your ERP administrator. Password changes
+                    stay in the ERP until identity integration arrives.
+                  </Text>
+                </View>
+              ) : null}
 
               <View style={{ marginTop: tokens.spacing.sm }}>
                 <Button
@@ -340,75 +356,77 @@ export default function LoginScreen() {
               </View>
             </View>
 
-            <View
-              style={[
-                styles.footer,
-                {
-                  marginTop: tokens.spacing.xl,
-                  paddingTop: tokens.spacing.base,
-                  borderTopWidth: tokens.layout.borderWidth,
-                  borderTopColor: palette.border,
-                  gap: tokens.spacing.sm,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color: palette.textMuted,
-                  fontSize: tokens.typography.caption.fontSize,
-                  lineHeight: tokens.typography.caption.lineHeight,
-                  fontWeight: tokens.typography.bodyStrong.fontWeight,
-                }}
+            {preview ? (
+              <View
+                style={[
+                  styles.footer,
+                  {
+                    marginTop: tokens.spacing.xl,
+                    paddingTop: tokens.spacing.base,
+                    borderTopWidth: tokens.layout.borderWidth,
+                    borderTopColor: palette.border,
+                    gap: tokens.spacing.sm,
+                  },
+                ]}
               >
-                Appearance (T03 candidate theme)
-              </Text>
-              <View style={[styles.themeRow, { gap: tokens.spacing.sm }]}>
-                {THEME_OPTIONS.map((option) => {
-                  const selected = mode === option.mode;
-                  return (
-                    <Pressable
-                      key={option.mode}
-                      testID={`theme-option-${option.mode}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Theme ${option.label}`}
-                      accessibilityState={{ selected }}
-                      onPress={() => setMode(option.mode)}
-                      style={{
-                        flex: 1,
-                        minHeight: minTouchTarget,
-                        borderRadius: tokens.radius.pill,
-                        backgroundColor: selected ? palette.primary : palette.surface,
-                        borderWidth: tokens.layout.borderWidth,
-                        borderColor: selected ? palette.primary : palette.border,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        paddingHorizontal: tokens.spacing.sm,
-                      }}
-                    >
-                      <Text
+                <Text
+                  style={{
+                    color: palette.textMuted,
+                    fontSize: tokens.typography.caption.fontSize,
+                    lineHeight: tokens.typography.caption.lineHeight,
+                    fontWeight: tokens.typography.bodyStrong.fontWeight,
+                  }}
+                >
+                  Appearance (T03 candidate theme)
+                </Text>
+                <View style={[styles.themeRow, { gap: tokens.spacing.sm }]}>
+                  {THEME_OPTIONS.map((option) => {
+                    const selected = mode === option.mode;
+                    return (
+                      <Pressable
+                        key={option.mode}
+                        testID={`theme-option-${option.mode}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Theme ${option.label}`}
+                        accessibilityState={{ selected }}
+                        onPress={() => setMode(option.mode)}
                         style={{
-                          color: selected ? palette.onPrimary : palette.text,
-                          fontSize: tokens.typography.caption.fontSize,
-                          lineHeight: tokens.typography.caption.lineHeight,
-                          fontWeight: tokens.typography.bodyStrong.fontWeight,
+                          flex: 1,
+                          minHeight: minTouchTarget,
+                          borderRadius: tokens.radius.pill,
+                          backgroundColor: selected ? palette.primary : palette.surface,
+                          borderWidth: tokens.layout.borderWidth,
+                          borderColor: selected ? palette.primary : palette.border,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          paddingHorizontal: tokens.spacing.sm,
                         }}
                       >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          style={{
+                            color: selected ? palette.onPrimary : palette.text,
+                            fontSize: tokens.typography.caption.fontSize,
+                            lineHeight: tokens.typography.caption.lineHeight,
+                            fontWeight: tokens.typography.bodyStrong.fontWeight,
+                          }}
+                        >
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text
+                  style={{
+                    color: palette.textMuted,
+                    fontSize: tokens.typography.caption.fontSize,
+                    lineHeight: tokens.typography.caption.lineHeight,
+                  }}
+                >
+                  T03 local UI preview (no network requests).
+                </Text>
               </View>
-              <Text
-                style={{
-                  color: palette.textMuted,
-                  fontSize: tokens.typography.caption.fontSize,
-                  lineHeight: tokens.typography.caption.lineHeight,
-                }}
-              >
-                T03 local UI preview (no network requests).
-              </Text>
-            </View>
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

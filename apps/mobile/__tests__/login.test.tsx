@@ -182,6 +182,94 @@ describe('LoginScreen (T03 static UI + local states)', () => {
   });
 });
 
+describe('LoginScreen release-build safety (review findings 11 and 12)', () => {
+  const globals = globalThis as { __DEV__?: boolean };
+  let originalDev: boolean | undefined;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    originalDev = globals.__DEV__;
+    mockRouter.canGoBack.mockReturnValue(false);
+    jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(jest.fn());
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+    jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({
+      remove: jest.fn(),
+    } as never);
+    jest.spyOn(Appearance, 'getColorScheme').mockReturnValue('light');
+  });
+
+  afterEach(() => {
+    globals.__DEV__ = originalDev;
+    jest.runOnlyPendingTimers();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('a release build accepts NO credentials: it shows an unavailable message and never navigates', async () => {
+    globals.__DEV__ = false;
+    await renderWithTheme(<LoginScreen />);
+
+    // any username and password, including the preview trigger words, must be refused
+    for (const name of ['textile_operator', 'invalid', 'unavailable']) {
+      await fireEvent.changeText(screen.getByTestId('username-input'), name);
+      await fireEvent.changeText(screen.getByTestId('password-input'), 'anything-at-all');
+      await fireEvent.press(screen.getByTestId('sign-in-button'));
+      await act(async () => {
+        jest.advanceTimersByTime(tokens.motion.slow * 2);
+      });
+      expect(screen.getByText('Sign in is not available in this build.')).toBeTruthy();
+    }
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it('a development build still signs in with the mock (control: proves the release test can fail)', async () => {
+    globals.__DEV__ = true;
+    await renderWithTheme(<LoginScreen />);
+
+    await fireEvent.changeText(screen.getByTestId('username-input'), 'textile_operator');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'anything-at-all');
+    await fireEvent.press(screen.getByTestId('sign-in-button'));
+    await act(async () => {
+      jest.advanceTimersByTime(tokens.motion.slow);
+    });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)');
+  });
+
+  it('a release build shows none of the preview-only text or controls', async () => {
+    globals.__DEV__ = false;
+    await renderWithTheme(<LoginScreen />);
+
+    expect(screen.queryByTestId('password-reset-placeholder')).toBeNull();
+    expect(screen.queryByTestId('theme-option-light')).toBeNull();
+    expect(screen.queryByTestId('theme-option-dark')).toBeNull();
+    expect(screen.queryByTestId('theme-option-system')).toBeNull();
+    expect(screen.queryByText(/T03/)).toBeNull();
+    expect(screen.queryByText(/Appearance/)).toBeNull();
+    expect(screen.queryByText(/placeholder/i)).toBeNull();
+    // the real fields and the primary action stay
+    expect(screen.getByTestId('username-input')).toBeTruthy();
+    expect(screen.getByTestId('password-input')).toBeTruthy();
+    expect(screen.getByTestId('sign-in-button')).toBeTruthy();
+  });
+
+  it('declares the fields to password managers and keeps the password masked', async () => {
+    await renderWithTheme(<LoginScreen />);
+
+    const username = screen.getByTestId('username-input');
+    const password = screen.getByTestId('password-input');
+    expect(username.props.autoComplete).toBe('username');
+    expect(username.props.textContentType).toBe('username');
+    expect(password.props.autoComplete).toBe('current-password');
+    expect(password.props.textContentType).toBe('password');
+    expect(password.props.secureTextEntry).toBe(true);
+    // negative: autofill must never be switched off for these fields
+    expect(username.props.autoComplete).not.toBe('off');
+    expect(password.props.autoComplete).not.toBe('off');
+  });
+});
+
 describe('4-tab shell placeholders (T03)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
