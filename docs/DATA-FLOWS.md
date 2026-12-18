@@ -102,3 +102,14 @@ sequenceDiagram
   8 keep source read-only until verified; rollback = flip the registry back   9 unfence, audit entry
 ```
 Failure points to test: target unreachable, restore mismatch (stop before cutover), crash after cutover, Valkey down during the fence, sync resuming from a stale checkpoint. Clients keep using `api.isolutionsaiii.com`; nothing in the app changes.
+
+## F-08 Organization context selection (T05) — Implemented locally (T05.1 to T05.3)
+```text
+ GET options -> token (tid, sid) -> live grants -> visible tree (company > branch > outlet > year)
+   one authorized option at a level -> auto-select; outlets disabled for the organization -> skip the level
+   zero companies -> state no_access (business endpoints: 403 CONTEXT_NO_ACCESS)
+ PUT context -> validate all four against the same tree -> upsert one row per (user, session)
+ any business endpoint -> require_context: reload the stored selection, revalidate against live grants NOW
+   grant removed or entity deactivated -> delete the selection, 403 CONTEXT_REVOKED (client clears its state)
+```
+Evidence: 40 tests in `services/core/tests/test_context.py`; six safeguards and four tenant filters each proven by a mutation that makes a test fail. Development evidence until the CI run is linked.

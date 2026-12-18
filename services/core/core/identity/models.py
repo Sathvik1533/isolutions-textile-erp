@@ -15,6 +15,8 @@ class Tenant(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
     site = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=200)
+    # Organization setting (DECISIONS #64): whether the outlet level applies to this organization.
+    outlets_enabled = models.BooleanField(default=True)
 
 
 class IdentityUser(models.Model):
