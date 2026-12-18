@@ -2,8 +2,59 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
+## CX4 PostgreSQL baseline — WORKING
+- **Branch / PR:** feat/CX4-postgres-baseline, base main9293bc0; draft PR pending. Head is this implementation commit. CX3 remains BLOCKED independently, not labelled green.
+- **Model / estimate vs actual:** GPT-6, Codex. Estimated3–5h including30–60m CI; about70m elapsed including measured restart waiting; CI not started. One capped PostgreSQL fixture plus a bounded seeding tool, no full Compose on Mac.
+- **Files:** scripts/perf/{baseline.py,test_baseline.py,README.md,RESULTS.md,results-development.json}; services/ai-sync/tests/test_perf_tools.py; this report.
+- **Re-run:** `python3.13 -W error::DeprecationWarning -m unittest discover -s scripts/perf`; `APP_ENV=local python3.13 scripts/perf/baseline.py --image isolutions-aisync:cx1 --output /tmp/cx4-new-baseline.json`; `APP_ENV=local python3.13 scripts/perf/baseline.py --image isolutions-aisync:cx1 --controls-only --output /tmp/cx4-new-controls.json`; `poetry -C services/ai-sync run pytest tests/test_perf_tools.py`; `poetry -C services/ai-sync run ruff check ../../scripts/perf tests/test_perf_tools.py`; `poetry -C services/ai-sync run mypy --check-untyped-defs ../../scripts/perf/baseline.py`.
+
+| Brief acceptance | Result | Evidence |
+|---|---|---|
+| Six report shapes; paging keyset versus OFFSET | PASS development evidence only | Seven statements, both paging variants return identical rows; canonical seed42 gives1M rows, ten tenants and534.25 fixture |
+| EXPLAIN ANALYZE BUFFERS,30 cold/warm runs, baseline/index bundle | PASS development evidence only | 28rows/840samples in [full table and plans](../../scripts/perf/RESULTS.md); local arm64 PostgreSQL17.11 confirmed,1CPU/384MiB. PG-buffer cold via separate restart each sample; OS cache uncontrolled |
+| p50/p95, plans, rows scanned, buffers | PASS development evidence only | Keyset cold p95:661.626ms to0.628ms; OFFSET1822.512ms to23.960ms. All samples included, warm OFFSET3730.614ms retained; full representative plans in committed JSON |
+| Tenant-scoped queries; unscoped query rejected | PASS development evidence only | Six tests/29subtests; exact SQL allowlist + ASCII opaque tenant; missing/comment-forged/multi-statement/foreign-table input refused. Disabling guard produces22 failures |
+| Proposed indexes only on throwaway TEMP copy | PASS development evidence only | Four proposals below; source TEMP table unchanged, before/after query digests equal. Actual read-only role denies UPDATE42501; unsafe grant permits same control then rolls back |
+| Dependency loss, repeated/concurrent run, cleanup | PASS development evidence only | Killed owned PG fails query; restart restores same fixture result.20 output contenders, incomplete-output ENOSPC injection/recovery. Owned container and anonymous volume removal confirmed; no prune |
+| Lint/types/repo checks/Gitleaks/actionlint/Trivy | PASS development evidence only | ruff exit0; mypy1file clean; repo5checks pass; current perf directory Gitleaks no leaks; actionlint0; existing fixture image fixable HIGH/CRITICAL+secret scan0. History scan pending committed head |
+| Exact-head CI amd64 | NOT RUN yet | Draft PR next; timings remain development only |
+
+- **Index proposals:** `(tenant_id,recorded_at,piece_id) INCLUDE(quantity)`; `(tenant_id,quality text_pattern_ops,piece_id) INCLUDE(quantity)`; `(tenant_id,lot_code,piece_id) INCLUDE(quantity,design,colour)`; `(tenant_id,quantity DESC,piece_id)`. Measured together only on `cx4_copy.temp_piece`; full SQL in RESULTS.md. No real-schema application or target approved.
+- **Failing controls:** initial missing implementation fails import; in-memory mutations disabling tenant/run/environment guards, p95 logic, scan counting, output exclusivity and incomplete-output cleanup all make their regression tests fail (22/1/1/1/1 failures,1timeout error,1failure respectively). Restored implementation six tests pass. Runtime denied/unsafe-grant and down/recovered database controls described above.
+- **NOT VERIFIED / gaps:** true disk-cold cache, physical disk full (write error injected), machine/daemon/power loss and host SIGKILL, other tenant skews or concurrent performance, clock/timezone jumps (fixed UTC literals, monotonic deadlines), index write/build/storage costs and individual attribution, final production adapters/schema/API path (T12 under decision55). Original per-sample arrays not persisted; all30 observations fed summaries. Timings collected during implementation before separate runtime-control addition; SQL/formulas unchanged. No CI performance or production-ready claim. No user-supplied date input exists; fixed valid dates only.
+- **Next:** commit/push, draft PR, inspect exact-head CI; then eligible owned debt. Questions for Claude none blocking CX4; R2/spend/real data none needed. Source artifacts and all Docker resources synthetic/local only.
+
+## CX3 Local backup and restore drill — BLOCKED
+- **Branch / PR:** feat/CX3-local-backup-restore, [PR23](https://github.com/Sathvik1533/isolutions-textile-erp/pull/23) (DRAFT); base main b72a155. Implementation head215dd8e337f382cbd41d1c1b112655b30647564c; CI-observed report head e8c43a03d5ef7ae6ecfecce9cf1723dacc6f521d; latest report head is this commit. No merge or history rewrite performed.
+- **Model / estimate vs actual:** GPT-6.1 Sol, Codex. Estimated3–4½h including30–60m CI; approximately90m active/runtime work so far, CI pending (approximate).
+- **Files:** infra/backup/{backup.py,drill.py,test_backup.py,README.md}; services/ai-sync/tests/test_backup_tools.py; this report.
+- **Re-run:** `python3.13 -W error::DeprecationWarning -m unittest discover -s infra/backup`; `APP_ENV=local python3.13 infra/backup/drill.py --image isolutions-aisync:cx1`; `poetry -C services/ai-sync run pytest tests/test_backup_tools.py`; `poetry -C services/ai-sync run ruff check ../../infra/backup tests/test_backup_tools.py`; `poetry -C services/ai-sync run mypy --check-untyped-defs ../../infra/backup/backup.py ../../infra/backup/drill.py`.
+
+| Brief acceptance | Result | Evidence |
+|---|---|---|
+| 1M rows, ten tenants, 534.25 fixture, per-tenant counts/checksums | PASS development evidence only | Final drill archive22,109,235bytes; backup32.572s, verified restore42.557s; repeated restores42.791s/40.734s |
+| Roles/grants, schema, sequences, ACLs/search paths survive | PASS development evidence only | Fingerprints equal; actual app-role UPDATE/DELETE/TRUNCATE denied with42501; unsafe-grant rollback controls permit them; omitting metadata restoration visibly fails |
+| Corrupt/truncated archive refused; original control restores | PASS development evidence only | Two damaged variants refused before container creation, original restores |
+| Nonempty DB refused unless explicit flag | PASS development evidence only | Real throwaway table blocks restore; same fixture with flag succeeds |
+| File secrets; cleanup success/failure | PASS development evidence only | Generated private files, no credentials in argv; owned container removed after injected failure. Anonymous-volume leak found by control, fixed; new real check confirms removal of one owned volume |
+| Hostile/huge input, wrong environment, concurrent/repeated run | PASS development evidence only | Seven boundary tests; twenty contenders refused, lock release allows retry; repeated archive preserved; missing implementation and broken cleanup controls fail visibly |
+| Dependency down / disk full / partial state | PASS development evidence only | Kill owned PostgreSQL before dump; no accepted archive/partial files. Injected ENOSPC cleans partial files and lock, retry succeeds |
+| Lint, types, repo checks, actionlint, Trivy | PASS development evidence only | ruff exit0; mypy2files exit0; repo5checks pass; actionlint exit0; existing fixture image isolutions-aisync:cx1 fixable HIGH/CRITICAL + secret scan exit0 |
+| Gitleaks history / CI amd64 | BLOCKED / NOT RUN | Historical synthetic fixture match below; no actual credential. CI amd64 [50308565950](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50308565950) secret scan FAIL on4656bc8; same verified fixture fingerprint. Other13checks PASS including Compose [50308565907](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50308565907), no overall pass claimed |
+
+- **NOT COVERED / production gaps:** physical disk exhaustion (ENOSPC injected), host SIGKILL/power or Docker daemon loss (watchdog600s, cleanup cannot be guaranteed while daemon down), full process kill, hostile signed/foreign archives, concurrent live writes and changing global roles, real clock/timezone shifts (canonical UTC and monotonic timing only). Sequence state can advance outside MVCC and cause refusal. No offsite/PITR/encryption/authenticity, no production-ready claim. Anonymous volumes from earlier runs cannot safely be attributed and were not pruned. Final ERP adapter/mapping remains T12; current existing TEMP seed plus actual ai-sync migrations/application claim function used. Auth schema empty, populated T04 session recovery NOT COVERED. Full drill CI amd64 NOT RUN; existing Python CI collects the seven boundary controls through the owned service wrapper.
+- **Questions for Claude:** review narrowly scoped historical synthetic-fixture scanner exception below; do not bypass actual credential scanning. Decision55 supplied in launch message, absent fetched main through52. External session merged PR19; no merge by Codex. CX2 workload timings remain NOT RUN until workload endpoints exist; development timings NOT RUN under CI-first Mac policy.
+- **Next:** create draft PR, inspect exact-head CI. If historical fixture scan blocks it, continue independent CX4 and leave CX3 BLOCKED for cross-lane review. R2/spend/real data none needed; private local temporary disk only.
+
+### Cross-lane request for Claude — historical synthetic fixture
+Gitleaks history scan `docker run --rm --memory 256m -v "$PWD:/repo:ro" -v /Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack/.git:/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack/.git:ro zricethezav/gitleaks:latest git /repo --log-opts=origin/main..HEAD --redact` exits1 for one known synthetic idempotency-key literal. Current fixture shortened; historical commit preserved. Claude should verify `git show 3bde88b:infra/backup/drill.py` line147, then consider this exact fingerprint in the shared ignore file, which lane B must not edit:
+```diff
++3bde88b1c120662407454fb9fb09ec4c37451be1:infra/backup/drill.py:generic-api-key:147
+```
+A whole-directory scan also flagged generated Python bytecode and an existing main core boundary-test string. Those are not new secrets; generated bytecode is untracked/ignored. Never suppress a rule or directory globally. No .github or .gitleaksignore edits by Codex.
+
 ## CX2 Cold-start measurements — BLOCKED
-- **Branch / PR:** feat/CX2-cold-start-baseline, [PR #19](https://github.com/Sathvik1533/isolutions-textile-erp/pull/19) (DRAFT); green measured/guard head 2d7228fa22efcdd538681feff79c0cb5c772d9f5; base e09a40d. Latest head is this report checkpoint commit.
+- **Branch / PR:** feat/CX2-cold-start-baseline, [PR #19](https://github.com/Sathvik1533/isolutions-textile-erp/pull/19) (DRAFT); final report head 39f684f86e819424113940ce93982cbae3cfa763 passed all14 checks; measured/guard head 2d7228fa22efcdd538681feff79c0cb5c772d9f5; base e09a40d. Latest head is this report checkpoint commit.
 - **Model:** GPT-6.1 Sol, Codex. **Estimate / actual:** 2–3 hours incl. 45–60 minutes CI; about 20 minutes so far including about 12 minutes CI waiting (approximate, task remains partial).
 - **Files:** infra/compose/verify.py; services/ai-sync/tests/test_cold_start_metrics.py; docs/reports/CODEX.md.
 - **Re-run:** `python3 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`; full Compose CI runs `python3 infra/compose/verify.py`.
