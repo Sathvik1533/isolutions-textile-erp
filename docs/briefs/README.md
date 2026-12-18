@@ -96,7 +96,9 @@ Update your section in docs/reports/CODEX.md exactly as docs/reports/README.md s
 | M2 | T05 tenant and context, T06 RBAC and RLS | A, after Claude writes the tests and SQL first | T04 accepted |
 | M3 | T07 to T11 reports, search, grid, aggregation, favourites | A | T06 accepted, one brief per task |
 | M3 pre-work | CX1 to CX4 | B Codex (running) | brief approved |
-| M5/M6 independent | T19 credits, T20 AI adapter, T13 ingestion on canonical DTOs | B, in this order | Claude's brief and T06 accepted (T19, T20); T13 needs Sathvik's go on building before real schema |
+| M2 pre-work | CX5 tenancy spike (priority 1), CX2b workload timing, CX6 workload controls | B | Briefs approved by Sathvik 18 Dec 2026 (docs/briefs/CX5.md, CX2B.md, CX6.md) |
+| M4 | T13a schema-independent sync foundation (slice 1) | B, after CX5 and CX6 | docs/briefs/T13A.md; real mapping T13b waits for Mama's contract (#66) |
+| M6 | T19 credits, T20 AI adapter | B | Claude's briefs and T06 accepted |
 | M4 | T12 real ERP mapping | nobody yet | Mama's real schema and privacy review |
 | M5 | T15 Excel and PDF, T16, T17, T18 | A or B, later | T08 snapshot API accepted; T15 will trigger the R2 purchase line |
 | M7 | T24 deployment, T25 load | Claude plans, Sathvik approves spend | explicit spend approval |
