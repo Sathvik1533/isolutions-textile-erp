@@ -106,7 +106,7 @@ Result: **12/12 on both** (rev 2). After PR #3 review, 2 refresh tests were adde
 | Component | Pin | Note |
 |---|---|---|
 | PostgreSQL | **17** (17.12 current; 17.11 used in the spike) | Supported to 2029-11. Azure Flexible Server version support NOT VERIFIED (O07); keep local and Azure on the same major version |
-| Valkey | 9.2.2 — **conditionally approved** | BSD-3. Becomes final only when the T01 Celery check passes (below). Cache and broker run as separate instances. |
+| Valkey | 9.2.2 — **approved, final (DECISIONS #52)** | BSD-3. The T01 Celery acceptance passed in CI amd64 on 18 Dec 2026 (DECISIONS #52). Cache and broker run as separate instances. |
 ### Mobile and Node
 | Component | Pin |
 |---|---|
@@ -130,7 +130,7 @@ Azure PostgreSQL versions and price (O07, no purchase); EAS fees; Docker Desktop
 | ID | Decision | Outcome |
 |---|---|---|
 | D1 | Django version | **Approved:** Django 6.1.4 is the V1 baseline; compatibility risk accepted subject to R1–R5 mitigations. Spike kept as a permanent regression suite; Django 5.2 LTS kept as a verified fallback (suite runs on both); evaluate 6.2 LTS when stable and ecosystem-compatible |
-| D2 | Cache/broker | **Conditionally approved: Valkey 9.2.** T01 acceptance: a Celery 5.7 worker on Valkey 9.2 (redis-py 8.2.1) passes task run, retry with backoff, ETA/countdown, acknowledgement (late ack: a task is not lost if the worker dies mid-task), worker recovery after kill/restart, broker restart, and duplicate-processing safety (a re-delivered task has no double effect, via idempotency key). If it fails, review Redis 8 licensing or use Redis in a way you approve |
+| D2 | Cache/broker | **FINAL (18 Dec 2026, DECISIONS #52): Valkey 9.2.** Was conditional; the acceptance below passed in CI amd64. T01 acceptance: a Celery 5.7 worker on Valkey 9.2 (redis-py 8.2.1) passes task run, retry with backoff, ETA/countdown, acknowledgement (late ack: a task is not lost if the worker dies mid-task), worker recovery after kill/restart, broker restart, and duplicate-processing safety (a re-delivered task has no double effect, via idempotency key). If it fails, review Redis 8 licensing or use Redis in a way you approve |
 | D3 | Runtimes | **Approved:** Python 3.13, Node 24 LTS (tooling only), PostgreSQL 17 |
 | D4 | Mobile stack | **Approved:** Expo SDK 58 with Expo-managed compatible dependencies (`expo install`) |
 | D5 | Real-device build path | **Approved:** local-first, install on demand. Expo Go on a physical phone for the first previews; install Xcode / Android SDK only when a task needs them; EAS cloud builds only after a cost check and separate approval |
