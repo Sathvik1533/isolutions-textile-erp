@@ -36,9 +36,9 @@
 ### Rules in force (DECISIONS #41 to #51)
 - **Databases:** development and CI use Docker PostgreSQL 17.11. No Supabase or Supabase MCP in V1 development. Never paste real passwords, keys or real client data into a chat; services read secrets from Compose secrets (#50).
 - **Merging:** Claude may merge a reviewed PR when all checks are green and it touches no decision, security boundary, CI setting or spend (#49). Otherwise ask.
-- **Estimates:** give a time estimate before every task (#51). CI-first (#45). Never claim production readiness.
+- **Estimates (MANDATORY for every agent, AGENTS.md):** give an explicit time estimate, per step and in total with the CI-wait share, before every task (#51). CI-first (#45). Never claim production readiness.
 - **Roles:** Claude writes and reviews the security-critical work (T05 and T06 tenant context and RBAC especially) and reviews every PR; Antigravity builds bulk work from a written brief and hands over locally; Codex keeps the handoff current.
-- **Cloudflare R2 (#48):** Sathvik is ready to purchase when told the storage task needs it. Nothing is bought; no account or bucket exists.
+- **Cloudflare R2 (#48), MANDATORY trigger for every agent:** the first task that needs file or object storage must open its reply with "R2 PURCHASE NEEDED NOW: <task>, <what>, <size>" so Sathvik can buy the bucket (he is ready). Nothing is bought; no account or bucket exists; never create them yourself or ask for keys in a chat.
 
 ## Latest T01 checkpoint — 18 Dec 2026, Claude (strict review and fixes) — read first
 

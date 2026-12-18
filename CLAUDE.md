@@ -2,6 +2,8 @@
 
 **Resuming after the Codex takeover** — Read the latest takeover checkpoint at the top of HANDOFF.md first. It records completed PR merges, the public central CodeRabbit policy, known Codex edits and the unresolved Agent billing gate. Do not resume an older chat plan before reconciling it with that checkpoint.
 
+**Mandatory for every session (full text: AGENTS.md "Mandatory rules for every agent session").** (1) Give Sathvik an explicit time estimate, per step and in total with the CI-wait share, BEFORE starting any task or batch (DECISIONS #51). (2) When a task first needs file or object storage, open your reply with **"R2 PURCHASE NEEDED NOW: <task>, <what>, <size>"** so Sathvik can buy the Cloudflare R2 bucket; never create the account, bucket or spend yourself (DECISIONS #48).
+
 Read README.md, AGENTS.md, docs/DECISIONS.md and docs/PROGRESS.md first. For any task consult PRD.md and the relevant domain/architecture/gates file. Reference snapshots are historical detailed requirements; do not treat older conflicting proposals as current commands.
 - Work in small approved tasks, one vertical slice at a time; write plan, implement, test, report diff and update progress. No fabricated test results, no blanket rewrites or silent scope changes.
 - Mobile-first React Native Expo TypeScript; Django/DRF owns business logic, reporting, billing, RBAC/tenant isolation and the user directory; FastAPI auth service is the sole JWT issuer and session owner (ADR-37, docs/AUTH-ARCHITECTURE.md); FastAPI AI and sync ingestion; PostgreSQL 17 (one cloud engine, no MySQL in V1; ADR-38/39), Valkey (cache, not session authority), Celery. Local first. Azure VM + managed PG primary, Supabase alternative. Never purchase or deploy without approval.
