@@ -24,9 +24,8 @@ class AuditEvent:
 
 def write_event(database_url: str, event: AuditEvent) -> None:
     """Reuse the event identifier if persistence needs retry after an ambiguous commit."""
-    with psycopg.connect(
-        database_url, connect_timeout=DB_CONNECT_TIMEOUT_SECONDS, options="-c statement_timeout=5000"
-    ) as conn:
+    with psycopg.connect(database_url, connect_timeout=DB_CONNECT_TIMEOUT_SECONDS) as conn:
+        conn.execute("SET LOCAL statement_timeout = '5000ms'")
         conn.execute(
             """
             INSERT INTO aisync.protective_actions
