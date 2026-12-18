@@ -16,15 +16,19 @@ docker network create --internal "$name" >/dev/null
 docker run -d --name "$name-db" --network "$name" --network-alias postgres \
   --user postgres --read-only --cap-drop ALL --security-opt no-new-privileges \
   --memory 384m --cpus 1 --pids-limit 128 \
-  --tmpfs /var/lib/postgresql/data:size=128m,mode=1777 \
-  --tmpfs /var/run/postgresql:size=1m,mode=1777 \
+  --tmpfs /var/lib/postgresql/data:size=128m,uid=999,gid=999,mode=0700 \
+  --tmpfs /var/run/postgresql:size=1m,uid=999,gid=999,mode=0700 \
   --tmpfs /tmp:size=16m,mode=1777 \
   -v "$tmpdir/db_password:/run/secrets/db_password:ro" \
   -e POSTGRES_PASSWORD_FILE=/run/secrets/db_password -e POSTGRES_DB=cx1_test \
   postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f >/dev/null
 ready=0
 for _ in {1..60}; do
-  if docker exec "$name-db" pg_isready -U postgres -d cx1_test >/dev/null; then ready=1; break; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' "$name-db")" != true ]; then
+    docker logs "$name-db" >&2
+    exit 1
+  fi
+  if docker exec "$name-db" pg_isready -h 127.0.0.1 -U postgres -d cx1_test >/dev/null; then ready=1; break; fi
   sleep 0.5
 done
 test "$ready" = 1

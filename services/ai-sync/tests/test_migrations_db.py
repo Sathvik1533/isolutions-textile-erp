@@ -157,7 +157,14 @@ def test_runtime_cannot_migrate_or_change_version(database):
                 conn.execute(statement)
 
 
-def test_mid_migration_failure_rolls_back_all_tables(database, tmp_path):
+@pytest.mark.parametrize(
+    "fault,match",
+    [
+        ("SELECT 1/0", "division by zero"),
+        ("SELECT pg_terminate_backend(pg_backend_pid())", "terminating connection"),
+    ],
+)
+def test_mid_migration_failure_rolls_back_all_tables(database, tmp_path, fault, match):
     # Inject an actual PostgreSQL exception after baseline DDL and before revision commit.
     import shutil
 
@@ -168,13 +175,23 @@ def test_mid_migration_failure_rolls_back_all_tables(database, tmp_path):
     migration = tmp_path / "migrations/versions/0001_baseline.py"
     content = migration.read_text()
     migration.write_text(
-        content.replace("        op.execute(statement)", '        op.execute(statement)\n    op.execute("SELECT 1/0")')
+        content.replace("        op.execute(statement)", f"        op.execute(statement)\n    op.execute({fault!r})")
     )
     cfg = migration_config()
     cfg.set_main_option("script_location", str(tmp_path / "migrations"))
     cfg.attributes["database_url"] = database
-    with pytest.raises(Exception, match="division by zero"):
+    with pytest.raises(Exception, match=match):
         alembic_command.upgrade(cfg, "head")
     assert snapshot(database)[0] == []
     ensure_schema(database)  # removed fault: migration succeeds
     require_schema_head(database)
+
+
+def test_runtime_owner_check_refuses_migration_but_allows_revision_read(database):
+    ensure_schema(database)
+    runtime_url = make_url(database).update_query_dict({"options": "-c role=aisync_app"})
+    runtime = runtime_url.render_as_string(hide_password=False)
+    require_schema_head(runtime)
+    with pytest.raises(RuntimeError, match="schema owner"):
+        ensure_schema(runtime)
+    ensure_schema(database)  # owner control
