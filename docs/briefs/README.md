@@ -62,6 +62,11 @@ WHAT HAS BEEN DONE (all merged into main, CI green)
 - T02 OpenAPI contract and 1,000,000-row synthetic seed (TEMP schema). T03 Expo UI shell and login preview.
 - Decisions #41 to #52 are in docs/DECISIONS.md. Nothing is production-ready; everything runs on SYNTHETIC data.
 
+THE TEAM AND THE PLAN
+- Three roles. Antigravity (lane A) builds the critical path: T04 login now, then T05 to T11 (milestones M2 and M3) one task at a time. You (Codex, lane B) build independent work: CX1 to CX4 now, then the queue in docs/briefs/CODEX-LANE.md (T19 credits, T20 AI adapter, T13 ingestion). Claude writes every brief, writes the T05 and T06 tests and the row-level-security SQL, reviews every PR, and corrects defects before merge. Sathvik approves.
+- Antigravity has the same workflow: same rules, same report format, its own report file. You never edit its files or its report; it never edits yours.
+- Not for you: M4 real ERP mapping (T12 needs Mama's real schema), M7 deployment (spend and DNS need Sathvik's approval), M8 UAT (Mama). Do not start a queue item until Claude has written its brief and its prerequisites are accepted.
+
 RULES (also in AGENTS.md "Mandatory rules for every agent session")
 1. Before you start, give Sathvik a time estimate per item and in total, with the CI-waiting share. Report actual versus estimate.
 2. If an item first needs file or object storage, open your reply with "R2 PURCHASE NEEDED NOW: <task>, <what>, <size>". Never create an account, bucket or spend.
@@ -83,3 +88,17 @@ Push approved: yes, to feat/CX<n>-<name> branches only, draft PRs for CI. Never 
 WHEN YOU STOP (every stopping point, and always when your usage is running low)
 Update your section in docs/reports/CODEX.md exactly as docs/reports/README.md says (PR link and head SHA, commands Claude re-runs, acceptance table with evidence, what you did NOT verify, production-gap notes, questions, estimate versus actual, your model). Commit it on your branch. If a design question blocks you, write it under "Questions for Claude", stop on that item, and continue with the next independent one.
 ```
+
+## Roadmap by lane (milestone ids as in docs/TASKS.md)
+| Milestone | Tasks | Lane | Gate before it starts |
+|---|---|---|---|
+| M2 | T04 login | A Antigravity (running) | brief approved |
+| M2 | T05 tenant and context, T06 RBAC and RLS | A, after Claude writes the tests and SQL first | T04 accepted |
+| M3 | T07 to T11 reports, search, grid, aggregation, favourites | A | T06 accepted, one brief per task |
+| M3 pre-work | CX1 to CX4 | B Codex (running) | brief approved |
+| M5/M6 independent | T19 credits, T20 AI adapter, T13 ingestion on canonical DTOs | B, in this order | Claude's brief and T06 accepted (T19, T20); T13 needs Sathvik's go on building before real schema |
+| M4 | T12 real ERP mapping | nobody yet | Mama's real schema and privacy review |
+| M5 | T15 Excel and PDF, T16, T17, T18 | A or B, later | T08 snapshot API accepted; T15 will trigger the R2 purchase line |
+| M7 | T24 deployment, T25 load | Claude plans, Sathvik approves spend | explicit spend approval |
+| M8 | T26 UAT and pilot | Mama and Sathvik | everything above |
+Claude is the brief writer, the PR reviewer and the corrector for every lane. One brief at a time, so usage stays low; nothing is built on a task Claude has not accepted.
