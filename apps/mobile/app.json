@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "I solutions.Aiii",
+    "name": "iSolutions.aiii",
     "slug": "isolutions-textile-erp",
     "scheme": "isolutions-erp",
     "version": "0.1.0",
@@ -11,7 +11,8 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.isolutionsaiii.erp"
+      "package": "com.isolutionsaiii.erp",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       "expo-router",

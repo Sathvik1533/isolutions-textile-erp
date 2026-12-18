@@ -86,14 +86,14 @@ describe('LoginScreen (T04 real authentication + error handling)', () => {
   it('renders ERP login hierarchy without preview/placeholder wording', async () => {
     await renderWithProviders(<LoginScreen />);
 
-    expect(screen.getByText('I solutions.Aiii')).toBeTruthy();
+    expect(screen.getByText('iSolutions.aiii')).toBeTruthy();
     expect(screen.getByText('Welcome back')).toBeTruthy();
     expect(screen.getByText('Sign in with your ERP credentials.')).toBeTruthy();
     expect(screen.getByText('Username')).toBeTruthy();
     expect(screen.getByText('Password')).toBeTruthy();
     expect(screen.getByTestId('username-input')).toBeTruthy();
     expect(screen.getByTestId('password-input')).toBeTruthy();
-    expect(screen.getByTestId('password-reset-guidance')).toBeTruthy();
+    expect(screen.getByTestId('help-line')).toBeTruthy();
     expect(screen.getByTestId('sign-in-button')).toBeTruthy();
     expect(screen.queryByTestId('back-button')).toBeNull();
     expect(screen.queryByText(/T03/)).toBeNull();
@@ -221,8 +221,9 @@ describe('LoginScreen (T04 real authentication + error handling)', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
 
     await fireEvent.changeText(screen.getByTestId('username-input'), 'valid_user');
+    await fireEvent.changeText(screen.getByTestId('password-input'), 'correct-secret');
     await act(async () => {
-      await fireEvent.press(screen.getByLabelText('Try again'));
+      await fireEvent.press(screen.getByTestId('sign-in-button'));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -248,18 +249,16 @@ describe('LoginScreen (T04 real authentication + error handling)', () => {
     await fireEvent.press(screen.getByTestId('sign-in-button'));
 
     await waitFor(() => {
-      expect(
-        screen.getByText('Too many sign-in attempts. Please wait and try again.'),
-      ).toBeTruthy();
+      expect(screen.getByText('Too many attempts. Try again in 3 seconds.')).toBeTruthy();
     });
     expect(screen.getByText('Support code: req-429-wait')).toBeTruthy();
     expect(screen.getByTestId('sign-in-button').props.accessibilityState.disabled).toBe(true);
-    expect(screen.getByText(/Wait 3s/)).toBeTruthy();
 
     await act(async () => {
       jest.advanceTimersByTime(1000);
     });
-    expect(screen.getByText(/Wait 2s/)).toBeTruthy();
+    expect(screen.getByText('Too many attempts. Try again in 2 seconds.')).toBeTruthy();
+    expect(screen.getByTestId('sign-in-button').props.accessibilityState.disabled).toBe(true);
 
     await act(async () => {
       jest.advanceTimersByTime(2000);
@@ -292,11 +291,13 @@ describe('LoginScreen (T04 real authentication + error handling)', () => {
     await fireEvent.press(screen.getByTestId('sign-in-button'));
 
     await waitFor(() => {
-      expect(screen.getByText('Temporarily unavailable. Try again shortly.')).toBeTruthy();
+      expect(
+        screen.getByText("Can't reach the service. Check your connection and try again."),
+      ).toBeTruthy();
       expect(screen.getByText('Support code: req-503-down')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByLabelText('Try again'));
+    await fireEvent.press(screen.getByLabelText('Retry'));
     await waitFor(() => {
       expect(screen.getByText('Something went wrong on our side.')).toBeTruthy();
       expect(screen.getByText('Support code: req-500-err')).toBeTruthy();
