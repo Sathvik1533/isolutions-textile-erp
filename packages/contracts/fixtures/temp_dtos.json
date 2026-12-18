@@ -1,0 +1,392 @@
+{
+  "schema_policy": {
+    "x-temp-schema": true,
+    "note": "TEMP synthetic DTO fixtures per ADR-05. Zero real customer/ERP data or secrets."
+  },
+  "temp_tenant": [
+    {
+      "tenant_id": "ten_syn_0001",
+      "tenant_code": "0001",
+      "name": "Synthetic Tenant Alpha",
+      "version": 1,
+      "source_epoch": 1,
+      "created_at": "2026-12-18T00:00:00Z"
+    },
+    {
+      "tenant_id": "ten_syn_0002",
+      "tenant_code": "0002",
+      "name": "Synthetic Tenant Beta",
+      "version": 1,
+      "source_epoch": 1,
+      "created_at": "2026-12-18T00:00:00Z"
+    }
+  ],
+  "temp_company": [
+    {
+      "company_id": "cmp_syn_0001_01",
+      "tenant_id": "ten_syn_0001",
+      "company_code": "00101",
+      "name": "Synthetic Shree Ganesh Textiles",
+      "version": 1,
+      "source_epoch": 1,
+      "created_at": "2026-12-18T00:00:00Z"
+    },
+    {
+      "company_id": "cmp_syn_0002_01",
+      "tenant_id": "ten_syn_0002",
+      "company_code": "00102",
+      "name": "Synthetic Shree Ganesh Textiles",
+      "version": 1,
+      "source_epoch": 1,
+      "created_at": "2026-12-18T00:00:00Z"
+    }
+  ],
+  "temp_branch": [
+    {
+      "branch_id": "brn_syn_0001_01",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_code": "0007",
+      "name": "Synthetic Surat Mill Branch",
+      "version": 1,
+      "source_epoch": 1,
+      "created_at": "2026-12-18T00:00:00Z"
+    }
+  ],
+  "temp_outlet": [
+    {
+      "outlet_id": "out_syn_0001_01",
+      "tenant_id": "ten_syn_0001",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_code": "00003",
+      "name": "Synthetic Ring Road Godown",
+      "version": 1,
+      "source_epoch": 1,
+      "created_at": "2026-12-18T00:00:00Z"
+    }
+  ],
+  "temp_fiscal_year": [
+    {
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "year_code": "0026",
+      "starts_at": "2026-04-01T00:00:00Z",
+      "ends_at": "2027-03-31T23:59:59Z",
+      "is_active": true,
+      "version": 1,
+      "source_epoch": 1
+    }
+  ],
+  "temp_user": [
+    {
+      "user_id": "usr_syn_0001_01",
+      "tenant_id": "ten_syn_0001",
+      "username": "synthetic.clerk.01",
+      "display_name": "Synthetic Inventory Clerk",
+      "role_hint": "operator",
+      "is_active": true,
+      "credential_epoch": 1,
+      "permission_epoch": 1,
+      "version": 1,
+      "source_epoch": 1,
+      "updated_at": "2026-12-18T00:00:00Z"
+    }
+  ],
+  "temp_piece": [
+    {
+      "piece_id": "pce_syn_0001_P001",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_id": "out_syn_0001_01",
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "piece_code": "P001",
+      "lot_code": "00534",
+      "quality": "Cotton 60",
+      "design": "D101",
+      "colour": "Red",
+      "quantity": "101.50",
+      "unit": "m",
+      "rate_amount": "240.00",
+      "currency": "INR",
+      "version": 1,
+      "source_epoch": 1,
+      "recorded_at": "2026-12-18T01:00:00Z"
+    },
+    {
+      "piece_id": "pce_syn_0001_P002",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_id": "out_syn_0001_01",
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "piece_code": "P002",
+      "lot_code": "00534",
+      "quality": "Rayon 40",
+      "design": "D102",
+      "colour": "Blue",
+      "quantity": "102.50",
+      "unit": "m",
+      "rate_amount": "195.00",
+      "currency": "INR",
+      "version": 1,
+      "source_epoch": 1,
+      "recorded_at": "2026-12-18T01:01:00Z"
+    },
+    {
+      "piece_id": "pce_syn_0001_P003",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_id": "out_syn_0001_01",
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "piece_code": "P003",
+      "lot_code": "00534",
+      "quality": "Cotton 80",
+      "design": "D103",
+      "colour": "Green",
+      "quantity": "101.00",
+      "unit": "m",
+      "rate_amount": "275.50",
+      "currency": "INR",
+      "version": 1,
+      "source_epoch": 1,
+      "recorded_at": "2026-12-18T01:02:00Z"
+    },
+    {
+      "piece_id": "pce_syn_0001_P004",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_id": "out_syn_0001_01",
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "piece_code": "P004",
+      "lot_code": "00534",
+      "quality": "Polyester",
+      "design": "D104",
+      "colour": "Yellow",
+      "quantity": "109.00",
+      "unit": "m",
+      "rate_amount": "160.00",
+      "currency": "INR",
+      "version": 1,
+      "source_epoch": 1,
+      "recorded_at": "2026-12-18T01:03:00Z"
+    },
+    {
+      "piece_id": "pce_syn_0001_P005",
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_id": "out_syn_0001_01",
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "piece_code": "P005",
+      "lot_code": "00534",
+      "quality": "Linen",
+      "design": "D105",
+      "colour": "Black",
+      "quantity": "120.25",
+      "unit": "m",
+      "rate_amount": "320.00",
+      "currency": "INR",
+      "version": 1,
+      "source_epoch": 1,
+      "recorded_at": "2026-12-18T01:04:00Z"
+    }
+  ],
+  "temp_report_fixture": {
+    "fixture_id": "fix_syn_0001_53425",
+    "tenant_id": "ten_syn_0001",
+    "report_code": "00534",
+    "name": "Synthetic 5-Piece Textile Aggregation Fixture",
+    "expected_count": 5,
+    "expected_sum": "534.25",
+    "expected_avg": "106.85",
+    "unit": "m",
+    "version": 1,
+    "source_epoch": 1,
+    "created_at": "2026-12-18T00:00:00Z"
+  },
+  "snapshot_response": {
+    "snapshot_id": "snp_syn_0001_00001",
+    "manifest_version": 1,
+    "query_context": {
+      "tenant_id": "ten_syn_0001",
+      "company_id": "cmp_syn_0001_01",
+      "branch_id": "brn_syn_0001_01",
+      "outlet_id": "out_syn_0001_01",
+      "fiscal_year_id": "fyr_syn_0001_26",
+      "report_id": "rpt_syn_00534"
+    },
+    "watermark": "2026-12-18T01:05:00Z",
+    "summary": {
+      "piece_count": 5,
+      "total_quantity": "534.25",
+      "average_quantity": "106.85",
+      "unit": "m"
+    },
+    "cursor": "cur_syn_v1_end",
+    "permission_epoch": 1,
+    "items": [
+      {
+        "piece_id": "pce_syn_0001_P001",
+        "tenant_id": "ten_syn_0001",
+        "company_id": "cmp_syn_0001_01",
+        "branch_id": "brn_syn_0001_01",
+        "outlet_id": "out_syn_0001_01",
+        "fiscal_year_id": "fyr_syn_0001_26",
+        "piece_code": "P001",
+        "lot_code": "00534",
+        "quality": "Cotton 60",
+        "design": "D101",
+        "colour": "Red",
+        "quantity": "101.50",
+        "unit": "m",
+        "rate_amount": "240.00",
+        "currency": "INR",
+        "version": 1,
+        "source_epoch": 1,
+        "recorded_at": "2026-12-18T01:00:00Z"
+      },
+      {
+        "piece_id": "pce_syn_0001_P002",
+        "tenant_id": "ten_syn_0001",
+        "company_id": "cmp_syn_0001_01",
+        "branch_id": "brn_syn_0001_01",
+        "outlet_id": "out_syn_0001_01",
+        "fiscal_year_id": "fyr_syn_0001_26",
+        "piece_code": "P002",
+        "lot_code": "00534",
+        "quality": "Rayon 40",
+        "design": "D102",
+        "colour": "Blue",
+        "quantity": "102.50",
+        "unit": "m",
+        "rate_amount": "195.00",
+        "currency": "INR",
+        "version": 1,
+        "source_epoch": 1,
+        "recorded_at": "2026-12-18T01:01:00Z"
+      },
+      {
+        "piece_id": "pce_syn_0001_P003",
+        "tenant_id": "ten_syn_0001",
+        "company_id": "cmp_syn_0001_01",
+        "branch_id": "brn_syn_0001_01",
+        "outlet_id": "out_syn_0001_01",
+        "fiscal_year_id": "fyr_syn_0001_26",
+        "piece_code": "P003",
+        "lot_code": "00534",
+        "quality": "Cotton 80",
+        "design": "D103",
+        "colour": "Green",
+        "quantity": "101.00",
+        "unit": "m",
+        "rate_amount": "275.50",
+        "currency": "INR",
+        "version": 1,
+        "source_epoch": 1,
+        "recorded_at": "2026-12-18T01:02:00Z"
+      },
+      {
+        "piece_id": "pce_syn_0001_P004",
+        "tenant_id": "ten_syn_0001",
+        "company_id": "cmp_syn_0001_01",
+        "branch_id": "brn_syn_0001_01",
+        "outlet_id": "out_syn_0001_01",
+        "fiscal_year_id": "fyr_syn_0001_26",
+        "piece_code": "P004",
+        "lot_code": "00534",
+        "quality": "Polyester",
+        "design": "D104",
+        "colour": "Yellow",
+        "quantity": "109.00",
+        "unit": "m",
+        "rate_amount": "160.00",
+        "currency": "INR",
+        "version": 1,
+        "source_epoch": 1,
+        "recorded_at": "2026-12-18T01:03:00Z"
+      },
+      {
+        "piece_id": "pce_syn_0001_P005",
+        "tenant_id": "ten_syn_0001",
+        "company_id": "cmp_syn_0001_01",
+        "branch_id": "brn_syn_0001_01",
+        "outlet_id": "out_syn_0001_01",
+        "fiscal_year_id": "fyr_syn_0001_26",
+        "piece_code": "P005",
+        "lot_code": "00534",
+        "quality": "Linen",
+        "design": "D105",
+        "colour": "Black",
+        "quantity": "120.25",
+        "unit": "m",
+        "rate_amount": "320.00",
+        "currency": "INR",
+        "version": 1,
+        "source_epoch": 1,
+        "recorded_at": "2026-12-18T01:04:00Z"
+      }
+    ],
+    "version": 1,
+    "source_epoch": 1
+  },
+  "problem_details": [
+    {
+      "type": "https://errors.isolutions.example/invalid-input",
+      "title": "Invalid input",
+      "status": 400,
+      "code": "INVALID_INPUT",
+      "detail": "One or more request parameters failed validation.",
+      "request_id": "req_syn_0001_invalid",
+      "retryable": false
+    },
+    {
+      "type": "https://errors.isolutions.example/auth-invalid-credentials",
+      "title": "Auth invalid credentials",
+      "status": 401,
+      "code": "AUTH_INVALID_CREDENTIALS",
+      "detail": "Username or password is incorrect.",
+      "request_id": "req_syn_0002_auth",
+      "retryable": false
+    },
+    {
+      "type": "https://errors.isolutions.example/stale-permission",
+      "title": "Stale permission",
+      "status": 403,
+      "code": "STALE_PERMISSION",
+      "detail": "Your permissions changed. Refresh your workspace before retrying.",
+      "request_id": "req_syn_0003_perm",
+      "retryable": false
+    },
+    {
+      "type": "https://errors.isolutions.example/auth-rate-limited",
+      "title": "Auth rate limited",
+      "status": 429,
+      "code": "AUTH_RATE_LIMITED",
+      "detail": "Too many sign-in attempts. Please wait and try again.",
+      "request_id": "req_syn_0004_rate",
+      "retryable": true
+    },
+    {
+      "type": "https://errors.isolutions.example/auth-unavailable",
+      "title": "Auth unavailable",
+      "status": 503,
+      "code": "AUTH_UNAVAILABLE",
+      "detail": "Temporarily unavailable. Try again shortly.",
+      "request_id": "req_syn_0005_unavail",
+      "retryable": true
+    },
+    {
+      "type": "https://errors.isolutions.example/internal-error",
+      "title": "Internal error",
+      "status": 500,
+      "code": "INTERNAL_ERROR",
+      "detail": "Something went wrong on our side. Please try again.",
+      "request_id": "req_syn_0006_err",
+      "retryable": false
+    }
+  ]
+}

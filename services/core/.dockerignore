@@ -7,3 +7,5 @@ conftest.py
 .pytest_cache
 .env*
 README.md
+# Developer-only synthetic data generator: it drops a schema, so it must never ship in the image (TECH-DEBT D08).
+core/synthetic_seed.py
