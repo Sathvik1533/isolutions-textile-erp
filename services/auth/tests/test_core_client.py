@@ -61,22 +61,37 @@ async def test_core_client_sends_service_token_and_request_id():
     }
 
 
-async def test_core_client_propagates_401_problem_response():
+@pytest.mark.parametrize("rejected", [401, 403])
+async def test_core_client_maps_a_rejected_service_credential_to_503_and_logs_the_cause(rejected, caplog):
+    # Review finding 8: a bad service token used to reach the caller as 401, which reads as the USER's wrong password.
     def handler(request: httpx.Request) -> httpx.Response:
         rid = request.headers.get("X-Request-ID", "")
         return httpx.Response(
-            401,
-            json={"status": 401, "code": "SERVICE_UNAUTHORIZED", "request_id": rid},
+            rejected,
+            json={"status": rejected, "code": "SERVICE_UNAUTHORIZED", "request_id": rid},
             headers={"X-Request-ID": rid, "Content-Type": "application/problem+json"},
         )
 
     cfg = _cfg(credential="wrong-token")
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        status, body, echoed_rid = await check_core_service(cfg, "reqid12345678", client=client)
+    with caplog.at_level("ERROR", logger="auth.core_client"):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            status, body, echoed_rid = await check_core_service(cfg, "reqid12345678", client=client)
 
-    assert status == 401
-    assert body["code"] == "SERVICE_UNAUTHORIZED"
+    assert status == 503 and body["code"] == "AUTH_UNAVAILABLE" and body["retryable"] is True
+    assert "SERVICE_UNAUTHORIZED" not in str(body) and "wrong-token" not in str(body)  # nothing about credentials leaks
     assert echoed_rid == "reqid12345678"
+    record = next(r for r in caplog.records if r.name == "auth.core_client")
+    assert record.error == f"HTTP_{rejected}" and "wrong-token" not in caplog.text  # cause logged, token never
+
+
+async def test_core_client_still_passes_other_client_errors_through():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"status": 404, "code": "NOT_FOUND"})
+
+    cfg = _cfg()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        status, body, _ = await check_core_service(cfg, "reqid12345678", client=client)
+    assert status == 404 and body["code"] == "NOT_FOUND"  # only credential failures are remapped
 
 
 @pytest.mark.parametrize(

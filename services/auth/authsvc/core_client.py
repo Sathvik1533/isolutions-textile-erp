@@ -45,6 +45,15 @@ async def check_core_service(
         )
         return 503, problem_body(request_id, 503, "AUTH_UNAVAILABLE"), echoed_rid
 
+    if response.status_code in (401, 403):
+        # Core rejected OUR service credential: a deployment fault, not the user's. Never show it as a login failure
+        # (AUTH-ARCHITECTURE: an invalid service credential means 503 AUTH_UNAVAILABLE); the real cause goes to the log.
+        log.error(
+            "core rejected the service credential",
+            extra={"error": f"HTTP_{response.status_code}", "request_id": request_id},
+        )
+        return 503, problem_body(request_id, 503, "AUTH_UNAVAILABLE"), echoed_rid
+
     try:
         payload: Any = response.json()
     except ValueError as exc:
