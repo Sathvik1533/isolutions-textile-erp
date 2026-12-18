@@ -15,15 +15,15 @@ import { ArrowLeft, Lock, User } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ThemeMode } from '@isolutions/design-tokens';
 
+import { useAuth } from '@/auth/AuthContext';
+import { mapAuthError } from '@/auth/sessionManager';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
 import { TextField, type TextFieldRef } from '@/components/TextField';
-import { isPreviewBuild } from '@/auth/previewMode';
 import { useTheme } from '@/theme/ThemeContext';
 
-// TEMP limits so a huge paste cannot freeze the screen. T04 replaces them with the ERP verifier's real rules.
-const USERNAME_MAX_LENGTH = 64;
-const PASSWORD_MAX_LENGTH = 128;
+const USERNAME_MAX_LENGTH = 150;
+const PASSWORD_MAX_LENGTH = 256;
 
 type LoginBannerState =
   | { readonly kind: 'none' }
@@ -32,6 +32,7 @@ type LoginBannerState =
       readonly title: string;
       readonly message: string;
       readonly supportCode: string;
+      readonly canRetry: boolean;
     };
 
 const THEME_OPTIONS: readonly { readonly mode: ThemeMode; readonly label: string }[] = [
@@ -42,84 +43,56 @@ const THEME_OPTIONS: readonly { readonly mode: ThemeMode; readonly label: string
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { login } = useAuth();
   const { mode, setMode, palette, tokens, minTouchTarget } = useTheme();
-  const preview = isPreviewBuild();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [usernameError, setUsernameError] = useState<string | undefined>(undefined);
   const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [banner, setBanner] = useState<LoginBannerState>({ kind: 'none' });
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const usernameRef = useRef<TextFieldRef>(null);
   const passwordRef = useRef<TextFieldRef>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submitLockRef = useRef(false);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
     const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
     return () => {
+      mountedRef.current = false;
       showSub.remove();
       hideSub.remove();
+      setPassword('');
     };
   }, []);
+
+  const isCoolingDown = cooldownSeconds > 0;
 
   useEffect(() => {
+    if (!isCoolingDown) {
+      return;
+    }
+    const interval = setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
     return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-      setPassword('');
+      clearInterval(interval);
     };
-  }, []);
+  }, [isCoolingDown]);
 
   const canGoBack = router.canGoBack();
+  const submitDisabled = isSubmitting || isCoolingDown;
 
-  const runMockSignIn = (trimmedUsername: string) => {
-    submitLockRef.current = true;
-    setIsSubmitting(true);
-    setBanner({ kind: 'none' });
-
-    timerRef.current = setTimeout(() => {
-      submitLockRef.current = false;
-      setIsSubmitting(false);
-
-      const normalized = trimmedUsername.toLowerCase();
-      if (normalized === 'invalid') {
-        setBanner({
-          kind: 'error',
-          title: 'Sign in failed',
-          message: 'Username or password is incorrect.',
-          supportCode: 'T03-MOCK-401',
-        });
-        AccessibilityInfo.announceForAccessibility('Username or password is incorrect.');
-        return;
-      }
-
-      if (normalized === 'unavailable') {
-        setBanner({
-          kind: 'error',
-          title: 'Service unavailable',
-          message: 'Temporarily unavailable. Try again shortly.',
-          supportCode: 'T03-MOCK-503',
-        });
-        AccessibilityInfo.announceForAccessibility('Temporarily unavailable. Try again shortly.');
-        return;
-      }
-
-      // Clear password from local state before navigating (never persist password).
-      setPassword('');
-      router.replace('/(tabs)');
-    }, tokens.motion.slow);
-  };
-
-  const handleSignIn = () => {
-    if (submitLockRef.current || isSubmitting) {
+  const handleSignIn = async () => {
+    if (submitLockRef.current || isSubmitting || cooldownSeconds > 0) {
       return;
     }
 
@@ -149,25 +122,54 @@ export default function LoginScreen() {
       return;
     }
 
-    if (!preview) {
-      // No real login exists until T04. A release build must not accept any credentials.
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+
+    try {
+      await login(trimmedUsername, password);
+      if (!mountedRef.current) {
+        return;
+      }
+      setPassword('');
+      router.replace('/(tabs)');
+    } catch (err) {
+      if (!mountedRef.current) {
+        return;
+      }
+      const mapped = mapAuthError(err);
+      if (mapped.code === 'AUTH_RATE_LIMITED') {
+        const waitSeconds = mapped.retryAfterSeconds ?? 60;
+        setCooldownSeconds(waitSeconds);
+      }
       setBanner({
         kind: 'error',
-        title: 'Sign in unavailable',
-        message: 'Sign in is not available in this build.',
-        supportCode: 'T03-NO-AUTH',
+        title: mapped.title,
+        message: mapped.message,
+        supportCode: mapped.requestId,
+        canRetry: mapped.code !== 'AUTH_RATE_LIMITED',
       });
-      AccessibilityInfo.announceForAccessibility('Sign in is not available in this build.');
-      return;
+      AccessibilityInfo.announceForAccessibility(mapped.message);
+    } finally {
+      submitLockRef.current = false;
+      if (mountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
-
-    runMockSignIn(trimmedUsername);
   };
 
   const handleRetry = () => {
+    if (isCoolingDown || isSubmitting) {
+      return;
+    }
     setBanner({ kind: 'none' });
-    handleSignIn();
+    void handleSignIn();
   };
+
+  const buttonLabel = isSubmitting
+    ? 'Signing in...'
+    : isCoolingDown
+      ? `Wait ${cooldownSeconds}s`
+      : 'Sign in';
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: palette.bg }]}>
@@ -274,8 +276,8 @@ export default function LoginScreen() {
                   title={banner.title}
                   message={banner.message}
                   supportCode={banner.supportCode}
-                  actionLabel="Try again"
-                  onAction={handleRetry}
+                  actionLabel={banner.canRetry && !isCoolingDown ? 'Try again' : undefined}
+                  onAction={banner.canRetry && !isCoolingDown ? handleRetry : undefined}
                 />
               ) : null}
 
@@ -325,114 +327,105 @@ export default function LoginScreen() {
                 maxLength={PASSWORD_MAX_LENGTH}
                 returnKeyType="done"
                 editable={!isSubmitting}
-                onSubmitEditing={handleSignIn}
+                onSubmitEditing={() => {
+                  void handleSignIn();
+                }}
               />
 
-              {preview ? (
-                <View
-                  testID="password-reset-placeholder"
-                  style={{
-                    paddingHorizontal: tokens.spacing.xs,
-                    paddingVertical: tokens.spacing.xs,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: palette.textMuted,
-                      fontSize: tokens.typography.caption.fontSize,
-                      lineHeight: tokens.typography.caption.lineHeight,
-                      fontWeight: tokens.typography.caption.fontWeight,
-                    }}
-                  >
-                    Password reset placeholder: Managed by your ERP administrator. Password changes
-                    stay in the ERP until identity integration arrives.
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={{ marginTop: tokens.spacing.sm }}>
-                <Button
-                  testID="sign-in-button"
-                  label={isSubmitting ? 'Signing in...' : 'Sign in'}
-                  onPress={handleSignIn}
-                  loading={isSubmitting}
-                  disabled={isSubmitting}
-                  accessibilityHint="Submits your username and password"
-                />
-              </View>
-            </View>
-
-            {preview ? (
               <View
-                style={[
-                  styles.footer,
-                  {
-                    marginTop: tokens.spacing.xl,
-                    paddingTop: tokens.spacing.base,
-                    borderTopWidth: tokens.layout.borderWidth,
-                    borderTopColor: palette.border,
-                    gap: tokens.spacing.sm,
-                  },
-                ]}
+                testID="password-reset-guidance"
+                style={{
+                  paddingHorizontal: tokens.spacing.xs,
+                  paddingVertical: tokens.spacing.xs,
+                }}
               >
                 <Text
                   style={{
                     color: palette.textMuted,
                     fontSize: tokens.typography.caption.fontSize,
                     lineHeight: tokens.typography.caption.lineHeight,
-                    fontWeight: tokens.typography.bodyStrong.fontWeight,
+                    fontWeight: tokens.typography.caption.fontWeight,
                   }}
                 >
-                  Appearance (T03 candidate theme)
-                </Text>
-                <View style={[styles.themeRow, { gap: tokens.spacing.sm }]}>
-                  {THEME_OPTIONS.map((option) => {
-                    const selected = mode === option.mode;
-                    return (
-                      <Pressable
-                        key={option.mode}
-                        testID={`theme-option-${option.mode}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Theme ${option.label}`}
-                        accessibilityState={{ selected }}
-                        onPress={() => setMode(option.mode)}
-                        style={{
-                          flex: 1,
-                          minHeight: minTouchTarget,
-                          borderRadius: tokens.radius.pill,
-                          backgroundColor: selected ? palette.primary : palette.surface,
-                          borderWidth: tokens.layout.borderWidth,
-                          borderColor: selected ? palette.primary : palette.border,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          paddingHorizontal: tokens.spacing.sm,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            color: selected ? palette.onPrimary : palette.text,
-                            fontSize: tokens.typography.caption.fontSize,
-                            lineHeight: tokens.typography.caption.lineHeight,
-                            fontWeight: tokens.typography.bodyStrong.fontWeight,
-                          }}
-                        >
-                          {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Text
-                  style={{
-                    color: palette.textMuted,
-                    fontSize: tokens.typography.caption.fontSize,
-                    lineHeight: tokens.typography.caption.lineHeight,
-                  }}
-                >
-                  T03 local UI preview (no network requests).
+                  Forgot your password? Contact your ERP administrator. Password changes are managed
+                  in the Desktop ERP.
                 </Text>
               </View>
-            ) : null}
+
+              <View style={{ marginTop: tokens.spacing.sm }}>
+                <Button
+                  testID="sign-in-button"
+                  label={buttonLabel}
+                  onPress={() => {
+                    void handleSignIn();
+                  }}
+                  loading={isSubmitting}
+                  disabled={submitDisabled}
+                  accessibilityHint="Submits your username and password"
+                />
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.footer,
+                {
+                  marginTop: tokens.spacing.xl,
+                  paddingTop: tokens.spacing.base,
+                  borderTopWidth: tokens.layout.borderWidth,
+                  borderTopColor: palette.border,
+                  gap: tokens.spacing.sm,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                  fontWeight: tokens.typography.bodyStrong.fontWeight,
+                }}
+              >
+                Appearance
+              </Text>
+              <View style={[styles.themeRow, { gap: tokens.spacing.sm }]}>
+                {THEME_OPTIONS.map((option) => {
+                  const selected = mode === option.mode;
+                  return (
+                    <Pressable
+                      key={option.mode}
+                      testID={`theme-option-${option.mode}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Theme ${option.label}`}
+                      accessibilityState={{ selected }}
+                      onPress={() => setMode(option.mode)}
+                      style={{
+                        flex: 1,
+                        minHeight: minTouchTarget,
+                        borderRadius: tokens.radius.pill,
+                        backgroundColor: selected ? palette.primary : palette.surface,
+                        borderWidth: tokens.layout.borderWidth,
+                        borderColor: selected ? palette.primary : palette.border,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        paddingHorizontal: tokens.spacing.sm,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: selected ? palette.onPrimary : palette.text,
+                          fontSize: tokens.typography.caption.fontSize,
+                          lineHeight: tokens.typography.caption.lineHeight,
+                          fontWeight: tokens.typography.bodyStrong.fontWeight,
+                        }}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

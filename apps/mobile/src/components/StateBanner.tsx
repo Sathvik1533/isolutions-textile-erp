@@ -81,6 +81,7 @@ export function StateBanner({
       </Text>
       {supportCode ? (
         <Text
+          selectable
           style={{
             color: palette.textMuted,
             fontSize: tokens.typography.caption.fontSize,

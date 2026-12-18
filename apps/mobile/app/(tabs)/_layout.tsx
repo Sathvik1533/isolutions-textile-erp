@@ -1,16 +1,45 @@
 import React from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Redirect, Tabs } from 'expo-router';
 import { Bot, FileBarChart2, Home, Menu } from 'lucide-react-native';
 
-import { isPreviewBuild } from '@/auth/previewMode';
+import { useAuth } from '@/auth/AuthContext';
 import { useTheme } from '@/theme/ThemeContext';
 
 export default function TabsLayout() {
+  const { status } = useAuth();
   const { palette, tokens } = useTheme();
 
-  // No real session exists until T04, so a release build must never show these screens (they hold sample figures),
-  // not even through a deep link. T04 replaces this with a real session guard.
-  if (!isPreviewBuild()) {
+  if (status === 'loading') {
+    return (
+      <View
+        testID="auth-loading-guard"
+        accessibilityRole="progressbar"
+        accessibilityLabel="Checking session"
+        style={[
+          styles.loadingContainer,
+          {
+            backgroundColor: palette.bg,
+            padding: tokens.spacing.lg,
+            gap: tokens.spacing.md,
+          },
+        ]}
+      >
+        <ActivityIndicator size="large" color={palette.primary} />
+        <Text
+          style={{
+            color: palette.textMuted,
+            fontSize: tokens.typography.body.fontSize,
+            lineHeight: tokens.typography.body.lineHeight,
+          }}
+        >
+          Checking session...
+        </Text>
+      </View>
+    );
+  }
+
+  if (status === 'unauthenticated') {
     return <Redirect href="/" />;
   }
 
@@ -75,3 +104,11 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -1,22 +1,113 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/auth/AuthContext';
+import { createRequestId, parseProblemResponse, type MeProfile } from '@/auth/apiClient';
+import { mapAuthError } from '@/auth/sessionManager';
+import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
 import { useTheme } from '@/theme/ThemeContext';
 
-type ShellViewState = 'ready' | 'loading' | 'empty' | 'error';
+type HomeLoadState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'ready'; readonly profile: MeProfile }
+  | { readonly kind: 'empty' }
+  | {
+      readonly kind: 'error';
+      readonly title: string;
+      readonly message: string;
+      readonly supportCode: string;
+    };
 
-const VIEW_STATES: readonly { readonly id: ShellViewState; readonly label: string }[] = [
-  { id: 'ready', label: 'Ready' },
-  { id: 'loading', label: 'Loading' },
-  { id: 'empty', label: 'Empty' },
-  { id: 'error', label: 'Error' },
-];
+function isValidMeProfile(value: unknown): value is MeProfile {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.user_id === 'string' &&
+    obj.user_id.trim().length > 0 &&
+    typeof obj.tenant_id === 'string' &&
+    obj.tenant_id.trim().length > 0 &&
+    typeof obj.display_name === 'string' &&
+    obj.display_name.trim().length > 0 &&
+    typeof obj.permission_epoch === 'number' &&
+    Number.isFinite(obj.permission_epoch)
+  );
+}
+
+async function fetchMeState(
+  authorizedFetch: (path: string, options?: RequestInit) => Promise<Response>,
+): Promise<HomeLoadState> {
+  try {
+    const response = await authorizedFetch('/api/v1/me', { method: 'GET' });
+    if (!response.ok) {
+      const problem = await parseProblemResponse(response, createRequestId());
+      const mapped = mapAuthError(problem);
+      return {
+        kind: 'error',
+        title: mapped.title,
+        message: mapped.message,
+        supportCode: mapped.requestId,
+      };
+    }
+
+    const payload: unknown = await response.json();
+    if (!isValidMeProfile(payload)) {
+      return { kind: 'empty' };
+    }
+
+    return { kind: 'ready', profile: payload };
+  } catch (err) {
+    const mapped = mapAuthError(err);
+    return {
+      kind: 'error',
+      title: mapped.title,
+      message: mapped.message,
+      supportCode: mapped.requestId,
+    };
+  }
+}
 
 export default function HomeTabScreen() {
-  const { palette, tokens, minTouchTarget } = useTheme();
-  const [viewState, setViewState] = useState<ShellViewState>('ready');
+  const { status, authorizedFetch, setProfile } = useAuth();
+  const { palette, tokens } = useTheme();
+  const [state, setState] = useState<HomeLoadState>({ kind: 'loading' });
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    if (status !== 'authenticated') {
+      return () => {
+        mountedRef.current = false;
+      };
+    }
+
+    let active = true;
+    void fetchMeState(authorizedFetch).then((next) => {
+      if (!active || !mountedRef.current) {
+        return;
+      }
+      setProfile(next.kind === 'ready' ? next.profile : null);
+      setState(next);
+    });
+    return () => {
+      active = false;
+      mountedRef.current = false;
+    };
+  }, [status, authorizedFetch, setProfile]);
+
+  const handleRefresh = useCallback(() => {
+    setState({ kind: 'loading' });
+    void fetchMeState(authorizedFetch).then((next) => {
+      if (!mountedRef.current) {
+        return;
+      }
+      setProfile(next.kind === 'ready' ? next.profile : null);
+      setState(next);
+    });
+  }, [authorizedFetch, setProfile]);
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safeArea, { backgroundColor: palette.bg }]}>
@@ -35,7 +126,7 @@ export default function HomeTabScreen() {
               fontWeight: tokens.typography.bodyStrong.fontWeight,
             }}
           >
-            I solutions.Aiii · T03 UI Shell
+            I solutions.Aiii
           </Text>
           <Text
             accessibilityRole="header"
@@ -55,54 +146,11 @@ export default function HomeTabScreen() {
               lineHeight: tokens.typography.body.lineHeight,
             }}
           >
-            Workspace context selection (Company, Branch, Outlet, FY) arrives in T05.
+            Signed-in workspace summary. Company, branch, outlet, and FY selection arrive in T05.
           </Text>
         </View>
 
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: tokens.spacing.sm,
-          }}
-        >
-          {VIEW_STATES.map((item) => {
-            const selected = viewState === item.id;
-            return (
-              <Pressable
-                key={item.id}
-                testID={`home-state-${item.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Preview ${item.label} state`}
-                accessibilityState={{ selected }}
-                onPress={() => setViewState(item.id)}
-                style={{
-                  minHeight: minTouchTarget,
-                  paddingHorizontal: tokens.spacing.base,
-                  borderRadius: tokens.radius.pill,
-                  backgroundColor: selected ? palette.primary : palette.surface,
-                  borderWidth: tokens.layout.borderWidth,
-                  borderColor: selected ? palette.primary : palette.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text
-                  style={{
-                    color: selected ? palette.onPrimary : palette.text,
-                    fontSize: tokens.typography.caption.fontSize,
-                    lineHeight: tokens.typography.caption.lineHeight,
-                    fontWeight: tokens.typography.bodyStrong.fontWeight,
-                  }}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {viewState === 'loading' ? (
+        {state.kind === 'loading' ? (
           <View
             testID="home-loading-state"
             style={{
@@ -123,33 +171,35 @@ export default function HomeTabScreen() {
                 lineHeight: tokens.typography.body.lineHeight,
               }}
             >
-              Preparing workspace shell...
+              Loading workspace summary...
             </Text>
           </View>
         ) : null}
 
-        {viewState === 'empty' ? (
+        {state.kind === 'empty' ? (
           <StateBanner
             testID="home-empty-state"
             tone="info"
-            title="No workspace data connected"
-            message="Authorized KPIs and quick actions appear after identity and company selection are wired in T04/T05."
+            title="No workspace summary available"
+            message="Your account is signed in, but no workspace summary was returned."
+            actionLabel="Retry"
+            onAction={handleRefresh}
           />
         ) : null}
 
-        {viewState === 'error' ? (
+        {state.kind === 'error' ? (
           <StateBanner
             testID="home-error-state"
             tone="error"
-            title="Temporarily unavailable"
-            message="Unable to refresh workspace status in this offline T03 shell."
-            supportCode="T03-SHELL-503"
+            title={state.title}
+            message={state.message}
+            supportCode={state.supportCode}
             actionLabel="Retry"
-            onAction={() => setViewState('ready')}
+            onAction={handleRefresh}
           />
         ) : null}
 
-        {viewState === 'ready' ? (
+        {state.kind === 'ready' ? (
           <View
             testID="home-ready-state"
             style={{
@@ -161,37 +211,48 @@ export default function HomeTabScreen() {
               gap: tokens.spacing.md,
             }}
           >
-            <Text
-              style={{
-                color: palette.text,
-                fontSize: tokens.typography.heading.fontSize,
-                lineHeight: tokens.typography.heading.lineHeight,
-                fontWeight: tokens.typography.heading.fontWeight,
-              }}
-            >
-              Numeric formatting preview (TEMP)
-            </Text>
-            <Text
-              style={{
-                color: palette.textMuted,
-                fontSize: tokens.typography.caption.fontSize,
-                lineHeight: tokens.typography.caption.lineHeight,
-              }}
-            >
-              Typography check only (tabular figures, Indian grouping, explicit units; not live ERP
-              data):
-            </Text>
             <View style={{ gap: tokens.spacing.xs }}>
               <Text
                 style={{
-                  color: palette.text,
-                  fontSize: tokens.typography.numeric.fontSize,
-                  lineHeight: tokens.typography.numeric.lineHeight,
-                  fontWeight: tokens.typography.numeric.fontWeight,
-                  fontVariant: [...tokens.typography.numeric.fontVariant],
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
                 }}
               >
-                Sample length: 534.25 m
+                Signed in as
+              </Text>
+              <Text
+                style={{
+                  color: palette.text,
+                  fontSize: tokens.typography.heading.fontSize,
+                  lineHeight: tokens.typography.heading.lineHeight,
+                  fontWeight: tokens.typography.heading.fontWeight,
+                }}
+              >
+                {state.profile.display_name}
+              </Text>
+            </View>
+
+            <View style={{ gap: tokens.spacing.xs }}>
+              <Text
+                selectable
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                }}
+              >
+                User ID: {state.profile.user_id}
+              </Text>
+              <Text
+                selectable
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                }}
+              >
+                Tenant ID: {state.profile.tenant_id}
               </Text>
               <Text
                 style={{
@@ -202,9 +263,16 @@ export default function HomeTabScreen() {
                   fontVariant: [...tokens.typography.numeric.fontVariant],
                 }}
               >
-                Sample amount: 12,34,567.89 INR
+                Permission epoch: {state.profile.permission_epoch}
               </Text>
             </View>
+
+            <Button
+              testID="home-refresh-button"
+              variant="secondary"
+              label="Refresh"
+              onPress={handleRefresh}
+            />
           </View>
         ) : null}
       </ScrollView>
