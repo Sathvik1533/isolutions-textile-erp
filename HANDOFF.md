@@ -1,5 +1,26 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## Where we are and how to continue — 18 Dec 2026, Claude (read first)
+
+**Resume in a NEW session with `/resume-development`.** It reads git first, then this file, then the task row. Trust git over any text here. Do not restart T01; it is finished except for the merge and the open debt below.
+
+**Completed**
+- **T01 slices 1 to 10** (env template, core, auth, ai-sync with Celery, Compose, service credential, Valkey/Celery acceptance, memory, CI hardening, docs), built by Claude, Codex and Antigravity, then strictly reviewed and fixed by Claude.
+- **Review fixes:** required tenant, test knobs refused outside local and ci, Gitleaks, credential rejection mapped to 503, Trivy and actionlint fixes in the Slice 9 CI, pip removed from images, crash recovery (D04), payload hash and claims-table privileges (D05, D06).
+- **T02 (contracts and 1M seed):** built and reviewed; fixes on `fix/T02-review-fixes`; it still needs its own PR.
+- **T03 (UI shell, tokens, login look):** built and reviewed; fixes (release builds accept no credentials, password managers) saved as a bundle in `/Users/k.sathvik/t01-handover/review-fixes/`; it still needs its own PR.
+- **Decisions #41 to #48** recorded, including R2 (below).
+
+**Still to do (in other sessions)**
+1. Merge status of PR #6 into `main`: check `git log origin/main` and `gh pr view 6`.
+2. Open the T02 and T03 PRs and get them through CI (the mobile CI job runs for the first time).
+3. T03 device testing (needs Mama's device matrix, D6), then T04 (real login, port the 87-test spike), T05 and T06 (tenant context, RBAC and row-level security; Claude writes these), then T07 onward.
+4. Open debt D07, D09, D10 in docs/TECH-DEBT.md. Valkey stays CONDITIONAL (D2) until the live `kill -9` step passes in CI and Claude accepts the evidence.
+
+**Cloudflare R2 (DECISIONS #48):** Sathvik is ready to purchase R2 whenever Claude says the storage task needs it. Do not create an account, bucket or spend before that task. When it starts: privacy and vendor review, spend cap and billing alert, costed comparison with Azure Blob, storage behind an interface, then ask Sathvik for the go-ahead.
+
+**Rules that still apply:** CI-first (DECISIONS #45), ask before each commit and push, never claim production readiness, no real data or secrets, Antigravity works locally and hands over bundles for review.
+
 ## Latest T01 checkpoint — 18 Dec 2026, Claude (strict review and fixes) — read first
 
 - **State:** the T01 chain (slice 7 to 10 from Antigravity, `a9b5cdb..c43be25`) plus Claude's review commits on top. Antigravity's T02 and T03 units are separate branches, not in this chain. Verify with `git log`; trust git over this text.
