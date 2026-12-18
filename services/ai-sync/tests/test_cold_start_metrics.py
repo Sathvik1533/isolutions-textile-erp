@@ -3,6 +3,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PATH = Path(__file__).resolve().parents[3] / "infra/compose/verify.py"
 SPEC = importlib.util.spec_from_file_location("compose_verify_cx2", PATH)
@@ -35,6 +36,23 @@ class ColdStartMetricsTests(unittest.TestCase):
             ),
             1,
         )
+
+    def test_production_environment_refuses_before_touching_docker(self):
+        with (
+            mock.patch.dict(verify.os.environ, {"APP_ENV": "production"}),
+            mock.patch.object(verify.subprocess, "run", side_effect=RuntimeError("docker reached")) as command,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "environment"):
+                verify.measure_cold_starts()
+            command.assert_not_called()
+
+    def test_ci_environment_reaches_the_bounded_docker_command(self):
+        with (
+            mock.patch.dict(verify.os.environ, {"APP_ENV": "ci"}),
+            mock.patch.object(verify.subprocess, "run", side_effect=RuntimeError("docker reached")),
+            self.assertRaisesRegex(RuntimeError, "docker reached"),
+        ):
+            verify.measure_cold_starts()
 
 
 if __name__ == "__main__":

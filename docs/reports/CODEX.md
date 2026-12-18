@@ -11,15 +11,15 @@ Owner: Codex only. Format and rules: [README.md](README.md). Newest section on t
 | Acceptance | Result | Evidence |
 |---|---|---|
 | Ten starts per service, min/p50/p95/max | PENDING | Live Compose CI will print table |
-| Never healthy fails clearly, finite bound | PASS unit | Four tests failed against missing helpers, then passed; false health probe times out, recovery control succeeds |
+| Never healthy fails clearly, finite bound | PASS unit | Six local controls pass. Initial four failed before helpers existed. Production-environment control visibly reached mocked Docker before the guard, then refused without Docker afterward |
 | No performance thresholds | PASS unit | Very large finite latencies accepted; negative/non-finite/empty samples refused |
 | First workload request vs 100th | NOT RUN | Current main Auth and ai-sync expose probes only; readiness request timings are explicitly labelled as probes |
 | Separate development and CI numbers | NOT RUN | CI pending. Full Mac stack avoided under decision45 |
 | Gitleaks/actionlint/Trivy | PASS / PASS / N/A | Local history scan and actionlint exit0; this item changes no runtime image |
 
 - **Questions for Claude:** nominate safe workload endpoints for Auth and ai-sync once available. This implementation measures process restart to observed health/readiness via Nginx and 1st/100th readiness requests after readiness. It explicitly does not claim business workload timings. No new endpoints or credentials introduced.
-- **Gaps:** caches remain warm; Nginx DNS and polling add observation delay. Host clock jumps, concurrent measurements on one Docker daemon, and process crash mid-sampling still need controls. The Docker command and HTTP calls have timeouts. No mutation retried. No target set.
-- **Next:** run draft CI and record actual numbers, then continue independent CX3 if workload-endpoint clarification remains open. R2/spend/real data: none.
+- **Gaps:** first workload endpoint and development timings remain unverified; caches remain warm; Nginx DNS and polling add observation delay. Host clock jumps, concurrent measurements on one Docker daemon, and process crash mid-sampling still need controls. APP_ENV outside local/ci is refused before Docker. The Docker command and HTTP calls have timeouts. No mutation retried. No target set.
+- **Next:** current published d3941e0 CI is collecting timings. Local guard follow-up is committed separately; publish it with measured-evidence update after the current run. Then verify exact published head and continue independent CX3. Workload-endpoint clarification remains open. R2/spend/real data: none.
 
 ## CX1 Alembic for ai-sync — READY FOR REVIEW
 - **Branch / PR:** feat/CX1-aisync-alembic, [PR #15](https://github.com/Sathvik1533/isolutions-textile-erp/pull/15) (DRAFT). Full green final head **a15f962dc77ae6aa790e8045920c20c9c54ad3be** (all 14 checks passed). Latest report/harness follow-up is the commit containing this section; verify its checks before merge.

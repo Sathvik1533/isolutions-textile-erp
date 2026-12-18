@@ -605,6 +605,8 @@ def wait_for_health(
 
 def measure_cold_starts():
     """Process-cold API restarts. PostgreSQL, Valkey and OS caches remain warm."""
+    if os.environ.get("APP_ENV") not in {"local", "ci"}:
+        raise RuntimeError("Cold-start measurement requires a local or ci environment")
     from urllib.error import URLError
 
     label = (
