@@ -202,3 +202,42 @@ Step 1: write down in erp-handoff/ERP-FACTS.md, part 2 only: are your ids GUID o
 Send me just that file when it is done (about 1 to 2 hours). I will reply the same day with the next step.
 ```
 
+
+## 11. Keeping both sides in step while the ERP is still being built (change notices)
+**Why:** the desktop ERP is built in phases. We build the cloud and mobile side now against what is **BUILT** or **PROPOSED** in his specification, and replace the proposals with the real thing as each part is built. To avoid long catch-up conversations, his Claude writes a short **notice** every time something relevant changes, and we answer it the same way. Nothing real is ever in a notice.
+
+### 11.1 The skill for Jay's Claude (give him this once, like section 9)
+Save as `.claude/commands/erp-notice.md` in the ERP repository. He runs `/erp-notice` after finishing a piece of work, and `/erp-notice ask <topic>` when the ERP side needs something from the cloud or mobile side.
+
+```text
+You write change notices for the iSolutions cloud and mobile team. Read-only: never change ERP code. Invented examples only.
+
+MODE notice (default): 
+1. Read erp-handoff/LAST-NOTICE (commit of the previous notice; if missing, ask for the starting commit). Run git diff and git log from there.
+2. Keep only changes that touch: tables, columns, keys, ids; document, piece or report structure; statuses and their meaning; money, quantity, rounding or tax rules; users, sign-in, scopes, permissions; report definitions (.ini, .sql); outbox, triggers, Change Tracking; export or command formats. Ignore the rest and say "nothing relevant" if nothing matches.
+3. For each change write: what changed in plain words; status moved from PROPOSED to BUILT (or UNKNOWN to decided); which mobile feature it serves (kit section 1b, features 1 to 12); impact: BREAKING (existing meaning changed), ADDITIVE (new, old unaffected) or INTERNAL; the structure-only SQL delta (CREATE or ALTER, no data); one invented example row; and what we must update (mapping, contract version, fixtures).
+4. Add "Needs from you" (questions, each with who answers) and "Not included" (what you did not check).
+5. SAFETY SCAN before saving: stop and list the line if you see a real client or party name, phone, GSTIN, password, hash, token, connection string or real amounts. Replace with invented values; never copy real rows.
+6. Save as erp-handoff/notices/YYYY-MM-DD-NN.md using this header: Notice number, date, ERP commit, previous commit, overall impact (highest of BREAKING, ADDITIVE, INTERNAL). Update erp-handoff/LAST-NOTICE.
+7. Print the paste-ready message below and tell the user to send the file.
+
+MODE ask <topic>: the ERP side needs a decision or help from cloud or mobile (for example a field the app needs, a limit, a format). Write erp-handoff/asks/YYYY-MM-DD-NN.md with: the question in one sentence, why it matters, the options with the effect of each, your recommendation, and what is blocked until answered. Same safety scan.
+
+PASTE-READY MESSAGE (print this, filled in):
+"ERP NOTICE <number> from <date>. Impact: <highest>. Summary: <3 lines>. File: erp-handoff/notices/<file>. Needs from you: <list or none>. Please run /resume-development in the cloud repo and tell it to read this file."
+```
+
+### 11.2 What we do with a notice (cloud side)
+| Step | Who | Action |
+|---|---|---|
+| 1 | Sathvik | Saves the file outside the repository (`~/Documents/erp-handoff-private/notices/`) and tells Claude the path. Real schema stays private; public repo only gets generalized, invented material |
+| 2 | Claude | Reads it, checks the safety scan, classifies each item (BREAKING, ADDITIVE, INTERNAL) and lists what moves from PROPOSED to BUILT |
+| 3 | Claude | Updates the mapping and canonical contract only if the change is real (BUILT); bumps the contract version for BREAKING; regenerates fixtures; reconciliation per DECISIONS #66 |
+| 4 | Claude | Replies with a short answer: what we changed, what we still assume, and the next questions; the reply is a notice back in the same format |
+| 5 | Sathvik | Sends that reply to Jay. A breaking change that affects an approved screen or report goes to Mama first |
+
+### 11.3 Rules
+- A mapping entry keeps a source status: `proposed`, `built` or `verified` (verified means regenerated from real exports and reconciled). Only `verified` may be described as working with the ERP.
+- Our screens, API and reports never use his table names; only the mapping and connector do.
+- Drafts are never in a notice's data samples and never leave the desktop.
+- If a notice is late or silent, we keep building on the last known status and say so in the board.
