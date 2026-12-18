@@ -45,12 +45,7 @@ def generate_financial_years(company: Company, first_year: int, last_year: int) 
         start = date(year, month, 1)
         end = date(year + 1, month, 1) - timedelta(days=1)
         label = str(year) if month == 1 else f"{year}-{str(year + 1)[-2:]}"
-        obj, _ = FinancialYear.objects.get_or_create(
-            company=company,
-            label=label,
-            defaults={"tenant_id": company.tenant_id, "start_date": start, "end_date": end},
-        )
-        years.append(obj)
+        years.append(repository.ensure_financial_year(company, label, start, end))
     return years
 
 
@@ -196,7 +191,7 @@ def select_context(
 
 def current_context(user: IdentityUser, tenant_id: uuid.UUID, session_id: uuid.UUID) -> ContextSelection | None:
     """The stored selection, revalidated live. If it is no longer allowed it is deleted and ContextRevoked is raised."""
-    sel = repository.load_selection(user.pk, session_id)
+    sel = repository.load_selection(user.pk, tenant_id, session_id)
     if sel is None:
         return None
     try:
@@ -204,13 +199,13 @@ def current_context(user: IdentityUser, tenant_id: uuid.UUID, session_id: uuid.U
             raise NotFound
         _validate(user.pk, tenant_id, sel.company_id, sel.branch_id, sel.outlet_id, sel.financial_year_id)
     except NotFound:
-        repository.delete_selection(user.pk, session_id)
+        repository.delete_selection(user.pk, tenant_id, session_id)
         raise ContextRevoked from None
     return sel
 
 
-def clear_context(user: IdentityUser, session_id: uuid.UUID) -> None:
-    repository.delete_selection(user.pk, session_id)
+def clear_context(user: IdentityUser, tenant_id: uuid.UUID, session_id: uuid.UUID) -> None:
+    repository.delete_selection(user.pk, tenant_id, session_id)
 
 
 def session_of(request: Request) -> uuid.UUID:

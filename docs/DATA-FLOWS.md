@@ -113,3 +113,6 @@ Failure points to test: target unreachable, restore mismatch (stop before cutove
    grant removed or entity deactivated -> delete the selection, 403 CONTEXT_REVOKED (client clears its state)
 ```
 Evidence: 40 tests in `services/core/tests/test_context.py`; six safeguards and four tenant filters each proven by a mutation that makes a test fail. Development evidence until the CI run is linked.
+
+Row-level security (T06.3): every orgctx table has a forced policy `tenant_id = current_setting('app.tenant_id')`. The repository sets that value per transaction (`set_config(..., true)`), so it never leaks through a pooled connection, and an unset value matches no row. 13 leak tests run as a non-superuser role; four safeguards (setting never applied, session-level setting, always-true policy, always-true write check) were each broken on purpose and caught.
+
