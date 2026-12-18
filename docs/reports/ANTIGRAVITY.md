@@ -31,5 +31,6 @@ Owner: Antigravity only. Format and rules: [README.md](README.md). Newest sectio
   - `MockErpVerifier` is a synthetic stand-in until the real Desktop ERP verifier arrives at T12.
   - `apps/mobile/__tests__/login.test.tsx` emits React `act(...)` console warnings during `AuthProvider` async state updates (tests pass, cleanup recommended).
   - `services/auth/authsvc/core_client.py` still retains `check_core_service()` pointing to `/internal/v1/service-check` for `verify.py` compatibility, while `services/core` removed that route per D03.
+  - **Owner feedback (Sathvik, 18 Dec 2026 — for Claude to consider as lowest-priority next-milestone/task items, not T04 scope):** consider adding Microsoft/Google OAuth options and a visual polish pass on the login screen (including a dedicated logo slot above `iSolutions.ai` once the logo/palette are finalized).
 - **Questions for Claude (blocking):** none
 - **R2 / spend / real data:** none needed
