@@ -2,28 +2,29 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
-## CX1 Alembic for ai-sync — WORKING
-- **Branch / PR:** feat/CX1-aisync-alembic, [PR #15](https://github.com/Sathvik1533/isolutions-textile-erp/pull/15) (DRAFT). Tested CI head 3eeed67; latest checkpoint is the commit containing this report. Base caed924.
-- **Model:** GPT-6.1 Sol, Codex. **Estimate / actual:** original 3–4½ hours incl. 30–60 minutes CI; roughly 45 minutes cumulative so far incl. approximately 5 minutes CI waiting (approximate wall time).
-- **Files:** services/ai-sync/{Dockerfile,pyproject.toml,poetry.lock,aisync/db.py,aisync/worker.py,aisync/__main__.py,aisync/migrations/**,tests/test_schema_version.py,tests/test_migrations_db.py,tests/test_idempotency_db.py,tests/test_boundaries_and_startup.py,tests/container_smoke.sh}; this report. Claude's workflow commit 125b1c1 was merged, preserving history.
-- **Re-run** from services/ai-sync: `poetry run ruff check .`; `poetry run ruff format --check .`; `poetry run mypy .`; `poetry run pip-audit --strict`; `poetry run pytest -W error::DeprecationWarning` with APP_ENV=ci and DATABASE_URL pointing to disposable Docker PG17.11 as in the existing Python job. From repo root: `bash services/ai-sync/tests/container_smoke.sh isolutions-aisync:cx1` after building that image.
+## CX1 Alembic for ai-sync — READY FOR REVIEW
+- **Branch / PR:** feat/CX1-aisync-alembic, [PR #15](https://github.com/Sathvik1533/isolutions-textile-erp/pull/15) (DRAFT). Full green implementation SHA **6db65d4ea86c515ae16f901b1d24dbd156b6c96e**. Latest report/harness follow-up is the commit containing this section; verify its checks before merge.
+- **Model:** GPT-6.1 Sol, Codex. **Estimate vs actual:** originally 3–4½ hours including 30–60 minutes CI; roughly one hour cumulative, approximately 15 minutes CI (approximate wall time).
+- **Files:** services/ai-sync/{Dockerfile,pyproject.toml,poetry.lock,aisync/db.py,aisync/worker.py,aisync/__main__.py,aisync/migrations/**,tests/test_schema_version.py,tests/test_migrations_db.py,tests/test_idempotency_db.py,tests/test_boundaries_and_startup.py,tests/container_smoke.sh}; this report. Claude authored workflow commits 125b1c1 and ef705ac, merged without rewriting history. Codex authored no .github edits.
+- **Re-run from services/ai-sync:** `poetry run ruff check .`; `poetry run ruff format --check .`; `poetry run mypy .`; `poetry run pip-audit --strict`; `poetry run pytest -W error::DeprecationWarning` with APP_ENV=ci and a disposable Docker PostgreSQL17.11 DATABASE_URL. From root: `docker build --memory 512m -t isolutions-aisync:cx1 services/ai-sync`, then `bash services/ai-sync/tests/container_smoke.sh isolutions-aisync:cx1`.
 
 | Acceptance | Result | Evidence |
 |---|---|---|
-| Legacy information_schema, constraints and grants equal baseline; upgrade/downgrade/upgrade | PASS | CI amd64 [Python run 50283430713](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50283430713), 115 passed in 8.22s, zero skips |
-| Runtime claim SQL writes denied, positive unsafe-grant controls rolled back | PASS | Same CI run; UPDATE, DELETE and TRUNCATE genuinely issued |
-| Unmigrated API and worker refuse; migrated control accepted | PASS | Same CI; local capped PG17.11/image smoke also answered healthz and stopped cleanly |
-| Repeat / 20 concurrent migrators / injected SQL failure rollback | PASS | Same CI; separate processes and disposable databases |
-| Connection termination rollback / runtime-role migration refusal | PENDING | Added after tested head, next CI run required |
-| All existing service tests, lint, types, audit | PASS on tested head | 115 passed; mypy 25 files; Ruff and pip-audit clean. New tests need next-head CI |
-| Local Gitleaks / actionlint / Trivy | PASS, development evidence only | Gitleaks 5 commits, no leaks; actionlint exit 0; Trivy image scan exit 0 (fixable HIGH/CRITICAL, Debian 13.8) |
-| Overall PR CI | FAIL | Docker standalone smoke needs schema/role setup; exact patch below. Compose still running when checked |
+| Legacy information_schema, constraints and grants equal baseline; upgrade/downgrade/upgrade | PASS | CI amd64 [Python 50284857520](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50284857520), **119 passed in 28.41s, zero skips** |
+| Claim UPDATE/DELETE/TRUNCATE denied; version table read-only; owner-only migrations | PASS | Same run, actual SQL and unsafe-grant rollback controls |
+| Unmigrated API/worker refused; migrated control accepted | PASS | Same run, plus capped local image/PG17.11 smoke (development evidence only) |
+| Repeated / 20 concurrent migrations; incompatible legacy table rejected | PASS | Same run, independent processes and fresh disposable DBs |
+| SQL error, connection termination and killed migrator leave no partial tables; retry succeeds | PASS | Same run. Dead-client server work may outlive client; immediate retry safely hits unchanged five-second lock timeout |
+| All service tests / lint / mypy / pip-audit | PASS | Same run; obsolete SQLAlchemy prohibition updated because migrations explicitly require it |
+| Image build/import guard/startup/Trivy; full Compose | PASS | CI amd64 [Docker 50284855969](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50284855969); full stack and broker recovery passed |
+| Local Gitleaks / actionlint / final image Trivy | PASS | Development evidence only. History scan redacted, no leaks; actionlint exit0; final packaged image scan exit0 for fixable HIGH/CRITICAL |
 
-- **Failing control:** `env -u DATABASE_URL poetry run pytest tests/test_idempotency_db.py -q` now gives five errors, zero skips. Before CX1 startup checks, seven revision tests failed; genuine real-DB startup refusal is now paired with a migrated success. Grants tests demonstrate the same forbidden SQL succeeds only under deliberately unsafe, rollback-contained grants.
-- **Local commands:** `docker build --memory 512m -t isolutions-aisync:cx1 services/ai-sync`; smoke script above; `docker run --rm --memory 512m -v /var/run/docker.sock:/var/run/docker.sock -v /tmp/cx1-trivy-cache:/root/.cache aquasec/trivy:latest image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 isolutions-aisync:cx1`; `docker run --rm --memory 128m -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:latest -color`. Gitleaks mounted this worktree at /repo and its common .git directory read-only at its original absolute path, then ran `git /repo --log-opts=origin/main..HEAD --redact`. No host DB ports published. The smoke cleanup removed its containers and network.
-- **Failures corrected:** local Dockerfile text replacement accidentally modified a comment (corrected before successful build); test PG tmpfs root ownership prevented initdb (now UID/GID999, mode0700). Mac free-memory readings 33–36%; other lane's containers untouched.
-- **NOT COVERED:** real disk-full, clock/timezone changes (migration stores no wall-clock logic), killed migrator process, exhaustive hostile/huge DSN handling, incompatible legacy schema adoption. Current baseline uses IF NOT EXISTS and needs stronger pre-existing-shape validation before review. No production-readiness claim.
-- **Next:** observe new-head CI; fix any test failures; finalize legacy shape validation and killed-process control; update CI request evidence. Then proceed CX2 independently while external workflow fix awaits Claude. CX2–CX4 approved, unstarted. R2/spend/real data: none needed.
+- **Failing controls:** `env -u DATABASE_URL poetry run pytest tests/test_idempotency_db.py -q` produces five errors, zero skips. Unsafe grants permit the same SQL that secure grants reject. Unmigrated start refuses, migrated start succeeds. SQL fault, killed process and connection termination show rollback and a successful retry after fault removal. Incompatible legacy fixture is refused, then clean migration succeeds.
+- **Local scan commands:** `docker run --rm --memory 512m -v /var/run/docker.sock:/var/run/docker.sock -v /tmp/cx1-trivy-cache:/root/.cache aquasec/trivy:latest image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 isolutions-aisync:cx1`; `docker run --rm --memory 128m -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:latest -color`. Gitleaks mounts this worktree at /repo and its common .git directory read-only at the original absolute path, then runs `git /repo --log-opts=origin/main..HEAD --redact`.
+- **NOT COVERED / production gaps:** physical disk full; machine/DB-server power loss (client kill and server connection termination covered); clock jumps (migration has no time-based decisions); exhaustive hostile or huge DSN inputs (missing config and malformed revision controls covered). Legacy validation checks columns/defaults/constraints, not every possible index, trigger or ownership discrepancy. Migration use of IF NOT EXISTS is guarded by that shape validation. A manual hostile DBA can still alter schema or grants after a version is stamped. No production-readiness claim.
+- **Local resources:** one image built at a time; smoke PG384MiB/API256MiB, no DB port published, cleanup verified. Mac free memory 33–37%; other lane containers untouched. Smoke refusal now has a ten-second observation bound even if the gate regresses. Original checkout's dirty work preserved.
+- **Questions for Claude:** none blocking; workflow setup is resolved by Claude commits. Review the actual head and this report before merge. R2/spend/real data: none needed.
+- **Next:** finish checking the report/harness head CI, then CX2. CX2–CX4 approved and queued.
 
 ### Cross-lane request for Claude
 
@@ -81,50 +82,6 @@ bounded waits, capped containers, and an EXIT cleanup trap.
 ```
 
 
-**Continuation evidence.** Missing DATABASE_URL now produces five errors, zero
-skips (`env -u DATABASE_URL poetry run pytest tests/test_idempotency_db.py -q`).
-Added real migration round-trip, legacy equivalence, startup refusal, twenty-process
-migration concurrency, SQL rollback fault, and version-table write denial checks.
-These have not yet been observed passing against PostgreSQL. Updated direct Celery
-module gate and migration graph-derived head. Claims grants are now checked through
-real denied SQL plus rollback-contained unsafe-grant controls.
-
-
-**CI setup follow-up after Claude commit 125b1c1.** Codex fetched and merged it
-without rewriting history. It starts a blank smoke database. The migration owns
-tables, while Compose bootstrap owns the schema and roles. Add this before the
-migration invocation in the new smoke branch:
-
-```diff
---- a/.github/workflows/docker.yml
-+++ b/.github/workflows/docker.yml
-@@
--            # Migrate the throwaway database with the image's own migration entry point (CI only).
-+            docker exec "$pg_name" psql -X -v ON_ERROR_STOP=1 -U postgres -d smoke -c \
-+              "CREATE ROLE aisync_app; CREATE SCHEMA aisync; GRANT USAGE ON SCHEMA aisync TO aisync_app;"
-+            # Migrate the throwaway database with the image's own migration entry point (CI only).
-```
-
-The earlier full smoke replacement diff remains an alternative. Apply either the
-replacement script or the setup addition, not both. PostgreSQL test fixture now
-creates the runtime role before the migration. Migration graph packaged-image
-guard was added, and the direct Celery import also verifies the schema revision.
-
-
-**Latest CX1 extension.** Added strict legacy column/default/PK validation so IF NOT EXISTS
-cannot stamp an incompatible table. Its negative fixture is paired with successful clean
-migration after removing the fault. Added a killed-migrator test that waits for uncommitted
-DDL, kills the client, verifies absence of partial tables and retries. Connection termination
-and runtime-owner tests are also in the suite. Latest exact-head CI is pending. One local
-image build and the capped smoke passed; local image Trivy passed before these test/legacy-
-validation edits. Rebuild/re-scan required for the final packaged revision.
-
-**CI correction at 4548697.** The expanded suite had 117 passes and two failures.
-Runtime-role URL options used a space rendered as plus, which libpq interpreted
-literally; use PostgreSQL's compact `-crole=aisync_app` option. Killing the
-migrator client while PostgreSQL runs pg_sleep does not immediately terminate
-server-side work. The retry correctly failed after the existing five-second lock
-timeout. The test now observes that refusal, waits boundedly for the abandoned
-session to close, and then retries. No timeout or migration gate was widened.
-Claude's ef705ac CI owner-role setup was merged. The cross-lane request above is
-now addressed in the shared workflow. Latest work remains pending CI verification.
+**Resolved.** Claude's commits 125b1c1 and ef705ac implement a migrated owner/runtime-role smoke setup.
+All checks passed on 6db65d4. Historical diffs above document the requested cross-lane changes;
+do not reapply them automatically.

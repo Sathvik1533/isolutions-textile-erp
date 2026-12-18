@@ -5,7 +5,7 @@ image="${1:?pass the built ai-sync image tag}"
 name="cx1-smoke-${RANDOM}-$$"
 tmpdir="$(mktemp -d)"
 cleanup() {
-  docker rm -f "$name-api" "$name-db" >/dev/null 2>&1 || true
+  docker rm -f "$name-api" "$name-db" "$name-neg" >/dev/null 2>&1 || true
   docker network rm "$name" >/dev/null 2>&1 || true
   rm -rf "$tmpdir"
 }
@@ -42,11 +42,14 @@ args=(--network "$name" --read-only --cap-drop ALL --security-opt no-new-privile
 launcher='import os,sys; from pathlib import Path; from urllib.parse import quote
 os.environ["DATABASE_URL"]="postgresql://postgres:"+quote(Path("/run/secrets/db_password").read_text(),safe="")+"@postgres:5432/cx1_test"
 os.execvp(sys.argv[1],sys.argv[1:])'
-set +e
-docker run --rm "${args[@]}" "$image" python -c "$launcher" python -m aisync api > "$tmpdir/refusal" 2>&1
-rc=$?
-set -e
-test "$rc" = 1
+docker run -d --name "$name-neg" "${args[@]}" "$image" python -c "$launcher" python -m aisync api >/dev/null
+for _ in {1..40}; do
+  if [ "$(docker inspect -f '{{.State.Running}}' "$name-neg")" = false ]; then break; fi
+  sleep 0.25
+done
+test "$(docker inspect -f '{{.State.Running}}' "$name-neg")" = false
+test "$(docker inspect -f '{{.State.ExitCode}}' "$name-neg")" = 1
+docker logs "$name-neg" > "$tmpdir/refusal" 2>&1
 grep -q 'database migration check failed' "$tmpdir/refusal"
 docker run --rm "${args[@]}" "$image" python -c "$launcher" python -m aisync.db
 docker run -d --name "$name-api" "${args[@]}" "$image" python -c "$launcher" python -m aisync api >/dev/null
