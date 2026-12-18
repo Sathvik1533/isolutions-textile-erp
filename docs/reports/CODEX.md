@@ -3,7 +3,7 @@
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
 ## CX2 Cold-start measurements — WORKING
-- **Branch / PR:** feat/CX2-cold-start-baseline, PR pending; base e09a40d. Head is the commit containing this section.
+- **Branch / PR:** feat/CX2-cold-start-baseline, [PR #19](https://github.com/Sathvik1533/isolutions-textile-erp/pull/19) (DRAFT); implementation d16033c, base e09a40d. Head is this report checkpoint commit.
 - **Model:** GPT-6.1 Sol, Codex. **Estimate / actual:** 2–3 hours incl. 45–60 minutes CI; initial implementation about 15 minutes, CI not yet run.
 - **Files:** infra/compose/verify.py; services/ai-sync/tests/test_cold_start_metrics.py; docs/reports/CODEX.md.
 - **Re-run:** `python3 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`; full Compose CI runs `python3 infra/compose/verify.py`.
@@ -15,7 +15,7 @@ Owner: Codex only. Format and rules: [README.md](README.md). Newest section on t
 | No performance thresholds | PASS unit | Very large finite latencies accepted; negative/non-finite/empty samples refused |
 | First workload request vs 100th | NOT RUN | Current main Auth and ai-sync expose probes only; readiness request timings are explicitly labelled as probes |
 | Separate development and CI numbers | NOT RUN | CI pending. Full Mac stack avoided under decision45 |
-| Gitleaks/actionlint/Trivy | NOT RUN on CX2 yet | No image or workflow changed |
+| Gitleaks/actionlint/Trivy | PASS / PASS / N/A | Local history scan and actionlint exit0; this item changes no runtime image |
 
 - **Questions for Claude:** nominate safe workload endpoints for Auth and ai-sync once available. This implementation measures process restart to observed health/readiness via Nginx and 1st/100th readiness requests after readiness. It explicitly does not claim business workload timings. No new endpoints or credentials introduced.
 - **Gaps:** caches remain warm; Nginx DNS and polling add observation delay. Host clock jumps, concurrent measurements on one Docker daemon, and process crash mid-sampling still need controls. The Docker command and HTTP calls have timeouts. No mutation retried. No target set.
