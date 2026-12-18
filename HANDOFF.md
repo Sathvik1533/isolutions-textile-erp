@@ -21,7 +21,7 @@
 
 **Open for Sathvik (nothing here is decided):**
 - Field border `#E2E8F0` is 1.2:1 against white (WCAG 1.4.11 wants 3:1): keep the soft look or darken to about `#8593A8` light / `#5B6577` dark.
-- Mama's confirmation of palette, typography and the help-line wording: not recorded as given.
+- ~~Mama's confirmation of palette, typography and wording~~ recorded as decision #60 (Sathvik, 18 Dec 2026). Still open: the password-reset route behind the help line.
 - T05 questions Q1 to Q4 (docs/briefs/T05.md); Google brief Q1 to Q5, Q7, Q8; when Mama's sample data arrives and in what form.
 - Approve a CI trigger so the Django 5.2 check runs on `services/**` changes (needed for PR #17 fix 2 if done in CI).
 - Merge decisions for PR #17 and PR #15.
