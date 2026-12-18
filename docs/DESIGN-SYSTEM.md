@@ -178,3 +178,41 @@ Global baseline for every screen after login (Sathvik, 18 Dec 2026). Each item n
 - **Clock (section 8).** The client schedules token refresh from server-supplied lifetimes (`expires_in`), not from comparing device time to a token timestamp; the server remains the only judge of expiry.
 - **R8 and build flags (section 8).** R8 shrinking and similar Android build settings need a config plugin and a release build, not Expo Go; add the plugin to VERSION-PINS with approval when the release pipeline is built.
 - **Haptics (section 9).** `Haptics.notificationAsync(Success)` is the same approved `expo-haptics` package (DECISIONS #56) and may be used on later screens for completed actions.
+
+## Platform adapter specification (the 20% OS divergence layer)
+
+The 80% shared core is the token file (`packages/design-tokens`), the components and the screen specs above. This section is only what must differ per OS. It lives in one module, `apps/mobile/src/theme/platform.ts` (`getPlatformAdapter()` / `adapterFor(os)`), so primitives import constants instead of branching on `Platform.OS`. Any OS that is not iOS (Android, web, unknown) gets the conservative Android budgets. Numbers marked "proposed" are starting budgets and become targets only after release-build measurements on real devices.
+
+| Concern | iOS | Android (legacy and low-RAM) |
+|---|---|---|
+| Supported OS | iOS 16.4+ | **Android 7+** (Expo SDK 58 floor; Android 6.0 cannot be supported) |
+| `minTouchTarget` | 44 pt | 48 dp |
+| `maxFontMultiplier` (tight controls only: icon buttons, tab labels, badges) | 1.3 | 1.3 |
+| `keyboardDismissMode` | `interactive` | `on-drag` |
+| Keyboard resize | system | `android.softwareKeyboardLayoutMode: "resize"` in `app.json` (a build setting, not a prop) |
+| `listDrawDistance` (FlashList) | 500 (proposed) | **250**, stateless row cells |
+| `imageDecodeCap` (expo-image list thumbnails) | 400 x 400 (proposed) | **200 x 200**, plus a memory-cache cap |
+| `allowBackdropBlur` | capability true, but `expo-blur` is NOT approved (DECISIONS #56) | **false** |
+| Gradients, SVG filters | none (see shared rules) | forbidden; `maxElevation` 3 on animated or scrolling surfaces |
+| Motion | Reanimated `transform` and `opacity` only; spring damping 20, stiffness 280 | same, UI thread; spring same until measured on a low-end phone |
+| `hapticMap` | `primaryTap` and `toggle` impact light; `selectionTick` selection; `success` and `error` notification | same descriptors, honouring the OS haptics setting |
+| Back navigation | native left-edge swipe-back kept (`gestureEnabled: true`); carousels must not take the left edge | no edge gesture; hardware and gesture back is intercepted so sheets, modals and search close first |
+| Bottom clearance | safe-area insets plus 16 dp above the home indicator | safe-area insets only |
+| Credentials autofill | `textContentType`: `username`, `emailAddress`, `password`, `oneTimeCode`; `autoComplete` to match | `autoComplete` only |
+| App switcher privacy | solid mask on `inactive` and `background` | solid mask on `background` |
+| Process death | persist drafts, offline queue and navigation state | same, and more important: OEM managers (Xiaomi, Vivo, Samsung, Oppo) kill background apps early |
+| Cold start | n/a | Hermes (default) plus R8 shrinking for release builds; target about 1.5 s on slow storage (proposed, measured before claimed) |
+| Permissions | custom explanation sheet before every system prompt (iOS asks once) | same |
+
+### Corrections to the requested wording (so nobody builds the wrong thing)
+- **Android 6.0 is not supported.** Expo SDK 58 requires Android 7+ (docs/VERSION-PINS.md). The legacy budgets are for old and low-RAM Android 7+ phones.
+- **`useNativeDriver` does not apply.** That is the old React Native `Animated` API. Reanimated animations run on the UI thread by default; use only `transform` and `opacity`.
+- **MMKV is not used.** It needs native code and does not run in Expo Go. Drafts, the offline queue and navigation state use the pinned `expo-sqlite`.
+- **Font cap scope.** A 1.3 multiplier on controls never replaces accessibility scaling of body text, labels and inputs, which must keep scaling (the login screen is checked at 200%).
+- **`emailAddress` autofill** applies only to real email fields (for example the Google flow). The sign-in field is a username and uses `username`.
+- **Blur.** "Blur or mask sensitive screens" is implemented as a solid cover on both platforms. `allowBackdropBlur` is a capability flag, not permission: no screen imports `expo-blur` until Sathvik approves it.
+- **Offline queue scope** is limited by the adjustments in "Project rules that win over the baseline".
+
+### Tests that hold this section in place
+`apps/mobile/__tests__/platform.test.ts` asserts the exact Android budgets and iOS capabilities, that an unknown OS falls back to Android, that the iOS values would fail the Android budget check (a visible negative control), and that `app.json` sets the keyboard resize mode and the app name `iSolutions.aiii`.
+
