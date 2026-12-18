@@ -66,7 +66,7 @@ def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
     app.conf.task_eager_propagates = True
     with mock.patch("aisync.tasks.require_idempotency_key", wraps=require_idempotency_key) as check:
         with pytest.raises(ValueError, match="idempotency_key"):
-            tasks.mock_ai.apply(kwargs={"idempotency_key": "short", "text": "x"}).get()
+            tasks.mock_ai.apply(kwargs={"idempotency_key": "short", "text": "x", "tenant_id": "tenant-a"}).get()
         check.assert_called_once_with("short")  # ValueError is not in autoretry_for: exactly one attempt
         with mock.patch("aisync.tasks.claim_and_record_effect", return_value=True) as claim:
             with mock.patch.dict(
@@ -78,7 +78,10 @@ def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
                 },
             ):
                 assert (
-                    tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x"}).get() is True
+                    tasks.mock_ai.apply(
+                        kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x", "tenant_id": "tenant-a"}
+                    ).get()
+                    is True
                 )
             claim.assert_called_once()
 
@@ -88,7 +91,14 @@ def test_mock_ai_raises_transient_error_when_fail_times_not_reached(app):
     app.conf.task_eager_propagates = True
     with mock.patch("aisync.tasks.claim_and_record_effect") as claim:
         with pytest.raises((tasks.TransientError, Retry)):
-            tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x", "fail_times": 1}).get()
+            tasks.mock_ai.apply(
+                kwargs={
+                    "idempotency_key": "stock-adjust-0001-abc",
+                    "text": "x",
+                    "tenant_id": "tenant-a",
+                    "fail_times": 1,
+                }
+            ).get()
         claim.assert_not_called()
 
 
@@ -163,3 +173,50 @@ def test_task_log_lines_carry_request_id_and_never_arguments(caplog):
     lines = [vars(r) for r in caplog.records if r.name == "aisync.task"]
     assert [x["msg"] for x in lines] == ["task started", "task failed", "task finished"]
     assert lines[1]["error"] == "ValueError" and "customer prompt text" not in str(lines)
+
+
+CI_ENV = {
+    "APP_ENV": "ci",
+    "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+    "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+}
+PROD_ENV = {
+    "APP_ENV": "production",
+    "VALKEY_BROKER_URL": "redis://:Real-Pw-9@127.0.0.1:1/0",
+    "DATABASE_URL": "postgresql://aisync_app:Real-Pw-9@127.0.0.1:1/erp_test",
+}
+KEY = "stock-adjust-0001-abc"
+
+
+def test_tenant_id_is_required_with_no_default_tenant(app):
+    # Review finding 1: callers that forgot tenant_id used to share a "default" tenant and suppressed each other.
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with pytest.raises(TypeError, match="tenant_id"):
+        tasks.mock_ai(KEY, "x")  # called directly: Python refuses the missing argument
+    with pytest.raises(TypeError):
+        tasks.mock_ai.delay(KEY, "x")  # Celery checks the signature when the task is queued, before any broker I/O
+
+
+def test_test_only_knobs_are_refused_outside_local_and_ci(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch.dict("os.environ", PROD_ENV), mock.patch("aisync.tasks.claim_and_record_effect") as claim:
+        for knob in ({"fail_times": 1}, {"sleep_seconds": 1.0}):
+            with pytest.raises(ValueError, match="test-only"):
+                tasks.mock_ai.apply(kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a", **knob}).get()
+        claim.assert_not_called()
+        # the same call without knobs still works in production
+        claim.return_value = True
+        assert tasks.mock_ai.apply(kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a"}).get() is True
+
+
+def test_test_only_knobs_still_work_in_ci(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch.dict("os.environ", CI_ENV), mock.patch("aisync.tasks.claim_and_record_effect") as claim:
+        with pytest.raises((tasks.TransientError, Retry)):
+            tasks.mock_ai.apply(
+                kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a", "fail_times": 1}
+            ).get()
+        claim.assert_not_called()
