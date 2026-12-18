@@ -2,6 +2,40 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## T03P login visual polish — READY FOR REVIEW
+- **Branch / PR:** `feat/T03P-login-polish`, PR #28 (DRAFT): https://github.com/Sathvik1533/isolutions-textile-erp/pull/28, code head SHA `9e13c37c4d1fc6fa80c8192af43a99a2bddbe8b0` (merged `origin/main` `94bd532` at `20771aa`; this report commit sits immediately on top on the same branch)
+- **Model and tool:** Gemini (Teamwork multi-agent orchestration)
+- **Estimate vs actual:** estimated `~55–70m` (CI wait `~8–11m`); actual `~42m` (CI wait `~1m` for `9e13c37`, plus baseline check on `20771aa`)
+- **Files changed (18 files from `git diff --stat origin/main..9e13c37`, plus `docs/reports/ANTIGRAVITY.md`):**
+  - `apps/mobile/__tests__/login-hygiene.test.ts`, `apps/mobile/__tests__/login-polish.test.tsx`, `apps/mobile/__tests__/login.test.tsx`, `apps/mobile/__tests__/platform.test.ts`
+  - `apps/mobile/app.json`, `apps/mobile/app/(tabs)/index.tsx`, `apps/mobile/app/index.tsx`, `apps/mobile/bun.lock`, `apps/mobile/jest.setup.ts`, `apps/mobile/package.json`
+  - `apps/mobile/src/components/Button.tsx`, `apps/mobile/src/components/TextField.tsx`, `apps/mobile/src/theme/ThemeContext.tsx`, `apps/mobile/src/theme/haptics.ts`, `apps/mobile/src/theme/platform.ts`
+  - `packages/design-tokens/package.json`, `packages/design-tokens/src/tokens-login-spec.test.ts`, `packages/design-tokens/src/tokens.ts`
+  - `docs/reports/ANTIGRAVITY.md` (this report commit)
+- **Re-run these (Claude will):**
+  - `cd packages/design-tokens && bun install --frozen-lockfile && bun run lint && bun run typecheck && bun run test -- --ci && bun audit --audit-level=high`
+  - `cd apps/mobile && bun install --frozen-lockfile && bun run lint && bun run typecheck && bun run test -- --ci && bun audit --audit-level=high`
+  - `python3 -m unittest discover -s scripts -v && python3 scripts/check_repo.py .`
+  - `docker run --rm -v "$PWD":/repo -w /repo zricethezav/gitleaks:latest detect --source=/repo --log-opts="origin/main..HEAD" --redact -v`
+  - `docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest`
+
+| Acceptance row (copied from the brief) | Result | Evidence |
+|---|---|---|
+| Lint, types, tests (`packages/design-tokens`) | PASS | **CI amd64 (`9e13c37`):** [run 50346528282](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50346528282/job/155312568821); **development evidence only:** `2/2` suites, `21` passed, `1` visible `todo` on unfocused field-border contrast, `0` failed; `lint`, `typecheck`, `bun audit --audit-level=high` clean |
+| Lint, types, tests (`apps/mobile`) | PASS | **CI amd64 (`9e13c37`):** [run 50346528282](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50346528282/job/155312568836); **development evidence only:** `7/7` suites, `118/118` tests passed, `0` `act()` warnings; `lint`, `typecheck`, `bun audit --audit-level=high` clean |
+| CI hygiene, workflow lint & security scans | PASS | **CI amd64 (`9e13c37`):** `Repo hygiene` ([run 50346528278](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50346528278/job/155312461872)), `actionlint` ([run 50346528278](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50346528278/job/155312462537)), `Gitleaks` ([run 50346528203](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50346528203/job/155312461869)), `Dependency review` ([run 50346528203](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50346528203/job/155312462701)); **development evidence only:** Docker `gitleaks` (`0` leaks), Docker `actionlint` (exit `0`), `bun audit --audit-level=high` (`0` high), `unittest` (`22/22` OK), `check_repo.py` (`5/5` PASS) |
+| Release-build Android performance (Vivo V60E: <= 2 dropped frames, <= 100 ms tap feedback) | NOT RUN | No Android SDK or release device build on this Mac |
+| iOS Simulator / physical iOS device verification | NOT RUN | No Xcode installed on this Mac |
+| Mama's final logo asset (DECISIONS #59) & open field-border contrast choice | NOT RUN | Plain `56 dp` placeholder kept; `it.todo` preserved in `tokens-login-spec.test.ts` |
+
+- **Approved legacy test updates (`apps/mobile/__tests__/login.test.tsx`):** 5 updates matching approved T03P copy/spec: (1) wordmark `'I solutions.Aiii'` -> `'iSolutions.aiii'`; (2) `'password-reset-guidance'` -> `'help-line'`; (3) 401 test re-enters password and presses `'sign-in-button'` (per 401 password-clear + `canRetry: false`); (4) 429 countdown copy `'Too many attempts. Try again in 3 seconds.'` / `'2 seconds.'`; (5) 503 copy `"Can't reach the service. Check your connection and try again."` + `'Retry'` button label. Claude's acceptance tests (`tokens-login-spec.test.ts`, `login-polish.test.tsx`, `login-hygiene.test.ts`, `platform.test.ts`) and `scenarios.test.tsx` were untouched (unedited, unskipped, undeleted).
+- **Real-world tests & failing controls:** `tokens-login-spec.test.ts` (O06 palette + WCAG contrast checks + negative control failing `#777777`/`#888888` below `3:1`, with `it.todo` preserved); `safety.test.ts` (source scanner with negative fixture controls for hard-coded styles, forbidden strings, and `fetch`/`axios`/`XHR`); `login-hygiene.test.ts` (static rules + negative controls for hex/`rgb()`/`rgba()`, banned `expo-blur`/`expo-linear-gradient`/`framer-motion`/`Animated`, legacy wordmark, and `expo-haptics ~58.0.8` pin); `platform.test.ts` (Android budget / iOS adapter checks + negative control proving iOS values fail `withinAndroidBudget(ios)`); `login-polish.test.tsx` (trims pasted whitespace/newlines without altering regional digits, enforces `150`/`256` `maxLength` caps).
+- **NOT verified (and why):** Vivo V60E release-build performance (`<= 2` dropped frames, `<= 100 ms` tap feedback) & visual screenshots (`NOT RUN` — no Android SDK/device run); iOS Simulator/physical device (`NOT RUN` — no Xcode); `200%` OS font-scale wrapping of the `20 dp` `helperRow` on `320 dp` devices (needs on-device visual check); Mama's final logo asset (`DECISIONS #59`) and open field-border contrast choice.
+- **Architectural clarification:** Cross-platform React Native + Expo implementation with Android as first priority; platform-specific behavior (`minTouchTarget`, `keyboardDismissMode`, `textContentType`, `KeyboardAvoidingView`, `Keyboard` listeners, and `expo-haptics ~58.0.8`) is isolated behind `apps/mobile/src/theme/platform.ts` and `apps/mobile/src/theme/haptics.ts`. Mobile stays independent of SQL Server and PostgreSQL schemas, communicates only via approved backend APIs (`src/auth/*` untouched), and introduces zero direct DB connections, zero speculative sync logic, zero hardcoded report screens/filters/columns, and zero workspace/tenant UI (`ADR-61` and `#62` preserved: username + password only without assuming global username uniqueness across companies). No claim of production readiness, iOS readiness, or real Desktop ERP synchronization.
+- **Android-only dependencies / iOS compatibility risks:** `apps/mobile/app.json` sets `expo.android.softwareKeyboardLayoutMode: "resize"` (Android-only build setting; iOS relies on `KeyboardAvoidingView` `behavior="padding"` and `keyboardWillShow`/`keyboardWillHide` via `getPlatformAdapter()`); no Android-only npm/native runtime packages added (`expo-haptics ~58.0.8` is cross-platform); iOS runtime behavior remains unverified (`NOT RUN`, no Xcode).
+- **Questions for Claude (blocking):** none
+- **R2 / spend / real data:** none needed
+
 ## T04 real login — READY FOR REVIEW
 - **Branch / PR:** `feat/T04-real-login`, PR #17 (DRAFT): https://github.com/Sathvik1533/isolutions-textile-erp/pull/17, code head SHA `dfb0ce06071b6214bdd189d09f39f22ac9481907` (this report commit sits immediately on top on the same branch)
 - **Reviewer update:** Claude fix `1c3a7f4` applied on top (`infra/compose/verify.py` probe moved to `/internal/v1/identity/resolve`). Review fixes 1–5 from `docs/briefs/T04-REVIEW-PR17.md` applied on `dfb0ce0` + this report commit.
