@@ -91,13 +91,14 @@ def test_baseline_matches_legacy_and_round_trips(database):
     # Adopt populated legacy tables without erasing their data.
     with psycopg.connect(database) as conn:
         conn.execute("INSERT INTO aisync.mock_effects (tenant_id,idempotency_key) VALUES ('fixture','retained')")
-    ensure_schema(database)
+    command(database, "upgrade", "0001")
     assert snapshot(database) == before  # empty information_schema / grants diff
     with psycopg.connect(database) as conn:
         assert conn.execute("SELECT count(*) FROM aisync.mock_effects").fetchone() == (1,)
     command(database, "downgrade", "base")
-    command(database, "upgrade", "head")
+    command(database, "upgrade", "0001")
     assert snapshot(database) == before
+    ensure_schema(database)
     require_schema_head(database)
 
 
@@ -276,3 +277,39 @@ command.upgrade(cfg, "head")
         if process.poll() is None:
             process.kill()
             process.wait(timeout=5)
+
+
+def test_protective_action_grants_survive_real_migration(database):
+    ensure_schema(database)
+    from datetime import UTC, datetime
+
+    from aisync.workload.audit import AuditEvent, write_event
+    from aisync.workload.controls import ProtectiveAction, WorkClass
+
+    runtime = make_url(database).update_query_dict({"options": "-crole=aisync_app"})
+    url = runtime.render_as_string(hide_password=False)
+    event = AuditEvent(uuid.uuid4(), ProtectiveAction(WorkClass.AI, "pressure_high", 8, 4, 95), datetime.now(UTC))
+    write_event(url, event)
+    write_event(url, event)
+    with psycopg.connect(database, autocommit=True) as conn:
+        conn.execute("SET ROLE aisync_app")
+        assert conn.execute("SELECT count(*) FROM aisync.protective_actions").fetchone() == (1,)
+        for statement in (
+            "UPDATE aisync.protective_actions SET new_cap=2",
+            "DELETE FROM aisync.protective_actions",
+            "TRUNCATE aisync.protective_actions",
+        ):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(statement)
+        conn.execute("RESET ROLE")
+        with conn.transaction(force_rollback=True):
+            conn.execute("GRANT UPDATE, DELETE, TRUNCATE ON aisync.protective_actions TO aisync_app")
+            conn.execute("SET LOCAL ROLE aisync_app")
+            conn.execute("UPDATE aisync.protective_actions SET new_cap=2")
+            conn.execute("DELETE FROM aisync.protective_actions")
+            conn.execute("TRUNCATE aisync.protective_actions")
+    command(database, "downgrade", "0001")
+    with psycopg.connect(database) as conn:
+        assert conn.execute("SELECT to_regclass('aisync.protective_actions')").fetchone() == (None,)
+    ensure_schema(database)
+    require_schema_head(database)
