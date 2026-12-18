@@ -7,7 +7,6 @@ import uuid
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 
 ALLOWED_ENVS = frozenset({"local", "ci"})
 _NS = uuid.UUID("5a1c0de5-0000-4000-8000-000000000005")
@@ -53,47 +52,63 @@ class Command(BaseCommand):
                 f"{sorted(ALLOWED_ENVS)} (got {app_env or 'unset'!r})"
             )
         from core.identity.models import IdentityUser, Tenant
-        from core.orgctx import service
+        from core.orgctx import repository, service
         from core.orgctx.models import Branch, Company, ContextGrant, Outlet
 
-        with transaction.atomic():
-            tenants = {t.site: t for t in Tenant.objects.filter(site__in={c[0] for c in COMPANIES})}
-            if len(tenants) < 2:
-                raise CommandError("run seed_t04_synthetic first: the synthetic tenants do not exist")
-            companies: dict[tuple[str, str], Company] = {}
-            for site, code, name, month in COMPANIES:
-                companies[(site, code)], _ = Company.objects.update_or_create(
-                    tenant=tenants[site],
-                    code=code,
-                    defaults={"id": _id(site, code), "name": name, "fy_start_month": month, "is_active": True},
-                )
-                service.generate_financial_years(companies[(site, code)], 2025, 2026)
-            branches: dict[tuple[str, str, str], Branch] = {}
-            outlets: dict[tuple[str, str, str, str], Outlet] = {}
-            for site, ccode, bcode, bname, outs in BRANCHES:
-                branches[(site, ccode, bcode)], _ = Branch.objects.update_or_create(
-                    company=companies[(site, ccode)],
-                    code=bcode,
-                    defaults={"id": _id(site, ccode, bcode), "tenant": tenants[site], "name": bname, "is_active": True},
-                )
-                for ocode, oname in outs:
-                    outlets[(site, ccode, bcode, ocode)], _ = Outlet.objects.update_or_create(
-                        branch=branches[(site, ccode, bcode)],
-                        code=ocode,
-                        defaults={
-                            "id": _id(site, ccode, bcode, ocode),
-                            "tenant": tenants[site],
-                            "name": oname,
-                            "is_active": True,
-                        },
-                    )
-            for g_site, g_ref, g_company, g_branch, g_outlet in GRANTS:
-                user = IdentityUser.objects.get(site=g_site, erp_user_ref=g_ref)
-                ContextGrant.objects.get_or_create(
-                    tenant=tenants[g_site],
-                    user=user,
-                    company=companies[(g_site, g_company)],
-                    branch=branches[(g_site, g_company, g_branch)] if g_branch else None,
-                    outlet=outlets[(g_site, g_company, g_branch, g_outlet)] if g_outlet and g_branch else None,
-                )
+        tenants = {t.site: t for t in Tenant.objects.filter(site__in={c[0] for c in COMPANIES})}
+        if len(tenants) < 2:
+            raise CommandError("run seed_t04_synthetic first: the synthetic tenants do not exist")
+        for site, tenant in sorted(tenants.items()):
+            # One tenant scope per organization: row-level security accepts only that tenant's rows (T06.3).
+            with repository.tenant_scope(tenant.pk):
+                self._seed_one(site, tenant, IdentityUser, service, Branch, Company, ContextGrant, Outlet)
         self.stdout.write(self.style.SUCCESS("Seeded T05 provisional synthetic organizations."))
+
+    def _seed_one(
+        self,
+        site: str,
+        tenant: Any,
+        IdentityUser: Any,
+        service: Any,
+        Branch: Any,
+        Company: Any,
+        ContextGrant: Any,
+        Outlet: Any,
+    ) -> None:
+        companies: dict[str, Any] = {}
+        for c_site, code, name, month in COMPANIES:
+            if c_site != site:
+                continue
+            companies[code], _ = Company.objects.update_or_create(
+                tenant=tenant,
+                code=code,
+                defaults={"id": _id(site, code), "name": name, "fy_start_month": month, "is_active": True},
+            )
+            service.generate_financial_years(companies[code], 2025, 2026)
+        branches: dict[tuple[str, str], Any] = {}
+        outlets: dict[tuple[str, str, str], Any] = {}
+        for b_site, ccode, bcode, bname, outs in BRANCHES:
+            if b_site != site:
+                continue
+            branches[(ccode, bcode)], _ = Branch.objects.update_or_create(
+                company=companies[ccode],
+                code=bcode,
+                defaults={"id": _id(site, ccode, bcode), "tenant": tenant, "name": bname, "is_active": True},
+            )
+            for ocode, oname in outs:
+                outlets[(ccode, bcode, ocode)], _ = Outlet.objects.update_or_create(
+                    branch=branches[(ccode, bcode)],
+                    code=ocode,
+                    defaults={"id": _id(site, ccode, bcode, ocode), "tenant": tenant, "name": oname, "is_active": True},
+                )
+        for g_site, g_ref, g_company, g_branch, g_outlet in GRANTS:
+            if g_site != site:
+                continue
+            user = IdentityUser.objects.get(site=g_site, erp_user_ref=g_ref)
+            ContextGrant.objects.get_or_create(
+                tenant=tenant,
+                user=user,
+                company=companies[g_company],
+                branch=branches[(g_company, g_branch)] if g_branch else None,
+                outlet=outlets[(g_company, g_branch, g_outlet)] if g_outlet and g_branch else None,
+            )

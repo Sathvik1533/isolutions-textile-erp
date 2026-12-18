@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -113,3 +114,101 @@ def env(transactional_db: Any, settings: Any) -> Iterator[SimpleNamespace]:
         )
 
     runtime.reset_runtime_for_tests()
+
+
+@pytest.fixture
+def org(env: SimpleNamespace) -> SimpleNamespace:
+    """Tenant A organization. Company A1 has an April year, company A2 a January year (definition is data)."""
+    from core.identity.models import Grant, IdentityUser, Membership
+    from core.orgctx import service
+    from core.orgctx.models import Branch, Company, ContextGrant, Outlet
+
+    ta = env.ta
+    a1 = Company.objects.create(tenant=ta, code="A1", name="Alpha Textiles", fy_start_month=4)
+    a2 = Company.objects.create(tenant=ta, code="A2", name="Beta Weaves", fy_start_month=1)
+    b1 = Branch.objects.create(tenant=ta, company=a1, code="SUR", name="Surat")
+    b2 = Branch.objects.create(tenant=ta, company=a1, code="ERO", name="Erode")
+    b3 = Branch.objects.create(tenant=ta, company=a2, code="SAL", name="Salem")
+    o1 = Outlet.objects.create(tenant=ta, branch=b1, code="S1", name="Surat Ring Road")
+    o2 = Outlet.objects.create(tenant=ta, branch=b1, code="S2", name="Surat Varachha")
+    o3 = Outlet.objects.create(tenant=ta, branch=b2, code="E1", name="Erode Main")
+    o4 = Outlet.objects.create(tenant=ta, branch=b3, code="L1", name="Salem Main")
+    y1 = service.generate_financial_years(a1, 2025, 2026)
+    y2 = service.generate_financial_years(a2, 2025, 2026)
+
+    # Tenant B has its own organization; ids must never be reachable from tenant A.
+    tb_company = Company.objects.create(tenant=env.tb, code="B1", name="Other Org Co", fy_start_month=4)
+    tb_branch = Branch.objects.create(tenant=env.tb, company=tb_company, code="BB", name="Other Branch")
+    tb_outlet = Outlet.objects.create(tenant=env.tb, branch=tb_branch, code="BO", name="Other Outlet")
+    tb_year = service.generate_financial_years(tb_company, 2025, 2025)
+
+    clerk = env.people["clerk"]  # all branches of company A1
+    ContextGrant.objects.create(tenant=ta, user=clerk, company=a1)
+
+    def make_user(ref: str, name: str, tenant: Any = ta) -> IdentityUser:
+        user: IdentityUser = IdentityUser.objects.create(site=tenant.site, erp_user_ref=ref, display_name=name)
+        Membership.objects.create(user=user, tenant=tenant)
+        Grant.objects.create(user=user, tenant=tenant, permission="reports.view")
+        return user
+
+    single = make_user("U20", "single")  # exactly one company, branch and outlet
+    ContextGrant.objects.create(tenant=ta, user=single, company=a1, branch=b2)
+    multi = make_user("U21", "multi")  # two companies
+    ContextGrant.objects.create(tenant=ta, user=multi, company=a1)
+    ContextGrant.objects.create(tenant=ta, user=multi, company=a2)
+    nobody = make_user("U22", "nobody")  # member of the organization, no scope grants
+    branch_only = make_user("U23", "branch_only")  # only Surat outlet S1
+    ContextGrant.objects.create(tenant=ta, user=branch_only, company=a1, branch=b1, outlet=o1)
+
+    def token(user: IdentityUser, tenant: Any = ta) -> str:
+        user.refresh_from_db()
+        return str(
+            env.auth.create_session(str(user.pk), str(tenant.pk), cep=user.credential_epoch, pep=user.permission_epoch)[
+                "access"
+            ]
+        )
+
+    def call(access: str, method: str, path: str, body: Any = None) -> Any:
+        kwargs: dict[str, Any] = {"headers": {"Authorization": f"Bearer {access}"}}
+        if body is not None:
+            kwargs.update(data=json.dumps(body), content_type="application/json")
+        return getattr(env.client, method)(path, **kwargs)
+
+    def full(c: Any, b: Any, o: Any, y: Any) -> dict[str, str | None]:
+        return {
+            "company": str(c.pk),
+            "branch": str(b.pk),
+            "outlet": str(o.pk) if o else None,
+            "financial_year": str(y.pk),
+        }
+
+    return SimpleNamespace(
+        env=env,
+        ta=ta,
+        tb=env.tb,
+        a1=a1,
+        a2=a2,
+        b1=b1,
+        b2=b2,
+        b3=b3,
+        o1=o1,
+        o2=o2,
+        o3=o3,
+        o4=o4,
+        y1=y1,
+        y2=y2,
+        tb_company=tb_company,
+        tb_branch=tb_branch,
+        tb_outlet=tb_outlet,
+        tb_year=tb_year,
+        clerk=clerk,
+        single=single,
+        multi=multi,
+        nobody=nobody,
+        branch_only=branch_only,
+        other=env.people["other"],
+        make_user=make_user,
+        token=token,
+        call=call,
+        full=full,
+    )
