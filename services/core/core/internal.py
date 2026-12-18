@@ -43,6 +43,8 @@ class InternalView(APIView):
         return super().handle_exception(exc)
 
 
+# shortcut: T01 Slice 6 proof endpoint for auth -> core service credential;
+# remove when T04 replaces it with /internal/v1/identity/resolve and /internal/v1/identity/events.
 class ServiceCheckView(InternalView):
     """T01 Slice 6 proof endpoint for auth -> core service-credential verification."""
 

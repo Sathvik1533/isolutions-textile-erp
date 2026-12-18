@@ -1,6 +1,19 @@
+import inspect
 import logging
+from pathlib import Path
 
 import pytest
+
+from core.internal import ServiceCheckView
+
+
+def _has_shortcut_marker(source: str, class_name: str) -> bool:
+    lines = source.splitlines()
+    for idx, line in enumerate(lines):
+        if line.startswith(f"class {class_name}"):
+            preceding = "\n".join(lines[max(0, idx - 3) : idx])
+            return "shortcut:" in preceding
+    return False
 
 
 def test_service_check_rejects_missing_wrong_and_bearer(client, caplog):
@@ -50,3 +63,10 @@ def test_service_check_accepts_valid_credential_and_echoes_request_id(client, se
     assert res["X-Request-ID"] == rid
     assert res.json() == {"status": "ok"}
     assert settings.SERVICE_TOKEN_FROM_AUTH not in caplog.text
+
+
+def test_service_check_view_has_shortcut_marker():
+    source = Path(inspect.getfile(ServiceCheckView)).read_text(encoding="utf-8")
+    assert _has_shortcut_marker(source, "ServiceCheckView")
+    assert "T04" in source
+    assert not _has_shortcut_marker("class ServiceCheckView(InternalView):\n    pass\n", "ServiceCheckView")

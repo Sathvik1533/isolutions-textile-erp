@@ -8,7 +8,11 @@ from celery.exceptions import Retry
 from celery.utils.time import get_exponential_backoff_interval
 
 from aisync import celery_app, tasks
-from aisync.config import read_config
+from aisync.config import (
+    VISIBILITY_TIMEOUT_DEFAULT,
+    VISIBILITY_TIMEOUT_PROD_MIN,
+    read_config,
+)
 from aisync.idempotency import require_idempotency_key
 from aisync.jsonlog import logging_config, request_id_var
 
@@ -41,8 +45,30 @@ def test_reliability_and_safety_settings(app):
 def test_visibility_timeout_exceeds_the_longest_unacknowledged_period(app):
     # Redis-type brokers redeliver after visibility_timeout. A shorter value makes a healthy long task run twice.
     longest = app.conf.task_time_limit + celery_app.RETRY_BACKOFF_MAX_SECONDS
+    assert app.conf.broker_transport_options["visibility_timeout"] == VISIBILITY_TIMEOUT_DEFAULT
     assert app.conf.broker_transport_options["visibility_timeout"] > longest
     assert app.conf.task_soft_time_limit < app.conf.task_time_limit
+
+
+def test_the_production_floor_covers_the_longest_legitimate_unacknowledged_period():
+    # config.py cannot import celery_app (it would be circular), so this test ties the two together.
+    assert VISIBILITY_TIMEOUT_PROD_MIN > celery_app.HARD_TIME_LIMIT_SECONDS + celery_app.RETRY_BACKOFF_MAX_SECONDS
+
+
+def test_crash_recovery_sweep_runs_every_ten_seconds_not_every_hundred(app):
+    opts = app.conf.broker_transport_options
+    assert opts["unacked_restore_interval"] == celery_app.RESTORE_SWEEP_INTERVAL_SECONDS == 10
+    assert opts["unacked_restore_throttle"] == 1  # the library default (10) would delay recovery by about 100 s
+
+
+def test_a_configured_visibility_timeout_reaches_the_broker_options():
+    env = {
+        "APP_ENV": "ci",
+        "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+        "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+        "AISYNC_VISIBILITY_TIMEOUT_SECONDS": "45",
+    }
+    assert celery_app.make_celery(read_config(env)).conf.broker_transport_options["visibility_timeout"] == 45
 
 
 def test_broker_url_is_not_exposed_through_task_or_log_defaults(app):
@@ -66,7 +92,7 @@ def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
     app.conf.task_eager_propagates = True
     with mock.patch("aisync.tasks.require_idempotency_key", wraps=require_idempotency_key) as check:
         with pytest.raises(ValueError, match="idempotency_key"):
-            tasks.mock_ai.apply(kwargs={"idempotency_key": "short", "text": "x"}).get()
+            tasks.mock_ai.apply(kwargs={"idempotency_key": "short", "text": "x", "tenant_id": "tenant-a"}).get()
         check.assert_called_once_with("short")  # ValueError is not in autoretry_for: exactly one attempt
         with mock.patch("aisync.tasks.claim_and_record_effect", return_value=True) as claim:
             with mock.patch.dict(
@@ -78,9 +104,28 @@ def test_mock_ai_task_validates_its_key_and_is_not_retried_on_bad_input(app):
                 },
             ):
                 assert (
-                    tasks.mock_ai.apply(kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x"}).get() is True
+                    tasks.mock_ai.apply(
+                        kwargs={"idempotency_key": "stock-adjust-0001-abc", "text": "x", "tenant_id": "tenant-a"}
+                    ).get()
+                    is True
                 )
             claim.assert_called_once()
+
+
+def test_mock_ai_raises_transient_error_when_fail_times_not_reached(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch("aisync.tasks.claim_and_record_effect") as claim:
+        with pytest.raises((tasks.TransientError, Retry)):
+            tasks.mock_ai.apply(
+                kwargs={
+                    "idempotency_key": "stock-adjust-0001-abc",
+                    "text": "x",
+                    "tenant_id": "tenant-a",
+                    "fail_times": 1,
+                }
+            ).get()
+        claim.assert_not_called()
 
 
 def _flaky_task(app, error: type[Exception]):
@@ -154,3 +199,50 @@ def test_task_log_lines_carry_request_id_and_never_arguments(caplog):
     lines = [vars(r) for r in caplog.records if r.name == "aisync.task"]
     assert [x["msg"] for x in lines] == ["task started", "task failed", "task finished"]
     assert lines[1]["error"] == "ValueError" and "customer prompt text" not in str(lines)
+
+
+CI_ENV = {
+    "APP_ENV": "ci",
+    "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+    "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+}
+PROD_ENV = {
+    "APP_ENV": "production",
+    "VALKEY_BROKER_URL": "redis://:Real-Pw-9@127.0.0.1:1/0",
+    "DATABASE_URL": "postgresql://aisync_app:Real-Pw-9@127.0.0.1:1/erp_test",
+}
+KEY = "stock-adjust-0001-abc"
+
+
+def test_tenant_id_is_required_with_no_default_tenant(app):
+    # Review finding 1: callers that forgot tenant_id used to share a "default" tenant and suppressed each other.
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with pytest.raises(TypeError, match="tenant_id"):
+        tasks.mock_ai(KEY, "x")  # called directly: Python refuses the missing argument
+    with pytest.raises(TypeError):
+        tasks.mock_ai.delay(KEY, "x")  # Celery checks the signature when the task is queued, before any broker I/O
+
+
+def test_test_only_knobs_are_refused_outside_local_and_ci(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch.dict("os.environ", PROD_ENV), mock.patch("aisync.tasks.claim_and_record_effect") as claim:
+        for knob in ({"fail_times": 1}, {"sleep_seconds": 1.0}):
+            with pytest.raises(ValueError, match="test-only"):
+                tasks.mock_ai.apply(kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a", **knob}).get()
+        claim.assert_not_called()
+        # the same call without knobs still works in production
+        claim.return_value = True
+        assert tasks.mock_ai.apply(kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a"}).get() is True
+
+
+def test_test_only_knobs_still_work_in_ci(app):
+    app.conf.task_always_eager = True
+    app.conf.task_eager_propagates = True
+    with mock.patch.dict("os.environ", CI_ENV), mock.patch("aisync.tasks.claim_and_record_effect") as claim:
+        with pytest.raises((tasks.TransientError, Retry)):
+            tasks.mock_ai.apply(
+                kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a", "fail_times": 1}
+            ).get()
+        claim.assert_not_called()

@@ -1,6 +1,6 @@
 # Service integration contracts
 
-Status: **design only (M0)**. No service exists yet. Update this file in the same PR that changes any contract.
+Status: **T01 local foundation implemented (health/readiness, `auth` -> `core` service-check boundary, and `aisync` durable idempotency implemented; identity/business endpoints remain Planned for T04+)**. Update this file in the same PR that changes any contract.
 
 ## Ownership
 | Concern | Owner | Others may… |
@@ -24,6 +24,16 @@ One migration owner per schema. No service runs migrations for another service's
 - Long operations: `202 Accepted` + `task_id`; client polls `GET /tasks/{id}` or receives a push event. Task state durable in PostgreSQL, not only in Redis.
 - Async FastAPI handlers use async clients only; blocking/CPU work goes to a thread pool or Celery.
 - No distributed transactions. Consistency via outbox + idempotency + reconciliation.
+
+## T01 implemented internal & idempotency boundaries (local foundation)
+- **Internal `auth` -> `core` service check (`GET /internal/v1/service-check`):**
+  - Implemented in `services/core/core/internal.py` (`InternalView`, `ServiceCredential`, `# shortcut:` `ServiceCheckView` until T04 adds `/internal/v1/identity/resolve` and `/internal/v1/identity/events`) and `services/auth/authsvc/core_client.py` (`check_core_service`, `SERVICE_CALL_TIMEOUT_SECONDS = 2.0`).
+  - **Contract:** `X-Service-Token` verified in constant time (`hmac.compare_digest`); user `Bearer` tokens, missing tokens, or wrong tokens return `401` `application/problem+json` `SERVICE_UNAUTHORIZED` with echoed `X-Request-ID`; external host ingress (`infra/compose/nginx.conf`) returns `404 NOT_FOUND`.
+  - **`503 AUTH_UNAVAILABLE` boundary:** `core_client.check_core_service` maps network/URL errors (`httpx.HTTPError`, `httpx.InvalidURL`), upstream `>= 500`, and non-JSON/non-dict responses to `(503, problem_body(request_id, 503, "AUTH_UNAVAILABLE"), echoed_rid)` (`retryable: true`) with sanitized warning logs only (never `500`, never leaks token/URL/body).
+- **`aisync` durable idempotency boundary (`aisync.idempotency_claims` + `aisync.mock_effects`):**
+  - Implemented in `services/ai-sync/aisync/idempotency.py` (`claim_and_record_effect`), `services/ai-sync/aisync/db.py` (`ensure_schema`), and `services/ai-sync/aisync/tasks.py` (`mock_ai`).
+  - **Schema & role isolation:** `aisync` owns schema `aisync`; `aisync-migrate` creates tables under the migrator role while runtime API/worker containers run under the least-privilege `aisync_app` role.
+  - **Contract:** `(tenant_id, task_name, idempotency_key)` is claimed via `INSERT ... ON CONFLICT DO NOTHING RETURNING` in the **same** PostgreSQL transaction as the effect (`aisync.mock_effects`). Invalid keys/tenants raise `ValueError` without retry; `TransientError` retries with bounded jittered backoff (`max_retries=5`, `VISIBILITY_TIMEOUT_SECONDS=1800`). Live Valkey 9.2.2 + Compose acceptance (`verify.py`) remains `CI NOT RUN (local only)` (Valkey conditional D2).
 
 ## Sync, async, concurrency, parallelism, background, synchronization — plain definitions
 - **Synchronous**: the caller waits for the answer (Django view returns the report page).
