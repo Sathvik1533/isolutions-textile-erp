@@ -124,7 +124,7 @@ See [TASKS.md](TASKS.md) "auth acceptance" rows (T01, T04, T05/T06, T13/T20/T32)
 | D9 | Separate `services/auth` | **Approved** |
 | D10 | PostgreSQL check every time, Valkey mirror only, 503 if unknown | **Approved** |
 | D11 | 5-minute access tokens | **Approved** |
-| D12 | How login identifies the tenant. Usernames are NOT globally unique (#62): identity is (tenant, ERP user reference). Options: a workspace or company code at sign-in, a tenant-qualified username, or a tenant implied by an invitation link or a remembered workspace. Any option needs generic errors, rate limits keyed by tenant, username and source, and the token `tid` as routing input | **Pending Mama**; does not change the T04 mock, now gates the T05/T06 identity design |
+| D12 | How login identifies the tenant. Usernames are NOT globally unique (#62): identity is (tenant, ERP user reference). **Sathvik's preference (#65): identify the organization at initial setup (workspace code, invitation link or QR, remembered on the device), then the existing username and password login.** Any option needs generic errors, rate limits keyed by tenant, username and source, and the token `tid` as routing input | **Recommended, Mama's final confirmation pending**; does not change the T04 mock, built as an isolated replaceable module in T05 |
 | D13 | 12 h absolute, 15 min idle, 5 min access, 60 s JWKS, zero grace | Approved |
 | D14 | Ed25519 with strict EdDSA validation and controlled algorithm migration | Approved |
 | R6 | Two services in the login path | Health checks, restart policies, runbook (T32) |

@@ -4,19 +4,15 @@
 
 **To continue:** run `/resume-development` in a session opened on a clean checkout of `main` (see "Start clean" below). Trust git and GitHub over this text: `git fetch`, `gh pr list --state all`.
 
-**Merged on `main`:** T01, T02, T03 (PRs #6 to #12), workflow PRs #13, #14, #16, #18, docs #20, #21 and #22, **T04 real login #17 (`9293bc0`)**, CX2 #19 (`b72a155`, partial), **CX1 ai-sync Alembic #15 (`856ff9e`)** and **CX3 backup and restore drill #23 (`01325ed`)**. Decisions #41 to #63.
+**Board:** the consolidated status (completed, running, ready, blocked, estimates, critical path) is [docs/EXECUTION-BOARD.md](docs/EXECUTION-BOARD.md). Keep it current with this file.
 
-**Open pull requests (verify with `gh pr list`):**
-| PR | Item | State |
-|---|---|---|
-| #24 | ADR-61, decisions #61 to #63, tenancy and Mama's clarifications (this branch) | DRAFT. **Sathvik reviews it before any merge** (his instruction). Needs `main` merged into it first (branch rule) |
-| #25 | CX4 PostgreSQL baseline on the 1M seed (Codex, lane B) | New, not reviewed yet |
-| #26 | CX2 fix: probe-only timing wording and typed samples (Codex, lane B) | New, not reviewed yet |
+**Merged on `main`:** everything in the board's "Completed" table: T01 to T04, CX1 to CX4 (CX2 partial), the workflow and review docs, ADR-61 (#24) and decisions #41 to #68. No open pull requests at the time of writing except the one carrying this refresh.
 
-**Merge facts for the last three merges (all by Claude on Sathvik's explicit approval, `main` branch rule needs the PR branch up to date):**
-- PR #17 (T04): head re-checked, fixes 1 to 5 done, mobile jest 64/64, 0 act warnings, 17/17 CI. `gh pr update-branch` added only docs and CX2 files. Known limits: `MockErpVerifier` is synthetic until T12; Django 5.2 not in CI (open decision); phone-to-backend login not yet evidence.
-- PR #15 (CX1): reviewed ACCEPT (ruff, mypy, pip-audit clean; 119 real-PostgreSQL tests CI only). `main` merged into the branch (`fdb6ec1`); one conflict in `docs/reports/CODEX.md`, resolved to main's newer wording. It changes `.github/workflows/docker.yml`, which Sathvik approved.
-- PR #23 (CX3): reviewed ACCEPT (7 tests pass, negative control works; the 1M-row drill is development evidence only, not re-run by Claude, no CI job runs it). `main` merged in (`8ec1a83`). **Security-scanner exception, approved by Sathvik:** one exact fingerprint added to `.gitleaksignore` (`3bde88b...:infra/backup/drill.py:generic-api-key:147`, a synthetic fixture string in an early commit); CI Gitleaks passed afterwards on the real history. Notes: manifest stores digests of role-password data (must not for real data); `infra/backup` is outside every CI lint job.
+**Decisions of 18 Dec 2026 evening (all recorded, all approved by Sathvik):** #61 to #63 tenancy and Mama's clarifications; #64 T05 answers (synthetic fixtures, migration-managed grants table, April to March years kept dynamic, outlets organization-configurable); #65 D12 recommendation (organization identified at setup, then username and password; Mama's final confirmation pending); #66 synchronization split (T13a schema-independent engine proceeds on synthetic data; T12, T13b and T14 wait for Mama's contract); #67 T24 approved to prepare within 5,000 rupees a month, the costed plan is presented before anything billable; #68 execution model in hours-sized slices.
+
+**Lanes now:** A Antigravity: T03P (branch `feat/T03P-login-polish`, `3cbdb3c`, Claude's failing tests are the acceptance), then T05.1 to T05.4 after "approved: T05". B Codex: CX5 (priority 1), CX2b, CX6, then T13a slice 1, briefs in `docs/briefs/`. Claude: reviews, T05 tests first, T06 RLS SQL, T24 costed plan. Prompts: docs/briefs/NEXT-PROMPTS.md (Codex and Antigravity read their briefs from `main`).
+
+**Verified facts to trust (all checked on GitHub on 18 Dec 2026):** `main` CI green; TECH-DEBT reconciled (D02, D03, D07, D08, D10, D13 done; D04 to D06 done earlier; D11 partial; D01, D09, D12 open); the `seed_t04_synthetic` command exists but no Compose or CI step runs it yet (CX2b).
 
 **What Claude re-ran earlier:** CX1 ruff, format, mypy, pip-audit clean; CX2 unit tests 6/6 with a negative control; CX3 unit tests 7/7 with a negative control. NOT RUN locally: the CX1 database tests (CI only), the CX3 drill, anything on PR #17 beyond mobile jest.
 
@@ -34,12 +30,12 @@
 - Merge decisions for PR #17 and PR #15.
 
 **Next session, in order:**
-1. `/resume-development`; `git fetch`; `gh pr list --state all`; read `docs/reports/ANTIGRAVITY.md` and `docs/reports/CODEX.md`.
-2. Antigravity builds T03P on `feat/T03P-login-polish`; review it with docs/briefs/REVIEW-CHECKLIST.md (exact head, CI, the failing tests now pass, no test edited or deleted, performance numbers only from a release build, otherwise NOT RUN).
-3. Review Codex's PR #25 (CX4) and PR #26 (CX2 fix) with docs/briefs/REVIEW-CHECKLIST.md; each branch must have `main` merged in before it can merge. Re-open CX2's missing measurement (first workload request vs the 100th) now that T04 endpoints exist.
-4. Write the T19 brief so Codex is never idle, then the T06 brief and the row-level-security plan. Write the T05 tests after Sathvik answers T05 Q1 to Q4 and writes "approved: T05".
-5. Sathvik reviews PR #24 (ADR-61); then the T05 and T06 briefs start with the routing, control-plane and connection-budget spike.
-6. After each review: update PROGRESS, TECH-DEBT, LEARNING (builders must not).
+1. `/resume-development`; `git fetch`; `gh pr list --state all`; read `docs/EXECUTION-BOARD.md`, `docs/reports/ANTIGRAVITY.md`, `docs/reports/CODEX.md`.
+2. Review whatever arrived: T03P (Antigravity), CX5, CX2b, CX6, T13a slice 1 (Codex), each with docs/briefs/REVIEW-CHECKLIST.md (exact head, CI, re-run the light checks, negative controls). Each branch needs `main` merged in before merge. Merge under #49; security-boundary, CI and spend changes need Sathvik.
+3. Once Sathvik writes "approved: T05": write the T05 acceptance tests first (the 20-row matrix in docs/briefs/T05.md), then Antigravity builds slices T05.1 to T05.3, then T05.4 after T03P merges.
+4. Use CX5's findings (connection budget, routing, pooler matrix) to write the T06 brief and the row-level-security SQL plan.
+5. T24: present the costed Azure plan (docs/AZURE-COST-PLAN.md) to Sathvik; provision nothing before he approves it.
+6. After each review: update PROGRESS, TECH-DEBT, LEARNING and the board (builders must not).
 
 **Start clean (important):** the main checkout `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` is on `feat/T01-local-foundation`, 28 commits behind origin, with three uncommitted files from before this session (`HANDOFF.md`, `docs/DECISIONS.md`, `docs/UX-DESIGN.md`; the DECISIONS copy duplicates #47, which is already on `main`). Do not discard them without Sathvik. Open the new session in a separate worktree: `git worktree add -b work/next /Users/k.sathvik/Downloads/iSolutions-next origin/main`.
 **Cleanup later:** my review worktrees are under the session scratchpad (`rev-cx1`, `rev-cx2`) and `/Users/k.sathvik/Downloads/iSolutions-docs-worktree`; keep the tests worktree until its branch is pushed. `/Users/k.sathvik/cx1-aisync-alembic` and `/Users/k.sathvik/cx2-cold-start-baseline` belong to Codex: do not touch.
