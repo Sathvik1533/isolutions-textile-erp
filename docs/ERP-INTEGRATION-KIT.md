@@ -171,3 +171,34 @@ Markdown is the preferred format: our Claude can read, compare and extend it. If
 ### 9.5 If he needs a second session later
 Because `CLAUDE.md` and `/erp-facts` live in his project, a new session needs no explanation. The command reads what already exists in `erp-handoff/` and continues. If he changes his ERP later, he runs `/erp-facts` again and re-sends only what changed.
 
+## 10. Step by step for the ERP developer (with checkpoints)
+Do the steps in order. After each step he sends a small **checkpoint** (one or two files). We review it within a day and tell him what we built from it. This way we get useful pieces early and he is never waiting on one giant handoff. Real data is never sent at any step. If anything real appears in a file, stop and remove it first.
+
+| Step | What he does | Time | Checkpoint he sends | What we do with it |
+|---|---|---|---|---|
+| 0 | Set up his Claude once (section 9) and run `/erp-facts`. It should say what is missing | 15 min | Nothing yet; he confirms it runs | Nothing |
+| 1 | **Quick answers** (E1 to E4): are ids GUID or integer and can they be reused; SQL Server versions and editions at the first clients; rounding and tax rules in one page; do reports need unposted drafts; what posted, revised, cancelled and draft mean | 1 to 2 hours | `ERP-FACTS.md` with only part 2 filled | We fix the canonical ids, money and state rules, and reply with questions |
+| 2 | **30-minute call** to split the work (E2): who builds the outbox, the command handler, the password check, composite keys and `credential_version` | 30 min | A written summary of who does what (5 lines) | We write the connector and mapping tasks (T13c, T12) against that split |
+| 3 | **Masters and users** (phase A): structure-only SQL for company, branch, outlet, financial year, party, quality, design, colour, and for users with their company, branch and outlet scopes | 1 to 2 days | `schema/masters.sql`, `schema/users.sql`, and `ERP-FACTS.md` feature 2 filled | We write the first mapping for organization context and compare it with our provisional tables |
+| 4 | **Three reports**: the `.ini` and `.sql` of three real reports, with invented parameters, and which tables and filters each uses (E6) | 1 to 2 days | `reports/` and `ERP-FACTS.md` features 3 to 5 | We turn them into report manifests and check the first report end to end on invented data |
+| 5 | **Sign-in and permissions facts** (E7): how the password check works and is called (description and signature only), lockout, password change, deactivation, where report permissions live | Half a day | `ERP-FACTS.md` features 1 and 9 | We design the real verifier that replaces the mock and the permission events |
+| 6 | **Documents and pieces** (phase B): structure-only SQL for documents, lines and pieces, plus ten invented sample documents per main type, including one cancelled, one revised and the five-piece 534.25 metre example (E8) | 2 to 3 days | `schema/documents.sql`, `samples/`, `ERP-FACTS.md` feature 6 | We run our parity fixtures: the totals must match to the paisa |
+| 7 | **Live updates plan** (E9 to E11, phases C and E): existing triggers, Change Tracking or TRUNCATE use, the outbox design, the command handler plan (read and control only), how the connector is installed, updated and rolled back, and what source load is acceptable | 1 to 2 days | A short design note and `ERP-FACTS.md` features 9 and 10 | We write the connector brief and the replay tests |
+| 8 | **Sign-off** (E12): he reads our contract and tells us what he would change; then Sathvik, Mama and he sign the design (design approval only) | 1 hour | The marked-up contract | M4 can start for real |
+
+Rules for every step:
+- Work **read-only**. He never changes the ERP schema or code for this.
+- Mark anything unknown as `UNKNOWN` and list it in `OPEN-QUESTIONS.md`.
+- A step is finished only when its files exist, contain no real data, and he has read them once.
+- If a step is blocked, he sends the checkpoint he has with the blocker named, and we move on to the next one.
+
+**What we build while he works, so nothing waits:** the mobile features on invented data (T05.4 and then the report screens), the tenant and permission backend, the sync engine (T13a) and the connector skeleton (T13c) against an invented SQL Server source, and the report engine over registered data sources. His facts replace the invented parts through a mapping.
+
+### The first message to send him (steps 0 and 1 only)
+```text
+Hi Jay. Please start with two small steps from section 10 of the kit (docs/ERP-INTEGRATION-KIT.md), nothing else yet.
+Step 0: set up your Claude once as described in section 9 and run /erp-facts. It should tell you what is missing.
+Step 1: write down in erp-handoff/ERP-FACTS.md, part 2 only: are your ids GUID or integer and can an integer id be reused or renumbered; your SQL Server versions and editions at the first clients; your rounding and tax rules (one page, checked by your accountant if you can); whether any approved report needs unposted drafts; and what posted, revised, cancelled and draft mean in your ERP. Invented examples only, no real client data, no passwords.
+Send me just that file when it is done (about 1 to 2 hours). I will reply the same day with the next step.
+```
+
