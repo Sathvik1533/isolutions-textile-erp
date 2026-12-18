@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { ArrowLeft, Lock, User } from 'lucide-react-native';
 import Animated, {
   cancelAnimation,
@@ -26,6 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { brand, type ThemeMode } from '@isolutions/design-tokens';
 
 import { useAuth } from '@/auth/AuthContext';
+import { useOrgSetup } from '@/auth/orgSetup';
 import { mapAuthError } from '@/auth/sessionManager';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
@@ -186,6 +187,7 @@ function KeyboardVisibilityObserver({
 export default function LoginScreen() {
   const router = useRouter();
   const { status, login } = useAuth();
+  const orgSetup = useOrgSetup();
   const { mode, setMode, palette, tokens, minTouchTarget, reduceMotion } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const platformAdapter = getPlatformAdapter();
@@ -237,7 +239,11 @@ export default function LoginScreen() {
   ]);
 
   useEffect(() => {
-    if (status === 'loading' || entrancePlayedRef.current) {
+    if (
+      status === 'loading' ||
+      (orgSetup.managed && (orgSetup.isLoading || !orgSetup.organization)) ||
+      entrancePlayedRef.current
+    ) {
       return;
     }
     entrancePlayedRef.current = true;
@@ -261,6 +267,9 @@ export default function LoginScreen() {
     }
   }, [
     status,
+    orgSetup.managed,
+    orgSetup.isLoading,
+    orgSetup.organization,
     reduceMotion,
     tokens.motion.fast,
     tokens.motion.base,
@@ -430,8 +439,12 @@ export default function LoginScreen() {
     void handleSignIn();
   };
 
-  if (status === 'loading') {
+  if (status === 'loading' || (orgSetup.managed && orgSetup.isLoading)) {
     return <LoginSkeletonGate />;
+  }
+
+  if (orgSetup.managed && !orgSetup.organization) {
+    return <Redirect href="/org-setup" />;
   }
 
   const logoCollapsed = keyboardOpen || windowHeight < tokens.layout.smallHeightCollapseThreshold;

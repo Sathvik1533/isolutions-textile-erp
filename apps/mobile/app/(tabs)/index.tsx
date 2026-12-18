@@ -8,6 +8,7 @@ import { createRequestId, parseProblemResponse, type MeProfile } from '@/auth/ap
 import { mapAuthError } from '@/auth/sessionManager';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
+import { useOrgContext, type ContextLabels, type ContextSelection } from '@/context';
 import { useTheme } from '@/theme/ThemeContext';
 
 type HomeLoadState =
@@ -38,13 +39,36 @@ function isValidMeProfile(value: unknown): value is MeProfile {
   );
 }
 
+const CONTEXT_REDIRECT_CODES = new Set([
+  'CONTEXT_REVOKED',
+  'CONTEXT_REQUIRED',
+  'CONTEXT_NO_ACCESS',
+]);
+
+function formatActiveContextSummary(
+  labels: ContextLabels,
+  selection: ContextSelection | null,
+): string {
+  const parts = [labels.company, labels.branch, labels.outlet, labels.financial_year].filter(
+    (part): part is string => typeof part === 'string' && part.trim().length > 0,
+  );
+  if (parts.length > 0) {
+    return parts.join(' · ');
+  }
+  return selection ? 'Context active' : 'No context selected';
+}
+
 async function fetchMeState(
   authorizedFetch: (path: string, options?: RequestInit) => Promise<Response>,
+  managedContext = false,
 ): Promise<HomeLoadState> {
   try {
     const response = await authorizedFetch('/api/v1/me', { method: 'GET' });
     if (!response.ok) {
       const problem = await parseProblemResponse(response, createRequestId());
+      if (managedContext && response.status === 403 && CONTEXT_REDIRECT_CODES.has(problem.code)) {
+        return { kind: 'loading' };
+      }
       const mapped = mapAuthError(problem);
       return {
         kind: 'error',
@@ -73,20 +97,22 @@ async function fetchMeState(
 
 export default function HomeTabScreen() {
   const { status, authorizedFetch, setProfile } = useAuth();
+  const orgContext = useOrgContext();
   const { palette, tokens } = useTheme();
   const [state, setState] = useState<HomeLoadState>({ kind: 'loading' });
   const mountedRef = useRef(true);
+  const effectiveFetch = orgContext.managed ? orgContext.contextAwareFetch : authorizedFetch;
 
   useEffect(() => {
     mountedRef.current = true;
-    if (status !== 'authenticated') {
+    if (status !== 'authenticated' || (orgContext.managed && orgContext.status !== 'selected')) {
       return () => {
         mountedRef.current = false;
       };
     }
 
     let active = true;
-    void fetchMeState(authorizedFetch).then((next) => {
+    void fetchMeState(effectiveFetch, orgContext.managed).then((next) => {
       if (!active || !mountedRef.current) {
         return;
       }
@@ -97,18 +123,18 @@ export default function HomeTabScreen() {
       active = false;
       mountedRef.current = false;
     };
-  }, [status, authorizedFetch, setProfile]);
+  }, [status, effectiveFetch, orgContext.managed, orgContext.status, setProfile]);
 
   const handleRefresh = useCallback(() => {
     setState({ kind: 'loading' });
-    void fetchMeState(authorizedFetch).then((next) => {
+    void fetchMeState(effectiveFetch, orgContext.managed).then((next) => {
       if (!mountedRef.current) {
         return;
       }
       setProfile(next.kind === 'ready' ? next.profile : null);
       setState(next);
     });
-  }, [authorizedFetch, setProfile]);
+  }, [effectiveFetch, orgContext.managed, setProfile]);
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safeArea, { backgroundColor: palette.bg }]}>
@@ -147,9 +173,43 @@ export default function HomeTabScreen() {
               lineHeight: tokens.typography.body.lineHeight,
             }}
           >
-            Signed-in workspace summary. Company, branch, outlet, and FY selection arrive in T05.
+            Signed-in workspace summary.
           </Text>
         </View>
+
+        {orgContext.managed && orgContext.selection ? (
+          <View
+            testID="home-context-summary"
+            style={{
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+              borderWidth: tokens.layout.borderWidth,
+              borderRadius: tokens.radius.md,
+              padding: tokens.spacing.base,
+              gap: tokens.spacing.xs,
+            }}
+          >
+            <Text
+              style={{
+                color: palette.textMuted,
+                fontSize: tokens.typography.caption.fontSize,
+                lineHeight: tokens.typography.caption.lineHeight,
+              }}
+            >
+              Active company context
+            </Text>
+            <Text
+              style={{
+                color: palette.text,
+                fontSize: tokens.typography.bodyStrong.fontSize,
+                lineHeight: tokens.typography.bodyStrong.lineHeight,
+                fontWeight: tokens.typography.bodyStrong.fontWeight,
+              }}
+            >
+              {formatActiveContextSummary(orgContext.labels, orgContext.selection)}
+            </Text>
+          </View>
+        ) : null}
 
         {state.kind === 'loading' ? (
           <View
