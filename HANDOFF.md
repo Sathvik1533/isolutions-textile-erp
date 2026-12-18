@@ -23,6 +23,11 @@
    Also replace the **preview-only tab guard** in `apps/mobile/app/(tabs)/_layout.tsx` with a real session guard (session in `expo-secure-store`, redirect to the login when there is none), remove the hard-coded sample figures on the Home tab, and replace the TEMP login field limits (username 64, password 128) with the ERP verifier's real rules (D13).
 6. Django must only verify tokens (public key from JWKS); it never issues them or holds the signing key.
 
+### First thing a Claude session does after `/resume-development`
+1. `git fetch`, then look for a **"Review request (builder to Claude)"** section at the top of this file and for open draft PRs (`gh pr list`). If one exists, **review it first**, following docs/briefs/REVIEW-CHECKLIST.md, before starting any new work. Claude's usage is limited: verify, do not re-derive.
+2. If nothing is waiting, continue the next task using the division of work in docs/briefs/README.md (Claude writes the T05 and T06 tests and the row-level-security SQL; Antigravity builds the rest from briefs).
+3. Builders (Antigravity) are started with the launch prompt in docs/briefs/README.md, which gives them this same context.
+
 ### Not run yet, and which task owns it
 | Item | Owner |
 |---|---|
@@ -32,7 +37,7 @@
 | Azure PostgreSQL compatibility (D12) | T24, after Sathvik approves the cost |
 | Real sample data from Mama | T12, after a privacy review; until then everything is synthetic |
 | Physical-device and screen-reader tests | T03 acceptance once Mama answers D6 |
-| Valkey 9.2 + Celery D2 final status | Evidence now passes in CI; Sathvik confirms, then DECISIONS #34 is marked final |
+| Valkey 9.2 + Celery (D2) | **FINAL** (DECISIONS #52, Sathvik 18 Dec 2026); nothing left to do |
 
 ### Rules in force (DECISIONS #41 to #51)
 - **Databases:** development and CI use Docker PostgreSQL 17.11. No Supabase or Supabase MCP in V1 development. Never paste real passwords, keys or real client data into a chat; services read secrets from Compose secrets (#50).
