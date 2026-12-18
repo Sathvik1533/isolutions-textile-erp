@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { AccessibilityInfo, Appearance } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import LoginScreen from '../app/index';
 import OrgSetupScreen from '../app/org-setup';
@@ -88,17 +88,16 @@ function seedStoredSession(sid = 'sid-screen-1') {
 }
 
 async function renderWithAllProviders(ui: React.ReactElement) {
-  let result!: ReturnType<typeof render>;
+  const result = await render(
+    <ThemeProvider initialMode="light">
+      <AuthProvider>
+        <OrgSetupProvider>
+          <OrgContextProvider>{ui}</OrgContextProvider>
+        </OrgSetupProvider>
+      </AuthProvider>
+    </ThemeProvider>,
+  );
   await act(async () => {
-    result = render(
-      <ThemeProvider initialMode="light">
-        <AuthProvider>
-          <OrgSetupProvider>
-            <OrgContextProvider>{ui}</OrgContextProvider>
-          </OrgSetupProvider>
-        </AuthProvider>
-      </ThemeProvider>,
-    );
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -112,15 +111,26 @@ describe('T05.4 screens & integrations', () => {
   let originalFetch: typeof fetch;
 
   beforeEach(async () => {
-    jest.useFakeTimers();
+    mockFetch.mockReset();
     mockSecureStoreBacking.clear();
+    mockSecureStore.getItemAsync.mockImplementation(
+      async (key: string) => mockSecureStoreBacking.get(key) ?? null,
+    );
+    mockSecureStore.setItemAsync.mockImplementation(async (key: string, value: string) => {
+      mockSecureStoreBacking.set(key, value);
+    });
+    mockSecureStore.deleteItemAsync.mockImplementation(async (key: string) => {
+      mockSecureStoreBacking.delete(key);
+    });
     jest.clearAllMocks();
     originalFetch = globalThis.fetch;
     globalThis.fetch = mockFetch as unknown as typeof fetch;
     contextManager.resetContextState();
     await sessionManager.logout();
+    mockFetch.mockReset();
     mockSecureStoreBacking.clear();
     jest.clearAllMocks();
+    jest.useFakeTimers();
     mockRouter.canGoBack.mockReturnValue(false);
     jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(jest.fn());
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
@@ -130,7 +140,8 @@ describe('T05.4 screens & integrations', () => {
     jest.spyOn(Appearance, 'getColorScheme').mockReturnValue('light');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await cleanup();
     contextManager.resetContextState();
     globalThis.fetch = originalFetch;
     jest.runOnlyPendingTimers();
@@ -270,7 +281,7 @@ describe('T05.4 screens & integrations', () => {
     it('shows 200 ms delayed skeleton while context check is loading', async () => {
       seedStoredOrg();
       seedStoredSession('sid-ctx-skel');
-      mockFetch.mockImplementation(() => new Promise<Response>(() => undefined));
+      mockFetch.mockImplementationOnce(() => new Promise<Response>(() => undefined));
 
       await renderWithAllProviders(<ContextSelectionScreen />);
       expect(screen.queryByTestId('context-skeleton')).toBeNull();
@@ -736,6 +747,279 @@ describe('T05.4 screens & integrations', () => {
         'react-native-svg',
         'react-native-worklets',
       ]);
+    });
+  });
+
+  describe('T05.4 empirical regression edge cases', () => {
+    it('rapid double-tap on org-continue-button submits once while in flight', async () => {
+      let resolveWrite!: () => void;
+      mockSecureStore.setItemAsync.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveWrite = resolve;
+          }),
+      );
+
+      await renderWithAllProviders(<OrgSetupScreen />);
+      await fireEvent.changeText(screen.getByTestId('org-workspace-input'), 'site-a');
+
+      const btn = screen.getByTestId('org-continue-button');
+      await fireEvent.press(btn);
+      await fireEvent.press(btn);
+      await fireEvent(screen.getByTestId('org-workspace-input'), 'submitEditing');
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(mockSecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        resolveWrite();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(mockRouter.replace).toHaveBeenCalledWith('/');
+    });
+
+    it('changing workspace code in /org-setup to the same code while authenticated preserves session', async () => {
+      seedStoredOrg({
+        workspaceCode: 'site-a',
+        displayName: 'Surat & Textile Demo Org',
+        source: 'mock',
+      });
+      seedStoredSession('sid-same-org');
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/context')) {
+          return jsonResponse(200, {
+            state: 'selected',
+            company: UUID_COMPANY_A,
+            branch: UUID_BRANCH_A,
+            outlet: null,
+            financial_year: UUID_FY_A,
+          });
+        }
+        return jsonResponse(404, { code: 'NOT_FOUND' });
+      });
+      mockRouter.canGoBack.mockReturnValue(true);
+
+      await renderWithAllProviders(<OrgSetupScreen />);
+      await waitFor(() => {
+        expect(contextManager.getSnapshot().status).toBe('selected');
+      });
+
+      await fireEvent.changeText(screen.getByTestId('org-workspace-input'), '  site-a  ');
+      await fireEvent.press(screen.getByTestId('org-continue-button'));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(mockRouter.back).toHaveBeenCalledTimes(1);
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      expect(mockSecureStoreBacking.has(SESSION_STORAGE_KEY)).toBe(true);
+      expect(contextManager.getSnapshot().status).toBe('selected');
+    });
+
+    it('direct navigation to /context or /no-access shows skeleton while auth is loading and redirects once unauthenticated', async () => {
+      let resolveSession!: (val: string | null) => void;
+      mockSecureStore.getItemAsync.mockImplementation((key: string) => {
+        if (key === SESSION_STORAGE_KEY) {
+          return new Promise<string | null>((resolve) => {
+            resolveSession = resolve;
+          });
+        }
+        return Promise.resolve(mockSecureStoreBacking.get(key) ?? null);
+      });
+
+      const ctxTree = await renderWithAllProviders(<ContextSelectionScreen />);
+      expect(screen.queryByTestId('redirect')).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(screen.getByTestId('context-skeleton')).toBeTruthy();
+
+      await act(async () => {
+        resolveSession(null);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('redirect').props.accessibilityLabel).toBe('/');
+      });
+      await ctxTree.unmount();
+
+      mockSecureStore.getItemAsync.mockImplementation((key: string) => {
+        if (key === SESSION_STORAGE_KEY) {
+          return new Promise<string | null>((resolve) => {
+            resolveSession = resolve;
+          });
+        }
+        return Promise.resolve(mockSecureStoreBacking.get(key) ?? null);
+      });
+
+      await renderWithAllProviders(<NoAccessScreen />);
+      expect(screen.queryByTestId('redirect')).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(screen.getByTestId('no-access-skeleton')).toBeTruthy();
+
+      await act(async () => {
+        resolveSession(null);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('redirect').props.accessibilityLabel).toBe('/');
+      });
+    });
+
+    it('rapid double-taps on context-option-*, ContextHeaderBar switch, and MoreTabScreen switch fire only 1 HTTP request', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-ui-double-tap');
+
+      let resolveSelect!: (res: Response) => void;
+      let optionGetCount = 0;
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/context')) {
+          return jsonResponse(200, { state: 'none' });
+        }
+        if (url.includes('company=')) {
+          optionGetCount += 1;
+          return new Promise<Response>((resolve) => {
+            resolveSelect = resolve;
+          });
+        }
+        return jsonResponse(200, {
+          state: 'ok',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+        });
+      });
+
+      const ctxTree = await renderWithAllProviders(<ContextSelectionScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId(`context-option-${UUID_COMPANY_A}`)).toBeTruthy();
+      });
+
+      const optBtn = screen.getByTestId(`context-option-${UUID_COMPANY_A}`);
+      await fireEvent.press(optBtn);
+      await fireEvent.press(optBtn);
+      expect(optionGetCount).toBe(1);
+
+      await act(async () => {
+        resolveSelect(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'branch',
+            selected: { company: UUID_COMPANY_A, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_BRANCH_A, code: 'B01', name: 'Main Plant' }],
+          }),
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await ctxTree.unmount();
+
+      // ContextHeaderBar Switch double-tap in TabsLayout
+      contextManager.resetContextState();
+      let deleteCount = 0;
+      let resolveDel!: (res: Response) => void;
+      mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/api/v1/context') && init?.method === 'DELETE') {
+          deleteCount += 1;
+          return new Promise<Response>((resolve) => {
+            resolveDel = resolve;
+          });
+        }
+        if (url.endsWith('/api/v1/context')) {
+          return jsonResponse(200, {
+            state: 'selected',
+            company: UUID_COMPANY_A,
+            branch: UUID_BRANCH_A,
+            outlet: null,
+            financial_year: UUID_FY_A,
+          });
+        }
+        return jsonResponse(200, {
+          state: 'ok',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+        });
+      });
+
+      const tabsTree = await renderWithAllProviders(<TabsLayout />);
+      await waitFor(() => {
+        expect(screen.getByTestId('context-switch-button')).toBeTruthy();
+      });
+
+      const switchBtn = screen.getByTestId('context-switch-button');
+      await fireEvent.press(switchBtn);
+      await fireEvent.press(switchBtn);
+      expect(deleteCount).toBe(1);
+
+      await act(async () => {
+        resolveDel(jsonResponse(200, { state: 'none' }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await tabsTree.unmount();
+
+      // MoreTabScreen Switch double-tap
+      contextManager.resetContextState();
+      deleteCount = 0;
+      await renderWithAllProviders(<MoreTabScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('more-switch-context-button')).toBeTruthy();
+      });
+
+      const moreSwitchBtn = screen.getByTestId('more-switch-context-button');
+      await fireEvent.press(moreSwitchBtn);
+      await fireEvent.press(moreSwitchBtn);
+      expect(deleteCount).toBe(1);
+
+      await act(async () => {
+        resolveDel(jsonResponse(200, { state: 'none' }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    });
+
+    it('non-retryable 400 VALIDATION_ERROR hides Retry button on ContextSelectionScreen, NoAccessScreen, and TabsLayout', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-400-no-retry');
+      mockFetch.mockResolvedValue(problemResponse(400, 'VALIDATION_ERROR', 'req-400-ui'));
+
+      const ctxTree = await renderWithAllProviders(<ContextSelectionScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('context-error-banner')).toBeTruthy();
+      });
+      expect(screen.queryByLabelText('Retry')).toBeNull();
+      await ctxTree.unmount();
+
+      contextManager.resetContextState();
+      const naTree = await renderWithAllProviders(<NoAccessScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('no-access-error-banner')).toBeTruthy();
+      });
+      expect(screen.queryByLabelText('Retry')).toBeNull();
+      await naTree.unmount();
+
+      contextManager.resetContextState();
+      await renderWithAllProviders(<TabsLayout />);
+      await waitFor(() => {
+        expect(screen.getByTestId('tabs-context-error-banner')).toBeTruthy();
+      });
+      expect(screen.queryByLabelText('Retry')).toBeNull();
     });
   });
 });

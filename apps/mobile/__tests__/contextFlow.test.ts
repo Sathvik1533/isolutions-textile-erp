@@ -769,5 +769,497 @@ describe('T05.4 context API client & state machine (src/context)', () => {
       });
       expect(screen.getByTestId('ctx-company').props.children).toBe('none');
     });
+
+    it('PUT /api/v1/context 404 NOT_FOUND falls back once to options({}) and stops in error if options({}) also 404s', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-put-404');
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['company', 'branch', 'financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(404, 'NOT_FOUND', 'req-put-404'))
+        .mockResolvedValueOnce(problemResponse(404, 'NOT_FOUND', 'req-root-404'));
+
+      await contextManager.loadInitialContext('sid-put-404');
+
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+      expect(contextManager.getSnapshot().status).toBe('error');
+      expect(contextManager.getSnapshot().error?.retryable).toBe(true);
+    });
+
+    it('403 CONTEXT_NO_ACCESS on PUT /api/v1/context transitions cleanly to no_access', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-put-no-access');
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['company', 'branch', 'financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(403, 'CONTEXT_NO_ACCESS', 'req-put-403-na'));
+
+      await contextManager.loadInitialContext('sid-put-no-access');
+
+      expect(contextManager.getSnapshot().status).toBe('no_access');
+      expect(contextManager.getSnapshot().selection).toBeNull();
+      expect(contextManager.getSnapshot().error).toBeNull();
+    });
+
+    it('403 CONTEXT_REVOKED on PUT /api/v1/context or options(?company=) clears selection and restarts options({})', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-rev-put-opts');
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['company', 'branch', 'financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(403, 'CONTEXT_REVOKED', 'req-put-rev'))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'company',
+            selected: { company: null, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_COMPANY_B, code: 'C02', name: 'Vapi Dyeing' }],
+          }),
+        );
+
+      await contextManager.loadInitialContext('sid-rev-put-opts');
+      expect(contextManager.getSnapshot().status).toBe('needs_selection');
+      expect(contextManager.getSnapshot().revokedNotice).toBe(true);
+
+      mockFetch
+        .mockResolvedValueOnce(problemResponse(403, 'CONTEXT_REVOKED', 'req-opts-rev'))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'company',
+            selected: { company: null, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+          }),
+        );
+
+      await contextManager.selectOption('company', UUID_COMPANY_B);
+      expect(contextManager.getSnapshot().status).toBe('needs_selection');
+      expect(contextManager.getSnapshot().revokedNotice).toBe(true);
+      expect(contextManager.getSnapshot().currentStep?.options[0]?.id).toBe(UUID_COMPANY_A);
+    });
+
+    it('503 AUTH_UNAVAILABLE during selectOption or PUT /api/v1/context preserves walk progress on retry()', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-503-walk');
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'company',
+            selected: { company: null, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+          }),
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'branch',
+            selected: { company: UUID_COMPANY_A, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_BRANCH_A, code: 'B01', name: 'Main Plant' }],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-503-branch'))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-503-put'))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'selected',
+            company: UUID_COMPANY_A,
+            branch: UUID_BRANCH_A,
+            outlet: null,
+            financial_year: UUID_FY_A,
+          }),
+        );
+
+      await contextManager.loadInitialContext('sid-503-walk');
+      await contextManager.selectOption('company', UUID_COMPANY_A);
+      await contextManager.selectOption('branch', UUID_BRANCH_A);
+      expect(contextManager.getSnapshot().status).toBe('error');
+
+      await contextManager.retry();
+      expect(String(mockFetch.mock.calls[4][0])).toBe(
+        `http://127.0.0.1:18000/api/v1/context/options?company=${UUID_COMPANY_A}&branch=${UUID_BRANCH_A}`,
+      );
+      expect(contextManager.getSnapshot().status).toBe('error');
+
+      await contextManager.retry();
+      expect((mockFetch.mock.calls[6][1] as RequestInit).method).toBe('PUT');
+      expect(contextManager.getSnapshot().status).toBe('selected');
+      expect(contextManager.getSnapshot().selection).toEqual({
+        company: UUID_COMPANY_A,
+        branch: UUID_BRANCH_A,
+        outlet: null,
+        financial_year: UUID_FY_A,
+      });
+    });
+
+    it('discards stale async response across logout() -> login() -> loadInitialContext(sid2)', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-old');
+      let resolveOld!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveOld = resolve;
+          }),
+      );
+
+      const oldLoad = contextManager.loadInitialContext('sid-old');
+      await new Promise((r) => setTimeout(r, 5));
+
+      contextManager.resetContextState();
+      mockFetch.mockResolvedValueOnce(jsonResponse(204, ''));
+      await sessionManager.logout();
+
+      await seedAuthenticatedSession(mockFetch, 'sid-new');
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'selected',
+          company: UUID_COMPANY_B,
+          branch: UUID_BRANCH_A,
+          outlet: null,
+          financial_year: UUID_FY_A,
+        }),
+      );
+      await contextManager.loadInitialContext('sid-new');
+      expect(contextManager.getSnapshot().selection?.company).toBe(UUID_COMPANY_B);
+
+      resolveOld(
+        jsonResponse(200, {
+          state: 'selected',
+          company: UUID_COMPANY_A,
+          branch: UUID_BRANCH_A,
+          outlet: null,
+          financial_year: UUID_FY_A,
+        }),
+      );
+      await oldLoad;
+
+      expect(contextManager.getSnapshot().status).toBe('selected');
+      expect(contextManager.getSnapshot().selection?.company).toBe(UUID_COMPANY_B);
+    });
+
+    it('retry() after PUT 503 and restartRootOptions 503 enters loading (error: null) and deduplicates concurrent retries', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-retry-loading');
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['company', 'branch', 'financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-put-503'));
+
+      await contextManager.loadInitialContext('sid-retry-loading');
+      expect(contextManager.getSnapshot().status).toBe('error');
+      mockFetch.mockClear();
+
+      let resolvePut!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolvePut = resolve;
+          }),
+      );
+
+      const retry1 = contextManager.retry();
+      const retry2 = contextManager.retry();
+
+      expect(contextManager.getSnapshot().status).toBe('loading');
+      expect(contextManager.getSnapshot().error).toBeNull();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      resolvePut(
+        jsonResponse(200, {
+          state: 'selected',
+          company: UUID_COMPANY_A,
+          branch: UUID_BRANCH_A,
+          outlet: null,
+          financial_year: UUID_FY_A,
+        }),
+      );
+      await Promise.all([retry1, retry2]);
+      expect(contextManager.getSnapshot().status).toBe('selected');
+
+      // Also test restartRootOptions 503 during switchContext -> retry()
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-root-503'));
+      await contextManager.switchContext();
+      expect(contextManager.getSnapshot().status).toBe('error');
+      mockFetch.mockClear();
+
+      let resolveRoot!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveRoot = resolve;
+          }),
+      );
+
+      const rootRetry1 = contextManager.retry();
+      const rootRetry2 = contextManager.retry();
+      expect(contextManager.getSnapshot().status).toBe('loading');
+      expect(contextManager.getSnapshot().error).toBeNull();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      resolveRoot(
+        jsonResponse(200, {
+          state: 'ok',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+        }),
+      );
+      await Promise.all([rootRetry1, rootRetry2]);
+      expect(contextManager.getSnapshot().status).toBe('needs_selection');
+    });
+
+    it('in-flight guards deduplicate concurrent selectOption and switchContext calls and preserve prevLabels', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-inflight-dedup');
+      mockFetch.mockResolvedValueOnce(jsonResponse(200, { state: 'none' })).mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'ok',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [
+            { id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' },
+            { id: UUID_COMPANY_B, code: 'C02', name: 'Vapi Dyeing' },
+          ],
+        }),
+      );
+      await contextManager.loadInitialContext('sid-inflight-dedup');
+      mockFetch.mockClear();
+
+      let resolveSelect!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSelect = resolve;
+          }),
+      );
+
+      const s1 = contextManager.selectOption('company', UUID_COMPANY_A);
+      const s2 = contextManager.selectOption('company', UUID_COMPANY_B);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+
+      resolveSelect(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-sel-503'));
+      await Promise.all([s1, s2]);
+      expect(contextManager.getSnapshot().status).toBe('error');
+
+      // Retry should restore prevLabels ({}) and retry UUID_COMPANY_A cleanly
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'ok',
+          level: 'branch',
+          selected: { company: UUID_COMPANY_A, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [{ id: UUID_BRANCH_A, code: 'B01', name: 'Main Plant' }],
+        }),
+      );
+      await contextManager.retry();
+      expect(String(mockFetch.mock.calls[1][0])).toContain(`company=${UUID_COMPANY_A}`);
+      expect(contextManager.getSnapshot().labels.company).toBe('Surat Mills');
+
+      mockFetch.mockClear();
+      let resolveDel!: (res: Response) => void;
+      mockFetch
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolveDel = resolve;
+            }),
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'company',
+            selected: { company: null, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+          }),
+        );
+
+      const sw1 = contextManager.switchContext();
+      const sw2 = contextManager.switchContext();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      resolveDel(jsonResponse(200, { state: 'none' }));
+      await Promise.all([sw1, sw2]);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(contextManager.getSnapshot().status).toBe('needs_selection');
+    });
+
+    it('direct sid-1 -> sid-2 transition without resetContextState bumps generation and discards delayed sid-1 response', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-direct-1');
+      let resolveSid1!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSid1 = resolve;
+          }),
+      );
+
+      const load1 = contextManager.loadInitialContext('sid-direct-1');
+      await new Promise((r) => setTimeout(r, 5));
+
+      await seedAuthenticatedSession(mockFetch, 'sid-direct-2');
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'selected',
+          company: UUID_COMPANY_B,
+          branch: UUID_BRANCH_A,
+          outlet: null,
+          financial_year: UUID_FY_A,
+        }),
+      );
+      await contextManager.loadInitialContext('sid-direct-2');
+      expect(contextManager.getSnapshot().selection?.company).toBe(UUID_COMPANY_B);
+
+      resolveSid1(
+        jsonResponse(200, {
+          state: 'selected',
+          company: UUID_COMPANY_A,
+          branch: UUID_BRANCH_A,
+          outlet: null,
+          financial_year: UUID_FY_A,
+        }),
+      );
+      await load1;
+
+      expect(contextManager.getSnapshot().status).toBe('selected');
+      expect(contextManager.getSnapshot().selection?.company).toBe(UUID_COMPANY_B);
+    });
+
+    it('bounded recursion: 403 CONTEXT_REVOKED from root options({}) and PUT 404 -> complete -> PUT 404 both stop in error', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-bounded-loops');
+
+      // Case A: 403 CONTEXT_REVOKED from root options({}) stops after 1 attempt
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(problemResponse(403, 'CONTEXT_REVOKED', 'req-root-rev'));
+      await contextManager.loadInitialContext('sid-bounded-loops');
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(contextManager.getSnapshot().status).toBe('error');
+      expect(contextManager.getSnapshot().revokedNotice).toBe(true);
+
+      // Case B: PUT 404 -> options({}) complete -> PUT 404 stops in error after 1 recovery
+      mockFetch.mockClear();
+      mockFetch
+        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['company', 'branch', 'financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(404, 'NOT_FOUND', 'req-put-404-1'))
+        .mockResolvedValueOnce(
+          jsonResponse(200, {
+            state: 'ok',
+            level: 'complete',
+            selected: {
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: null,
+              financial_year: UUID_FY_A,
+            },
+            auto_selected: ['company', 'branch', 'financial_year'],
+            skipped: ['outlet'],
+            options: [],
+          }),
+        )
+        .mockResolvedValueOnce(problemResponse(404, 'NOT_FOUND', 'req-put-404-2'));
+
+      await contextManager.loadInitialContext('sid-bounded-loops');
+      expect(mockFetch).toHaveBeenCalledTimes(5);
+      expect(contextManager.getSnapshot().status).toBe('error');
+      expect(contextManager.getSnapshot().error?.code).toBe('NOT_FOUND');
+      expect(contextManager.getSnapshot().error?.retryable).toBe(true);
+    });
   });
 });
