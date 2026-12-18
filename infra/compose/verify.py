@@ -741,7 +741,7 @@ def run_workload_command(
         raise RuntimeError(f"{label} workload benchmark timed out") from None
     if result.returncode:
         safe = re.fullmatch(
-            rb"CX2B_(LOGIN_401|LOGIN_429|CORE_401|HTTP_UNAVAILABLE|EFFECT_TIMEOUT|TOKEN_EXPIRED)\s*",
+            rb"CX2B_(LOGIN_401|LOGIN_429|CORE_401|HTTP_UNAVAILABLE|EFFECT_TIMEOUT|TOKEN_EXPIRED|(?:LOGIN|CORE)_[45][0-9]{2}_(?:AUTH_UNAVAILABLE|AUTH_VERIFIER_UNAVAILABLE|VALIDATION_ERROR|INTERNAL_ERROR|UNKNOWN)_N[0-9]{1,3})\s*",
             result.stderr,
         )
         suffix = f" ({safe.group(1).decode()})" if safe else ""
@@ -774,7 +774,13 @@ def request(url, *, body=None, headers=None, label):
             raise SystemExit(f'CX2B_LOGIN_{error.code}') from None
         if label == 'CORE' and error.code == 401:
             raise SystemExit('CX2B_CORE_401') from None
-        raise SystemExit('CX2B_HTTP_UNAVAILABLE') from None
+        try:
+            code = json.loads(error.read(4096)).get('code')
+        except (ValueError, AttributeError, OSError):
+            code = None
+        allowed = ('AUTH_UNAVAILABLE', 'AUTH_VERIFIER_UNAVAILABLE', 'VALIDATION_ERROR', 'INTERNAL_ERROR')
+        code = code if code in allowed else 'UNKNOWN'
+        raise SystemExit(f'CX2B_{label}_{error.code}_{code}_N{sample_number}') from None
     except (URLError, TimeoutError, ValueError):
         raise SystemExit('CX2B_HTTP_UNAVAILABLE') from None
 
@@ -785,6 +791,7 @@ def login():
         raise SystemExit('CX2B_HTTP_UNAVAILABLE')
     return token
 
+sample_number = 0
 if mode == 'core':
     sleep(1.10)
     token = login()
@@ -794,6 +801,7 @@ if mode == 'core':
         raise SystemExit('CX2B_HTTP_UNAVAILABLE')
 samples = []
 for index in range(100):
+    sample_number = index + 1
     # Private one-off Auth has the real limiter, five calls per one-second window.
     # Wait outside timers. Measure the same successful synthetic user throughout.
     if mode == 'auth' and index and index % 5 == 0:

@@ -4,7 +4,7 @@ Owner: Codex only. Format and rules: [README.md](README.md). Newest section on t
 
 ## CX2b First and 100th workload requests — WORKING
 
-- Branch `feat/CX2b-workload-timing` from `b72ca6a`, [approved brief](../briefs/CX2B.md). Model GPT-6.2 Sol. Estimate 2–3 hours including 15–25 minutes of CI. Draft PR and workload evidence pending.
+- Branch `feat/CX2b-workload-timing` from `b72ca6a`, [approved brief](../briefs/CX2B.md). Model GPT-6.2 Sol. Estimate 2–3 hours including 15–25 minutes of CI. [Draft PR #41](https://github.com/Sathvik1533/isolutions-textile-erp/pull/41), first head `e80b7d5`. [CI run](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50372882317) reported Auth benchmark HTTP_UNAVAILABLE; other configured checks passed. This checkpoint adds allowlisted numeric/status diagnostics. No timing values available.
 - Files `infra/compose/verify.py`, `services/ai-sync/tests/test_cold_start_metrics.py` and this report. No production service or client contract changes. The existing amd64 Compose job calls the verifier; full-stack development timings NOT RUN under the CI-first policy.
 - Rerun `python3.13 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`, `ruff check --config services/ai-sync/pyproject.toml --select B023 infra/compose/verify.py`, and the Compose CI workflow. Local 9 tests passed. Three tests failed against the missing implementation as the initial control. Ruff B023 and mypy passed. Full service-style lint for the legacy Compose file is outside this check.
 
