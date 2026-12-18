@@ -1,6 +1,49 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
-## Latest T01 checkpoint — 18 Dec 2026, Gemini 4 Hydrogen -> Claude
+## Latest T01 checkpoint — 18 Dec 2026, Gemini -> Claude
+
+**Model:** Gemini
+**Handover bundles:** `/Users/k.sathvik/t01-handover/` (`t01-fixes/`, `slice-8/`, `slice-9/`, `slice-10/`, plus `LATEST.md`)
+**Branch chain (local only, unpushed):** `slice/T01-slice7` (`ce83081`) -> `slice/T01-fixes` (`2276d74`) -> `slice/T01-slice8` (`f28b84d`) -> `slice/T01-slice9` (`55e4a0d`) -> `slice/T01-slice10` (HEAD). `main` and `docs/DECISIONS.md` untouched.
+
+### Status of Unit A (T01 Fixes) & Unit B (Slices 8–10)
+- **Unit A (`slice/T01-fixes`, bundle `/Users/k.sathvik/t01-handover/t01-fixes/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - `services/auth/authsvc/problems.py` & `core_client.py`: added `AUTH_UNAVAILABLE` (`"Temporarily unavailable. Try again shortly."`) and `problem_body(...)`; unified error handling across both `client is not None` and `client=None` paths mapping `(httpx.HTTPError, httpx.InvalidURL)`, upstream `>= 500`, and non-JSON/non-dict responses to `(503, problem_body(..., 503, "AUTH_UNAVAILABLE"), rid)` with sanitized warning logs only (zero token/URL/HTML leakage, never `500`).
+  - `.gitleaksignore` & `services/core/core/internal.py`: removed redundant `a9b5cdb` `.gitleaksignore` entry (`test_idempotency.py` uses `"test-idempotency-key-0001"`), added `# shortcut:` comment above `ServiceCheckView`, and added `D03` in `docs/TECH-DEBT.md`.
+  - **Local evidence (`development evidence only`):** `services/auth` **68/68** `pytest` (13/13 in `test_core_client.py`, real `127.0.0.1` `client=None` + negative no-leak tests), `services/core` **44/44** `pytest` (6/6 in `test_internal.py`), `ruff`, `format`, `mypy`, `pip-audit --strict` clean; `check_repo.py` 5/5; `unittest` 12/12.
+- **Unit B — Slice 8 (`slice/T01-slice8`, bundle `/Users/k.sathvik/t01-handover/slice-8/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - `infra/compose/verify.py` & `scripts/test_compose_verify.py`: added `parse_mem_mib()`, `evaluate_memory_budget()` (`<= 4096.0 MiB`, `RestartCount == 0`, `OOMKilled is False`), all-service `RestartCount`/`OOMKilled` checks in `check_stack()`, and `measure_memory("idle" | "after light load")` scoped strictly to `docker compose -p isolutions ps -q` container IDs.
+  - **Local evidence (`development evidence only`):** `python3 -m unittest discover -s scripts -v` **22/22** passed (10 new positive/negative tests in `test_compose_verify.py`), `ruff check/format` on `verify.py` clean, `py_compile` clean, 6/6 Compose profile configs clean, `memory_pressure -Q` 36% free.
+- **Unit B — Slice 9 (`slice/T01-slice9`, bundle `/Users/k.sathvik/t01-handover/slice-9/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - `.github/workflows/python.yml`: pinned `postgres:17.11`, `valkey/valkey:9.2.2` (`--health-cmd "valkey-cli ping"`), and `VALKEY_BROKER_URL` matching `aisync/config.py`.
+  - `.github/workflows/docker.yml` & `scripts/test_dockerfile_guard.sh`: added Trivy `CRITICAL,HIGH` scan (`aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0`), hardened container startup smoke check (`--read-only --cap-drop ALL --security-opt no-new-privileges`, `GET /healthz` 200, `docker stop` exit 0), and once-per-workflow negative import-guard test.
+  - `services/{core,auth,ai-sync}/tests/test_graceful_drain.py`: positive (~0.4s in-flight HTTP `200`) and negative (post-`SIGTERM` connection refused/closed, no `SIGKILL`) drain tests using test-only handlers under real `gunicorn` / `uvicorn`.
+  - **Local evidence (`development evidence only`):** `services/core` **45/45**, `services/auth` **69/69**, `services/ai-sync` **84/84** `pytest` (plus 30/30 drain repeatability); `ruff`, `format`, `mypy`, `pip-audit --strict` clean; `bash scripts/test_dockerfile_guard.sh` failed non-zero (`rc=1`, `ModuleNotFoundError: No module named 'packaging'`) as expected; `check_repo.py` 5/5; `unittest` 22/22.
+- **Unit B — Slice 10 (`slice/T01-slice10`, bundle `/Users/k.sathvik/t01-handover/slice-10/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - Updated `docs/PROGRESS.md`, `HANDOFF.md`, `docs/LEARNING.md` (Slice 8 & 9 concepts added as `taught` with check questions, never `checked`), `docs/DATA-FLOWS.md` (F-05 `auth` -> `core` + `503 AUTH_UNAVAILABLE`, F-06 `aisync` durable idempotency), `docs/PRODUCTION-PATTERNS.md`, `docs/SERVICE-INTEGRATION.md`, and `docs/TECH-DEBT.md` (`D02` updated, `D03` verified consistent, T00.2 spike rows kept open until T04).
+- **Independent Unit C (`task/T02`) & Unit D (`task/T03`) branches:** Branched independently from `origin/feat/T01-local-foundation` (`a9b5cdb`); not part of `slice/T01-slice10` (see `/Users/k.sathvik/t01-handover/LATEST.md` for combined status).
+
+### `CI NOT RUN (local only)` / not run locally
+- **Hosted GitHub Actions (`CI NOT RUN (local only)` — no remote push performed):**
+  - `python.yml` (`postgres:17.11` + `valkey/valkey:9.2.2` matrix checks & migrations)
+  - `docker.yml` (`amd64` builds, CI startup smoke check, Trivy `CRITICAL,HIGH` image scan, `Compose foundation (CI amd64)` running `infra/compose/verify.py` including live `docker stats` at idle & light load and Valkey 9.2.2 + Celery 5.7.0 acceptance)
+  - `security.yml` (`gitleaks` full-history `fetch-depth: 0` scan; `gitleaks` CLI absent locally)
+  - `auth-contract.yml` (87-test dual-Django suite; `valkey-server` binary absent locally)
+  - `actionlint` (absent locally; workflow YAML syntax & 40-char SHAs verified via `PyYAML` + `scripts/check_repo.py`)
+- Valkey remains **CONDITIONAL (D2)** until `Compose foundation (CI amd64)` runs and passes in CI on the pushed head.
+
+### Open questions for Claude
+1. **Unit A (`a9b5cdb` history & `gitleaks`):** Now that `.gitleaksignore` no longer ignores `a9b5cdb:services/ai-sync/tests/test_idempotency.py:22`, confirm whether Sathvik should squash `a9b5cdb` + `932c00f` before merging PR #6 into `main` so `security.yml` (`fetch-depth: 0`) stays green.
+2. **Unit A (`core_client.py`):** Confirm `check_core_service` returning `(503, problem_body(request_id, 503, "AUTH_UNAVAILABLE"), ...)` on `httpx`/JSON/`5xx` errors matches the intended T01/T04 client boundary.
+3. **Slice 8 (`verify.py`):** Confirm `MEMORY_BUDGET_MIB = 4096.0` and measuring `measure_memory("idle")` + `measure_memory("after light load")` before `check_proxy_outage()` matches the intended CI `amd64` memory gate.
+4. **Slice 9 (`docker.yml` & `uvicorn` drain):** Confirm `aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0` (`CRITICAL,HIGH`, `ignore-unfixed: true`, `exit-code: "1"`, `permissions: {contents: read}`) and `test_graceful_drain.py` accepting `returncode in (0, -signal.SIGTERM)` (for child `uvicorn 0.58.0` after `lifespan.shutdown()`) are acceptable.
+
+### Exact next action for Claude
+1. Review `/Users/k.sathvik/t01-handover/{t01-fixes,slice-8,slice-9,slice-10}/STATUS.md`, `patches/`, and `checks/`.
+2. With Sathvik's approval (and squash decision on `a9b5cdb`), fast-forward/push `slice/T01-slice10` to `feat/T01-local-foundation` to execute `python.yml`, `docker.yml` (Trivy + `Compose foundation (CI amd64)`), `security.yml`, and `auth-contract.yml`.
+3. Ask Sathvik the Slice 5–9 check questions in `docs/LEARNING.md` before marking any entry `checked`.
+
+## Earlier T01 checkpoint (Slice 7) — 18 Dec 2026, Gemini 4 Hydrogen -> Claude
 
 **Model:** Gemini 4 Hydrogen (Medium)
 **Handover bundle:** `/Users/k.sathvik/t01-handover/slice-7/` (also `LATEST.md` in `/Users/k.sathvik/t01-handover/`)
