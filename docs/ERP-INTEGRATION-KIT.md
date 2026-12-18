@@ -12,6 +12,32 @@ We are not waiting for the Desktop ERP. The cloud side is built so the ERP **plu
 
 So the only things we truly wait for are **facts about the real ERP**. The most useful trick: **we publish our contract and the ERP developer builds the export to match it** (contract-first), instead of waiting for them to design anything. The detailed contract already exists: [reference/DESKTOP-ERP-INTEGRATION-CONTRACT-V1.md](../reference/DESKTOP-ERP-INTEGRATION-CONTRACT-V1.md) (parts A1 to A11 and section 17), with the rules in [DESKTOP-SYNC.md](DESKTOP-SYNC.md). This kit says what to deliver first.
 
+## 1b. What the mobile app does, and what each feature needs from the ERP (feature-first)
+Read this first if you are the ERP developer or their AI assistant. The mobile app (React Native, one codebase for Android and iOS) is a **dynamic reporting app**: it never touches ERP tables and never runs free SQL. Each screen below shows what the user sees and which ERP facts or data it needs. **If a feature is not in this table, we do not need that data.** Nothing here blocks us today: every feature is built and tested on invented data first, and the real ERP data replaces it later through a mapping.
+
+| # | Mobile feature (screen) | What the user sees | What we need from the ERP | ERP-side work | Needed for real data by |
+|---|---|---|---|---|---|
+| 1 | **Sign in** | Username and password, generic errors, 15-minute idle logout | A way to verify a username and password; whether a user is active; a signal when a password changes or a user is deactivated | Credential verifier we can call; `credential_version`; deactivation event | M4 (mock until then) |
+| 2 | **Choose organization context** | Company, then Branch, then Outlet, then Financial Year; options auto-select when only one is allowed | Company, branch, outlet and financial-year masters; which user may use which; each company's year start; whether outlets apply | Master data export plus user-scope tables | M3 to M4 |
+| 3 | **Report library** | Report groups and names, favourites, recent reports; a new report appears with no app update | Report definitions: group, name, order, filters, columns, summaries, and who may see each report | The report `.ini` and `.sql` files (three samples first) | M3 |
+| 4 | **Filters, Search and result grid** | Filters, then a Search button, summary cards and a scrollable grid with sorting, grouping and paging | The data behind the first ten reports (stock, inward, outward, dispatch, outstanding, sales and purchase ledgers): tables, joins, filter columns, grouping columns | Structure of those tables; queries that page cleanly | M3 (synthetic) to M4 (real) |
+| 5 | **Summary cards, totals and charts** | Totals, averages, comparisons | Exact totals rules: rounding, tax, which document states count (posted only, or drafts too) | Written rules checked by the accountant | M3 |
+| 6 | **Piece-wise drill** (mandatory) | Tap a line to see each piece with quality, design, colour and metres; example 5 pieces totalling 534.25 m | Per piece: a stable piece id, quality, design, colour, metres, lot, shade, GSM, width, party; one document line holds many pieces | Piece table and its link to the document line | M3 to M4 |
+| 7 | **Export, share and print** | Excel, PDF and print with chosen columns | Same data plus paper and layout defaults; the list of printer models you support | Layout and printer facts | M5 |
+| 8 | **Favourites, recents, grid preferences** | Saved per user and company, same on every device | Only stable user and company ids (the cloud stores the rest) | Nothing beyond stable ids | M3 |
+| 9 | **Live permission changes** | A removed permission closes the affected tabs at once | An event whenever a user, role or report permission changes or a user is deactivated | Permission-change events (`permission epoch`) | M4 |
+| 10 | **Freshness and sync status** | "Updated at" time, pending and offline state | Last change time per company, connector heartbeat | Heartbeat from the connector | M4 |
+| 11 | **Smart Entry** (later) | Photo or voice becomes a draft entry that the user edits and approves; nothing is written to the ERP in V1 | Which document types can be drafted, field rules and validations | Document templates and validation rules | M6 |
+| 12 | **Ask the ERP and business assistant** (later) | Natural-language questions answered from the same approved reports | Plain-language meaning of fields and terms (English, Hindi, Telugu names) | A short glossary | M6 |
+
+**Smallest useful build order for the ERP side** (stop at any phase; each one makes more of the app real):
+- **Phase A, first real screens:** masters (company, branch, outlet, financial year, party, quality, design, colour), users with their scopes, and three report definitions with their SQL.
+- **Phase B, real numbers:** documents and pieces for stock inward, outward and dispatch, with the piece detail and the rounding rules.
+- **Phase C, live updates:** outbox or Change Tracking so changes flow to the cloud (this is the longest lead item; schedule it early).
+- **Phase D, real sign-in and live permissions:** the password verifier and the permission-change events.
+- **Phase E, control only:** read and control commands. Business writes from the cloud stay disabled in V1.
+Start from the report your clients open every day.
+
 ## 2. What we need from the Desktop ERP developer (priority order)
 No real client data anywhere, ever: schemas, rules and invented sample rows only. No passwords or keys in chat or email.
 
@@ -55,6 +81,8 @@ Order of effort: E1 to E4 are a day of conversation. E5 to E7 are a day or two o
 ```text
 Hi, this is for the Desktop ERP side of iSolutions.aiii. We are building the cloud, mobile and web side so it plugs into your ERP without waiting for it: our app and API use one canonical format, and a versioned mapping plus a small connector on your side turns your ERP data into it. You do not need to change your design to suit us; we need facts about it, and later we ask you to export in our format.
 
+The mobile app is a dynamic reporting app (sign in, choose company, branch, outlet and year, pick a report, filter, Search, summary and grid, drill into pieces, export). docs/ERP-INTEGRATION-KIT.md section 1b lists each app feature and the exact ERP data it needs, so you can build only what the app uses first, starting from the report your clients open every day.
+
 Please send, in this order (invented sample rows only, never real client data, never passwords):
 1. Are your ids GUIDs or integers? Can an integer id ever be reused or renumbered?
 2. SQL Server versions and editions at the first clients; your rounding and tax rules in one page (ideally checked by the accountant); whether any approved report needs unposted drafts; the exact meaning of posted, revised, cancelled and draft.
@@ -73,20 +101,26 @@ Mama, to keep development moving without waiting for the Desktop ERP we need the
 ```
 
 ## 7. Prompt for the Desktop ERP developer's own AI assistant (optional)
-Use this to produce the facts safely from their own project. It must never output real data.
+Paste this into the assistant that has access to the ERP project. It tells the assistant what the mobile app is and what to document, and it must never output real data.
 ```text
-You are helping a Desktop ERP developer document their SQL Server ERP for a cloud and mobile integration. Work only from the schema and code in this project. NEVER include real client data, names, phone numbers, amounts from real rows, passwords or connection strings; use invented examples. If something is unknown write UNKNOWN and list the question; do not guess.
-Produce one Markdown file, ERP-FACTS.md, with these sections:
-1. Identity: for each main entity (party, item or design, quality, colour, document header, document line, piece) state its table, primary key type (GUID or integer), whether ids can be reused or renumbered, and the business key.
-2. Ownership: how company, branch, outlet and financial year are stored on each table (columns and relationships).
-3. Money, quantity and dates: decimal scale and rounding rules, tax rules, units (metres, kilograms, pieces), time zone and date columns.
-4. Document lifecycle: states (draft, posted, revised, cancelled), which column holds the state, how a revision or cancellation is stored, and whether rows are soft or hard deleted.
-5. Piece-wise metre detail: how pieces are stored for each document line, and one invented example whose pieces sum to 534.25.
-6. Reports: for the three most-used reports list the tables, joins, filters, columns and totals, and attach the .sql and .ini files with invented parameter values.
-7. Users and permissions: where users, roles and report permissions live; how a password is verified (routine name and signature only); how lockout, password change and deactivation work.
-8. Change tracking: existing triggers, Change Tracking, TRUNCATE use, retention, and SQL Server version and edition.
-9. A list of every table the first ten reports touch, with a structure-only CREATE TABLE script (no data).
-End with an "Open questions" list for the project owner.
+WHAT WE ARE BUILDING. A mobile app (React Native, Android and iOS) and a cloud service for a textile ERP. The app is a dynamic reporting app: the user signs in with a username and password, chooses company, then branch, then outlet, then financial year, opens a report from a library, sets filters, taps Search, sees summary cards and a scrollable grid, drills into the individual pieces of a document line (quality, design, colour, metres), and can export or print. A cloud connector next to this ERP's SQL Server sends typed changes outward over HTTPS; the app never reads ERP tables and never runs free SQL. SQL Server stays the source of truth. We need FACTS about this ERP so we can map it to our canonical format. We are NOT asking you to change the ERP.
+
+RULES. Work only from the schema, code and reports in this project. NEVER include real client data, names, phone numbers, real amounts, passwords or connection strings; use invented examples. If something is unknown write UNKNOWN and add it to Open questions; do not guess.
+
+OUTPUT. One Markdown file, ERP-FACTS.md.
+Part 1, per mobile feature. For each feature below write: exists in this ERP (yes, partly, no); the tables, views, stored procedures, forms or reports involved; the columns that matter; and notes.
+  1. Sign in: how a username and password are verified (routine name and signature only); how lockout, password change and deactivation work.
+  2. Organization context: where company, branch, outlet and financial year are stored; how each company's year start is defined; which users may use which company, branch and outlet; whether outlets exist for every client.
+  3. Report library: the list of reports, their groups and order, and where per-user report permissions live.
+  4. Filters and grid: for the ten most used reports (stock, inward, outward, dispatch, outstanding, sales and purchase ledgers or the closest equivalents) list tables, joins, filters, columns and grouping options; attach the .sql and .ini files with invented parameter values.
+  5. Totals: how totals, averages, rounding and tax are computed; which document states count (draft, posted, revised, cancelled).
+  6. Piece-wise detail: how pieces are stored per document line and one invented example whose pieces sum to 534.25 metres with quality, design, colour, lot, shade, GSM, width and party.
+  7. Export and print: layout and paper defaults and the printer models supported.
+  8. Permissions changes: where roles and report permissions change and whether anything records the change time.
+  9. Change tracking: existing triggers, Change Tracking, TRUNCATE use, retention, SQL Server version and edition.
+Part 2, identity and rules. For every main entity (party, item or design, quality, colour, document header, document line, piece): table, primary key type (GUID or integer), whether ids can be reused or renumbered, business key. Decimal scale, rounding, tax, units (metres, kilograms, pieces), time zone and date columns. Document lifecycle and whether deletes are soft or hard.
+Part 3, structure only: a CREATE TABLE script (no data) for every table the first ten reports touch.
+End with "Open questions" for the project owner.
 ```
 
 ## 8. Rules that keep this safe
