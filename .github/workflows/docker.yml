@@ -107,7 +107,7 @@ jobs:
               # run uses a throwaway PostgreSQL 17.11 on a private network that is migrated first (see below).
               docker_args+=(
                 --network "$net_name"
-                -e "DATABASE_URL=postgresql://postgres:change-me-smoke@${pg_name}:5432/smoke"
+                -e "DATABASE_URL=postgresql://aisync_app:change-me-smoke@${pg_name}:5432/smoke"
                 -e VALKEY_BROKER_URL=redis://:change-me-smoke@127.0.0.1:6379/0
               )
               ;;
@@ -140,16 +140,30 @@ jobs:
               exit 1
             fi
 
-            # Migrate the throwaway database with the image's own migration entry point (CI only).
+            # Same ownership as infra/compose/bootstrap.sh: the migrator owns the schema, the app role only reads.
+            docker exec "$pg_name" psql -U postgres -d smoke -v ON_ERROR_STOP=1 \
+              -c "CREATE ROLE aisync_migrator LOGIN PASSWORD 'change-me-smoke'" \
+              -c "CREATE ROLE aisync_app LOGIN PASSWORD 'change-me-smoke'" \
+              -c "CREATE SCHEMA aisync AUTHORIZATION aisync_migrator" >/dev/null
+
+            # Migrate with the image's own migration entry point, as the schema owner (CI only).
             docker run --rm --network "$net_name" -e APP_ENV=ci \
-              -e "DATABASE_URL=postgresql://postgres:change-me-smoke@${pg_name}:5432/smoke" \
+              -e "DATABASE_URL=postgresql://aisync_migrator:change-me-smoke@${pg_name}:5432/smoke" \
               "ci-validate:${{ github.sha }}" python -m aisync.db
 
-            # Negative check: an unmigrated database must be refused with exit code 1 and a clear log line.
+            # The app role needs only to read the version table for the startup gate.
+            docker exec "$pg_name" psql -U postgres -d smoke -v ON_ERROR_STOP=1 \
+              -c "GRANT USAGE ON SCHEMA aisync TO aisync_app" \
+              -c "GRANT SELECT ON ALL TABLES IN SCHEMA aisync TO aisync_app" >/dev/null
+
+            # Negative check: an unmigrated database (schema present, no version table) must be refused, exit 1.
             docker exec "$pg_name" psql -U postgres -d smoke -tAc 'CREATE DATABASE unmigrated' >/dev/null
+            docker exec "$pg_name" psql -U postgres -d unmigrated -v ON_ERROR_STOP=1 \
+              -c "CREATE SCHEMA aisync AUTHORIZATION aisync_migrator" \
+              -c "GRANT USAGE ON SCHEMA aisync TO aisync_app" >/dev/null
             neg_rc=0
             docker run --name "${cid_name}-neg" --network "$net_name" -e APP_ENV=ci \
-              -e "DATABASE_URL=postgresql://postgres:change-me-smoke@${pg_name}:5432/unmigrated" \
+              -e "DATABASE_URL=postgresql://aisync_app:change-me-smoke@${pg_name}:5432/unmigrated" \
               -e VALKEY_BROKER_URL=redis://:change-me-smoke@127.0.0.1:6379/0 \
               "ci-validate:${{ github.sha }}" python -m aisync api >/dev/null 2>"$tmpdir/neg.log" || neg_rc=$?
             test "$neg_rc" -eq 1
