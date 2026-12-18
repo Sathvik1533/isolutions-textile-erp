@@ -14,7 +14,7 @@ from celery.signals import task_failure, task_postrun, task_prerun, task_retry
 
 from aisync.celery_app import MAX_RETRIES, RETRY_BACKOFF_MAX_SECONDS
 from aisync.config import LOCAL_ENVS, read_config
-from aisync.idempotency import claim_and_record_effect, require_idempotency_key, require_tenant_id
+from aisync.idempotency import claim_and_record_effect, payload_hash, require_idempotency_key, require_tenant_id
 from aisync.jsonlog import request_id_var
 
 log = logging.getLogger("aisync.task")
@@ -50,7 +50,6 @@ def mock_ai(
     tenant_id has NO default: a missing tenant must fail loudly, never share a "default" tenant (DECISIONS #43).
     fail_times and sleep_seconds are failure-injection knobs for the Compose acceptance tests only.
     """
-    del text  # validated/unused in mock mode; never logged
     require_idempotency_key(idempotency_key)  # ValueError is not retried: bad input never succeeds on retry
     require_tenant_id(tenant_id)
     cfg = read_config(os.environ)
@@ -65,6 +64,7 @@ def mock_ai(
         tenant_id=tenant_id,
         task_name="aisync.mock_ai",
         idempotency_key=idempotency_key,
+        payload_hash=payload_hash(text),  # the text itself is never stored or logged, only its hash
     )
 
 

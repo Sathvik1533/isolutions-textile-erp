@@ -459,7 +459,7 @@ def check_broker_and_idempotency() -> None:
     # 1. Task run, duplicate-processing safety, and tenant-aware isolation.
     enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")
     _wait_effect("tenant-a", k_dup, 1)
-    enqueue(f"mock_ai.delay({k_dup!r}, 'run2', tenant_id='tenant-a')")
+    enqueue(f"mock_ai.delay({k_dup!r}, 'run1', tenant_id='tenant-a')")  # same key AND payload: a redelivery
     time.sleep(2)
     assert (
         _effect_count("tenant-a", k_dup) == 1 and _claim_count("tenant-a", k_dup) == 1

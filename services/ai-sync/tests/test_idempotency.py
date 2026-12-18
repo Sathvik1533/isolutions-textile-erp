@@ -2,7 +2,16 @@ from unittest import mock
 
 import pytest
 
-from aisync.idempotency import claim_and_record_effect, require_idempotency_key, require_tenant_id
+from aisync.idempotency import (
+    IdempotencyKeyReuseError,
+    claim_and_record_effect,
+    payload_hash,
+    require_idempotency_key,
+    require_tenant_id,
+)
+
+HASH = payload_hash("post 100 metres")
+OTHER_HASH = payload_hash("post 999 metres")
 
 
 @pytest.mark.parametrize("tenant", ["", "has space", "x" * 65, "semi;colon", None, 123])
@@ -22,6 +31,7 @@ def test_claim_validates_inputs_before_connecting():
             tenant_id="",
             task_name="aisync.mock_ai",
             idempotency_key="key-00000000-00000000",
+            payload_hash=HASH,
         )
     with pytest.raises(ValueError, match="idempotency_key"):
         claim_and_record_effect(
@@ -29,6 +39,7 @@ def test_claim_validates_inputs_before_connecting():
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
             idempotency_key="short",
+            payload_hash=HASH,
         )
     assert require_idempotency_key("key-00000000-00000000") == "key-00000000-00000000"
 
@@ -55,7 +66,8 @@ class _FakeCursor:
 
 
 class _FakeConn:
-    def __init__(self, *, first_claim: bool, fail_effect: bool = False) -> None:
+    def __init__(self, *, first_claim: bool, fail_effect: bool = False, stored_hash: str = HASH) -> None:
+        self.stored_hash = stored_hash
         self.first_claim = first_claim
         self.fail_effect = fail_effect
         self.queries: list[tuple[str, tuple[object, ...]]] = []
@@ -73,6 +85,8 @@ class _FakeConn:
     def execute(self, sql: str, params: tuple[object, ...]) -> _FakeCursor:
         assert self.tx_state["in_tx"] is True
         self.queries.append((sql, params))
+        if "SELECT payload_hash" in sql:
+            return _FakeCursor((self.stored_hash,))
         if "idempotency_claims" in sql:
             return _FakeCursor((str(params[2]),) if self.first_claim else None)
         if self.fail_effect:
@@ -88,6 +102,7 @@ def test_claim_and_record_effect_commits_claim_and_effect_together():
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
             idempotency_key="key-00000000-00000000",
+            payload_hash=HASH,
         )
     assert claimed is True
     assert len(conn.queries) == 2
@@ -104,10 +119,11 @@ def test_claim_and_record_effect_skips_effect_on_duplicate():
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
             idempotency_key="key-00000000-00000000",
+            payload_hash=HASH,
         )
     assert claimed is False
-    assert len(conn.queries) == 1
-    assert "idempotency_claims" in conn.queries[0][0]
+    assert len(conn.queries) == 2  # the insert that hit the conflict, then the payload lookup
+    assert "mock_effects" not in " ".join(q[0] for q in conn.queries)  # no second effect
 
 
 def test_claim_and_record_effect_rolls_back_when_effect_fails():
@@ -121,5 +137,34 @@ def test_claim_and_record_effect_rolls_back_when_effect_fails():
             tenant_id="tenant-a",
             task_name="aisync.mock_ai",
             idempotency_key="key-00000000-00000000",
+            payload_hash=HASH,
         )
     assert conn.tx_state["rolled_back"] is True
+
+
+def test_claim_refuses_a_bad_payload_hash_before_connecting():
+    for bad in ("", "abc", "G" * 64, None, 12):
+        with pytest.raises(ValueError, match="payload_hash"):
+            claim_and_record_effect(
+                "postgresql://u:p@127.0.0.1:1/db",
+                tenant_id="tenant-a",
+                task_name="aisync.mock_ai",
+                idempotency_key="key-00000000-00000000",
+                payload_hash=bad,  # type: ignore[arg-type]  # deliberately wrong types
+            )
+
+
+def test_same_key_with_a_different_payload_is_refused_not_silently_skipped():
+    conn = _FakeConn(first_claim=False, stored_hash=OTHER_HASH)
+    with (
+        mock.patch("aisync.idempotency.psycopg.connect", return_value=conn),
+        pytest.raises(IdempotencyKeyReuseError, match="different payload"),
+    ):
+        claim_and_record_effect(
+            "postgresql://u:p@127.0.0.1:1/db",
+            tenant_id="tenant-a",
+            task_name="aisync.mock_ai",
+            idempotency_key="key-00000000-00000000",
+            payload_hash=HASH,
+        )
+    assert "mock_effects" not in " ".join(q[0] for q in conn.queries)
