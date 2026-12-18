@@ -56,3 +56,132 @@ jobs:
           set -euo pipefail
           ctx=$(dirname "${{ matrix.dockerfile }}")
           docker buildx build --file "${{ matrix.dockerfile }}" --tag "ci-validate:${{ github.sha }}" --load "$ctx"
+      - name: Container startup smoke check
+        run: |
+          set -euo pipefail
+          cid_name="ci-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$(echo "${{ matrix.dockerfile }}" | tr '/.' '-')"
+          tmpdir="$(mktemp -d)"
+          cleanup() {
+            docker rm -f "$cid_name" >/dev/null 2>&1 || true
+            rm -rf "$tmpdir"
+          }
+          trap cleanup EXIT
+
+          docker_args=(
+            --name "$cid_name"
+            --detach
+            --read-only
+            --tmpfs "/tmp:size=16m,mode=1777"
+            --cap-drop ALL
+            --security-opt no-new-privileges
+            -p 127.0.0.1::8000
+            -e APP_ENV=ci
+          )
+
+          case "${{ matrix.dockerfile }}" in
+            services/core/Dockerfile)
+              docker_args+=(
+                -e DJANGO_SECRET_KEY=change-me-smoke
+                -e "DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1"
+                -e DATABASE_URL=postgresql://smoke:change-me-smoke@127.0.0.1:5432/smoke
+                -e SERVICE_TOKEN_FROM_AUTH=change-me-smoke
+              )
+              ;;
+            services/auth/Dockerfile)
+              openssl genpkey -algorithm ED25519 -out "$tmpdir/auth_signing_key.pem" >/dev/null 2>&1
+              chmod 0444 "$tmpdir/auth_signing_key.pem"
+              docker_args+=(
+                -v "$tmpdir/auth_signing_key.pem:/run/secrets/auth_signing_key.pem:ro"
+                -e DATABASE_URL=postgresql://smoke:change-me-smoke@127.0.0.1:5432/smoke
+                -e AUTH_SIGNING_KEY_FILE=/run/secrets/auth_signing_key.pem
+                -e AUTH_SIGNING_KID=smoke-kid-1
+                -e SERVICE_TOKEN_FROM_AUTH=change-me-smoke
+                -e CORE_BASE_URL=http://127.0.0.1:8000
+              )
+              ;;
+            services/ai-sync/Dockerfile)
+              docker_args+=(
+                -e DATABASE_URL=postgresql://smoke:change-me-smoke@127.0.0.1:5432/smoke
+                -e VALKEY_BROKER_URL=redis://:change-me-smoke@127.0.0.1:6379/0
+              )
+              ;;
+            *)
+              echo "No smoke configuration defined for ${{ matrix.dockerfile }}" >&2
+              exit 1
+              ;;
+          esac
+
+          docker run "${docker_args[@]}" "ci-validate:${{ github.sha }}" >/dev/null
+          port="$(docker port "$cid_name" 8000/tcp | head -n 1 | awk -F: '{print $NF}')"
+          test -n "$port"
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Running}}' "$cid_name")" != "true" ]; then
+              echo "Container exited prematurely during smoke check:" >&2
+              docker logs "$cid_name" >&2 || true
+              exit 1
+            fi
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/healthz" || true)"
+            if [ "$code" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Timed out waiting for GET /healthz == 200 on ${{ matrix.dockerfile }}" >&2
+            docker logs "$cid_name" >&2 || true
+            exit 1
+          fi
+
+          docker stop -t 25 "$cid_name" >/dev/null
+          rc="$(docker inspect -f '{{.State.ExitCode}}' "$cid_name")"
+          echo "${{ matrix.dockerfile }} smoke check: /healthz=200, docker stop exit=$rc"
+          test "$rc" -eq 0
+      - name: Trivy image vulnerability scan
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: "ci-validate:${{ github.sha }}"
+          scan-type: image
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Verify Dockerfile import guard fails on missing dependency
+        if: matrix.dockerfile == 'services/ai-sync/Dockerfile'
+        run: bash scripts/test_dockerfile_guard.sh
+
+  compose:
+    name: Compose foundation (CI amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      COMPOSE_FILE: infra/compose.yaml
+      COMPOSE_PROFILES: full
+      APP_ENV: ci
+      # Job level on purpose: verify.py recreates the worker, so every step must see the same value. Production uses 600.
+      # CI uses a short timeout (45 s, above the longest 32 s retry delay of these tests) so the kill -9 test finishes quickly.
+      AISYNC_VISIBILITY_TIMEOUT_SECONDS: "45"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start the isolated stack
+        run: |
+          set -eu
+          test "$(uname -m)" = x86_64
+          sh infra/compose/init-secrets.sh
+          docker compose -p isolutions build core auth ai-sync
+          docker compose -p isolutions up --no-build --pull missing --wait --wait-timeout 180
+      - name: Verify live Slice 5 acceptance
+        run: |
+          set -eo pipefail
+          python3 infra/compose/verify.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record service states and stop this project
+        if: always()
+        run: |
+          docker compose -p isolutions ps -a
+          docker compose -p isolutions down

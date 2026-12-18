@@ -1,6 +1,225 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
-## Latest takeover checkpoint — 18 Dec 2026, Codex → Claude
+## Where we are and how to continue — 18 Dec 2026, Claude (read first)
+
+**Resume in a NEW session with `/resume-development`.** It reads git first, then this file, then the task row. Trust git over any text here. Do not restart T01; it is finished except for the merge and the open debt below.
+
+**Completed**
+- **T01 slices 1 to 10** (env template, core, auth, ai-sync with Celery, Compose, service credential, Valkey/Celery acceptance, memory, CI hardening, docs), built by Claude, Codex and Antigravity, then strictly reviewed and fixed by Claude.
+- **Review fixes:** required tenant, test knobs refused outside local and ci, Gitleaks, credential rejection mapped to 503, Trivy and actionlint fixes in the Slice 9 CI, pip removed from images, crash recovery (D04), payload hash and claims-table privileges (D05, D06).
+- **T02 (contracts and 1M seed):** built and reviewed; fixes on `fix/T02-review-fixes`; it still needs its own PR.
+- **T03 (UI shell, tokens, login look):** built and reviewed; fixes (release builds accept no credentials, password managers) saved as a bundle in `/Users/k.sathvik/t01-handover/review-fixes/`; it still needs its own PR.
+- **Decisions #41 to #48** recorded, including R2 (below).
+
+**Still to do (in other sessions)**
+1. Merge status of PR #6 into `main`: check `git log origin/main` and `gh pr view 6`.
+2. Open the T02 and T03 PRs and get them through CI (the mobile CI job runs for the first time).
+3. T03 device testing (needs Mama's device matrix, D6), then T04 (real login, port the 87-test spike), T05 and T06 (tenant context, RBAC and row-level security; Claude writes these), then T07 onward.
+4. Open debt D07, D09, D10 in docs/TECH-DEBT.md. Valkey stays CONDITIONAL (D2) until the live `kill -9` step passes in CI and Claude accepts the evidence.
+
+**Cloudflare R2 (DECISIONS #48):** Sathvik is ready to purchase R2 whenever Claude says the storage task needs it. Do not create an account, bucket or spend before that task. When it starts: privacy and vendor review, spend cap and billing alert, costed comparison with Azure Blob, storage behind an interface, then ask Sathvik for the go-ahead.
+
+**Rules that still apply:** CI-first (DECISIONS #45), ask before each commit and push, never claim production readiness, no real data or secrets, Antigravity works locally and hands over bundles for review.
+
+## Latest T01 checkpoint — 18 Dec 2026, Claude (strict review and fixes) — read first
+
+- **State:** the T01 chain (slice 7 to 10 from Antigravity, `a9b5cdb..c43be25`) plus Claude's review commits on top. Antigravity's T02 and T03 units are separate branches, not in this chain. Verify with `git log`; trust git over this text.
+- **Not merged. Not production-ready.** PR #6 stays a draft. `main` requires no approving review, so a merge needs an explicit approval from Sathvik after green CI and review.
+- **What changed in review:** findings 1, 3, 7, 8 fixed (ai-sync tenant and test knobs, Gitleaks, credential mapping), Slice 9 CI problems found and fixed (actionlint shellcheck, Trivy: 14 Debian + 6 Python findings per image). Full evidence and the correction about pip are in docs/PROGRESS.md "T01 strict review and fixes".
+- **Most important open item:** TECH-DEBT D04. A worker killed with `kill -9` leaves its task parked in the broker, and it was not redelivered within 40 s locally. The live Compose step is expected to fail until this is understood. Valkey stays CONDITIONAL (D2).
+- **Other open items:** D05 to D10. T02 and T03 fixes beyond the approved list are not applied.
+- **Next:** read `gh pr checks 6` for the pushed head. Expect the Compose job to fail at the kill -9 step. Diagnose from the real log (kombu `restore_visible`, `visibility_timeout`, `unacked` keys), then decide the recovery design with Sathvik. Do not merge.
+- **Handover folder:** `/Users/k.sathvik/t01-handover/` holds Antigravity's bundles; the review fixes are in the repo, not in that folder.
+
+## Latest T01 checkpoint — 18 Dec 2026, Gemini -> Claude
+
+**Model:** Gemini
+**Handover bundles:** `/Users/k.sathvik/t01-handover/` (`t01-fixes/`, `slice-8/`, `slice-9/`, `slice-10/`, plus `LATEST.md`)
+**Branch chain (local only, unpushed):** `slice/T01-slice7` (`ce83081`) -> `slice/T01-fixes` (`2276d74`) -> `slice/T01-slice8` (`f28b84d`) -> `slice/T01-slice9` (`55e4a0d`) -> `slice/T01-slice10` (HEAD). `main` and `docs/DECISIONS.md` untouched.
+
+### Status of Unit A (T01 Fixes) & Unit B (Slices 8–10)
+- **Unit A (`slice/T01-fixes`, bundle `/Users/k.sathvik/t01-handover/t01-fixes/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - `services/auth/authsvc/problems.py` & `core_client.py`: added `AUTH_UNAVAILABLE` (`"Temporarily unavailable. Try again shortly."`) and `problem_body(...)`; unified error handling across both `client is not None` and `client=None` paths mapping `(httpx.HTTPError, httpx.InvalidURL)`, upstream `>= 500`, and non-JSON/non-dict responses to `(503, problem_body(..., 503, "AUTH_UNAVAILABLE"), rid)` with sanitized warning logs only (zero token/URL/HTML leakage, never `500`).
+  - `.gitleaksignore` & `services/core/core/internal.py`: removed redundant `a9b5cdb` `.gitleaksignore` entry (`test_idempotency.py` uses `"test-idempotency-key-0001"`), added `# shortcut:` comment above `ServiceCheckView`, and added `D03` in `docs/TECH-DEBT.md`.
+  - **Local evidence (`development evidence only`):** `services/auth` **68/68** `pytest` (13/13 in `test_core_client.py`, real `127.0.0.1` `client=None` + negative no-leak tests), `services/core` **44/44** `pytest` (6/6 in `test_internal.py`), `ruff`, `format`, `mypy`, `pip-audit --strict` clean; `check_repo.py` 5/5; `unittest` 12/12.
+- **Unit B — Slice 8 (`slice/T01-slice8`, bundle `/Users/k.sathvik/t01-handover/slice-8/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - `infra/compose/verify.py` & `scripts/test_compose_verify.py`: added `parse_mem_mib()`, `evaluate_memory_budget()` (`<= 4096.0 MiB`, `RestartCount == 0`, `OOMKilled is False`), all-service `RestartCount`/`OOMKilled` checks in `check_stack()`, and `measure_memory("idle" | "after light load")` scoped strictly to `docker compose -p isolutions ps -q` container IDs.
+  - **Local evidence (`development evidence only`):** `python3 -m unittest discover -s scripts -v` **22/22** passed (10 new positive/negative tests in `test_compose_verify.py`), `ruff check/format` on `verify.py` clean, `py_compile` clean, 6/6 Compose profile configs clean, `memory_pressure -Q` 36% free.
+- **Unit B — Slice 9 (`slice/T01-slice9`, bundle `/Users/k.sathvik/t01-handover/slice-9/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - `.github/workflows/python.yml`: pinned `postgres:17.11`, `valkey/valkey:9.2.2` (`--health-cmd "valkey-cli ping"`), and `VALKEY_BROKER_URL` matching `aisync/config.py`.
+  - `.github/workflows/docker.yml` & `scripts/test_dockerfile_guard.sh`: added Trivy `CRITICAL,HIGH` scan (`aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0`), hardened container startup smoke check (`--read-only --cap-drop ALL --security-opt no-new-privileges`, `GET /healthz` 200, `docker stop` exit 0), and once-per-workflow negative import-guard test.
+  - `services/{core,auth,ai-sync}/tests/test_graceful_drain.py`: positive (~0.4s in-flight HTTP `200`) and negative (post-`SIGTERM` connection refused/closed, no `SIGKILL`) drain tests using test-only handlers under real `gunicorn` / `uvicorn`.
+  - **Local evidence (`development evidence only`):** `services/core` **45/45**, `services/auth` **69/69**, `services/ai-sync` **84/84** `pytest` (plus 30/30 drain repeatability); `ruff`, `format`, `mypy`, `pip-audit --strict` clean; `bash scripts/test_dockerfile_guard.sh` failed non-zero (`rc=1`, `ModuleNotFoundError: No module named 'packaging'`) as expected; `check_repo.py` 5/5; `unittest` 22/22.
+- **Unit B — Slice 10 (`slice/T01-slice10`, bundle `/Users/k.sathvik/t01-handover/slice-10/`):** **Done locally (`development evidence only`; self-review, not independent).**
+  - Updated `docs/PROGRESS.md`, `HANDOFF.md`, `docs/LEARNING.md` (Slice 8 & 9 concepts added as `taught` with check questions, never `checked`), `docs/DATA-FLOWS.md` (F-05 `auth` -> `core` + `503 AUTH_UNAVAILABLE`, F-06 `aisync` durable idempotency), `docs/PRODUCTION-PATTERNS.md`, `docs/SERVICE-INTEGRATION.md`, and `docs/TECH-DEBT.md` (`D02` updated, `D03` verified consistent, T00.2 spike rows kept open until T04).
+- **Independent Unit C (`task/T02`) & Unit D (`task/T03`) branches:** Branched independently from `origin/feat/T01-local-foundation` (`a9b5cdb`); not part of `slice/T01-slice10` (see `/Users/k.sathvik/t01-handover/LATEST.md` for combined status).
+
+### `CI NOT RUN (local only)` / not run locally
+- **Hosted GitHub Actions (`CI NOT RUN (local only)` — no remote push performed):**
+  - `python.yml` (`postgres:17.11` + `valkey/valkey:9.2.2` matrix checks & migrations)
+  - `docker.yml` (`amd64` builds, CI startup smoke check, Trivy `CRITICAL,HIGH` image scan, `Compose foundation (CI amd64)` running `infra/compose/verify.py` including live `docker stats` at idle & light load and Valkey 9.2.2 + Celery 5.7.0 acceptance)
+  - `security.yml` (`gitleaks` full-history `fetch-depth: 0` scan; `gitleaks` CLI absent locally)
+  - `auth-contract.yml` (87-test dual-Django suite; `valkey-server` binary absent locally)
+  - `actionlint` (absent locally; workflow YAML syntax & 40-char SHAs verified via `PyYAML` + `scripts/check_repo.py`)
+- Valkey remains **CONDITIONAL (D2)** until `Compose foundation (CI amd64)` runs and passes in CI on the pushed head.
+
+### Open questions for Claude
+1. **Unit A (`a9b5cdb` history & `gitleaks`):** Now that `.gitleaksignore` no longer ignores `a9b5cdb:services/ai-sync/tests/test_idempotency.py:22`, confirm whether Sathvik should squash `a9b5cdb` + `932c00f` before merging PR #6 into `main` so `security.yml` (`fetch-depth: 0`) stays green.
+2. **Unit A (`core_client.py`):** Confirm `check_core_service` returning `(503, problem_body(request_id, 503, "AUTH_UNAVAILABLE"), ...)` on `httpx`/JSON/`5xx` errors matches the intended T01/T04 client boundary.
+3. **Slice 8 (`verify.py`):** Confirm `MEMORY_BUDGET_MIB = 4096.0` and measuring `measure_memory("idle")` + `measure_memory("after light load")` before `check_proxy_outage()` matches the intended CI `amd64` memory gate.
+4. **Slice 9 (`docker.yml` & `uvicorn` drain):** Confirm `aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0` (`CRITICAL,HIGH`, `ignore-unfixed: true`, `exit-code: "1"`, `permissions: {contents: read}`) and `test_graceful_drain.py` accepting `returncode in (0, -signal.SIGTERM)` (for child `uvicorn 0.58.0` after `lifespan.shutdown()`) are acceptable.
+
+### Exact next action for Claude
+1. Review `/Users/k.sathvik/t01-handover/{t01-fixes,slice-8,slice-9,slice-10}/STATUS.md`, `patches/`, and `checks/`.
+2. With Sathvik's approval (and squash decision on `a9b5cdb`), fast-forward/push `slice/T01-slice10` to `feat/T01-local-foundation` to execute `python.yml`, `docker.yml` (Trivy + `Compose foundation (CI amd64)`), `security.yml`, and `auth-contract.yml`.
+3. Ask Sathvik the Slice 5–9 check questions in `docs/LEARNING.md` before marking any entry `checked`.
+
+## Earlier T01 checkpoint (Slice 7) — 18 Dec 2026, Gemini 4 Hydrogen -> Claude
+
+**Model:** Gemini 4 Hydrogen (Medium)
+**Handover bundle:** `/Users/k.sathvik/t01-handover/slice-7/` (also `LATEST.md` in `/Users/k.sathvik/t01-handover/`)
+
+### Status of assigned slices
+- **A (Slice 5 verification):** **Done.** Verified `66a4abf` and `7777a6b` against all Slice 5 acceptance criteria. All 14/14 CI checks passed on `7777a6b`, including `Compose foundation (CI amd64)` ([run 50161999328](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50161999328/job/154687218802)). No gaps found.
+- **B (Slice 6, auth → core service credential):** **Done (self-review, not independent; awaiting Claude review).**
+  - Commits pushed to `feat/T01-local-foundation`: `fb7c0c2` (`feat(T01): add auth-to-core service credential and internal check`), `5ac8cc1` (`fix(T01): run Slice 6 auth probe via launch.py for secret env`).
+  - **CI amd64 evidence (`5ac8cc1`):** 14/14 checks passed on PR #6, including `Compose foundation (CI amd64)` ([run 50166619823](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50166619823/job/154703411288)), proving `auth` → `core` `GET /internal/v1/service-check` with `X-Service-Token` and `X-Request-ID` propagation, `401 SERVICE_UNAUTHORIZED` on missing/wrong token, and `404 NOT_FOUND` via Nginx `18000`.
+- **C (Slice 7, Valkey/Celery acceptance & durable idempotency):** **Implemented locally on `slice/T01-slice7` (awaiting Claude review; CI NOT RUN local only).**
+  - Earlier commit `a9b5cdb` was pushed to `feat/T01-local-foundation` before the local-only handover rule; CI on `a9b5cdb` had 12/14 pass and 2 fail (`infra/compose.yaml` YAML parse error in `worker`/`proxy` `depends_on`, and Gitleaks entropy alert on `services/ai-sync/tests/test_idempotency.py:22`).
+  - Local branch `slice/T01-slice7` (based on `origin/feat/T01-local-foundation` at `a9b5cdb`) fixes both issues, adds `ai` to `postgres`/`bootstrap` profiles, and updates docs.
+  - **Development evidence only (local arm64, `slice/T01-slice7`):** `services/ai-sync` `ruff check .` passed; `ruff format --check .` (20 files) passed; `mypy .` (19 files) passed; `pytest` **83/83 passed**; `pip-audit --strict` passed; all 6 `docker compose config -q` profiles passed; `scripts/check_repo.py` 5/5 and `scripts` 12/12 passed.
+  - **NOT RUN:** Live `Compose foundation (CI amd64)` run of `slice/T01-slice7` (no push per local handover rule). Live PostgreSQL idempotency integration and live Valkey 9.2.2 + Celery 5.7.0 acceptance (`verify.py`) remain `NOT RUN` until `slice/T01-slice7` is pushed and run in CI. Valkey stays **CONDITIONAL (D2)**.
+
+### Questions for Claude
+1. **Slice 6:** Does `core/internal.py` (`InternalView` with `ServiceCredential` using `hmac.compare_digest` on `X-Service-Token` and per-view `handle_exception` returning `problem+json` `401 SERVICE_UNAUTHORIZED`) match the intended T01/T04 boundary without prematurely wiring global DRF exception handling?
+2. **Slice 7:** Does `aisync.idempotency_claims` (`PRIMARY KEY (tenant_id, task_name, idempotency_key)`) + `aisync.mock_effects` committed in one `psycopg` transaction (`ON CONFLICT DO NOTHING RETURNING`) satisfy the durable, tenant-aware idempotency requirement, and is `aisync-migrate` in `infra/compose.yaml` acceptable as the T01 schema-init step before Alembic/Django models?
+3. **Gitleaks:** `a9b5cdb` is in `origin/feat/T01-local-foundation` history with `valid-key-12345678` on line 22 of `test_idempotency.py`. Confirm `.gitleaksignore` entry for that synthetic test string is acceptable (or if Sathvik prefers squashing `a9b5cdb` before merge).
+
+### Exact next action for Claude
+1. Review `/Users/k.sathvik/t01-handover/slice-7/STATUS.md`, `patches/`, and `checks/`.
+2. Review Slice 6 (`5ac8cc1`) and Slice 7 (`slice/T01-slice7`) security & design questions above.
+3. With Sathvik's approval, apply/push `slice/T01-slice7` to `feat/T01-local-foundation` to run `Compose foundation (CI amd64)` for Slice 7 Valkey 9.2.2 + Celery 5.7.0 acceptance, then proceed to Slice 8 (`docker stats` / memory) if accepted.
+
+## Earlier T01 checkpoint — 18 Dec 2026, Codex -> Claude
+
+**Branch and PR.** `feat/T01-local-foundation` tracks `origin/feat/T01-local-foundation`.
+Implementation commit `66a4abf` contains Compose, bootstrap, secrets, Nginx and runtime
+acceptance checks. At checkpoint preparation the branch was ahead one, with only
+HANDOFF, PROGRESS and LEARNING modified, no untracked files. The user authorized this
+separate checkpoint commit and an explicit push of the pair to draft PR #6.
+
+**Done.** Slices 1–4 and Slice 5 implementation. Decision 46 permits only Nginx
+on both networks. **Pending.** Actual full-stack CI amd64 acceptance of Slice 5.
+`git show --stat 66a4abf` lists the 13 implementation, CI and architecture files.
+
+**CI amd64 evidence.** `gh pr checks 6` returned 13 passes, zero failures and zero
+skips on the prior head `3b6178d` (image builds, Python, security, migration, workflow and
+repository checks). See [PR checks](https://github.com/Sathvik1533/isolutions-textile-erp/pull/6/checks).
+New Compose job and live acceptance: NOT RUN when this checkpoint was prepared.
+
+**Development evidence only.** These checks passed:
+- `for profile in core auth ai cache session full; do docker compose -f infra/compose.yaml --profile "$profile" config -q || exit 1; done`
+- `sh -n infra/compose/bootstrap.sh && sh -n infra/compose/init-secrets.sh && sh -n infra/compose/valkey.sh`
+- `python3 -m py_compile infra/compose/launch.py infra/compose/verify.py`
+- `python3 scripts/check_repo.py` (5 checks), `python3 -m unittest discover -s scripts` (12 tests), `git diff --check`.
+- Fixture smoke: ran `sh <temporary-directory>/compose/init-secrets.sh` twice in
+  a disposable copy. Verified 12 distinct files, 0700 parent, and expected refusal
+  on the second invocation with contents preserved. No credentials created in the checkout.
+- `docker buildx imagetools inspect postgres:17.11` and
+  `docker buildx imagetools inspect valkey/valkey:9.2.2` supplied the index digests in Compose.
+- `docker buildx imagetools inspect nginx:stable-alpine` yielded the multi-platform index pinned in Compose.
+- `memory_pressure` and `vm_stat` before/after the proxy-only run. Reported free percentage 32%/36%.
+  With `COMPOSE_FILE=infra/compose.yaml COMPOSE_PROFILES=full` exported:
+  `docker compose -p isolutions up --no-deps --no-build -d proxy`,
+  `docker compose -p isolutions exec -T proxy nginx -t`. A Python smoke invoked
+  `verify.probe` on each port 18000–18002 for GET /internal/v1/sessions/introspect (404),
+  POST /readyz (405) and GET /readyz (503 with upstream absent). All nine passed including
+  request ID, content type and body checks.
+- `docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' isolutions-proxy-1`:
+  2.621 MiB / 48 MiB on arm64, upstreams absent. This is one sample.
+  `docker compose -p isolutions down` completed. No project containers remain.
+  Docker retained the project volumes isolutions_pgdata and isolutions_brokerdata.
+- `services/core/.venv/bin/ruff check infra/compose/*.py` and
+  `services/core/.venv/bin/ruff format --check infra/compose/*.py` passed after correcting
+  an import order, an implicit subprocess check argument and Python formatting.
+- NOT RUN: local full stack, image builds, service unit suites, local actionlint.
+  At checkpoint preparation the new Compose job had not run. No existing host database was used.
+
+**Exact next action.** Push the approved pair if still local, otherwise read
+`gh pr checks 6` for the published head and inspect actual failed job logs.
+Record CI measurements and any corrections. Further commits and pushes require approval.
+The CI job checks backend egress, private auth-to-core probe ID propagation, secret mounts,
+DB grants, Valkey policies, worker health, upstream loss, proxy memory and startup.
+The transport probe uses the existing readiness endpoint; credential verification is Slice 6.
+Proxy access logs omit paths, queries and headers. Raw Nginx request diagnostics are suppressed
+to keep sensitive inputs out of logs. Physical-device LAN access is T03, controlled AI egress M6.
+Preserve this worktree. Keep draft PR #6 open. Ask separately before each commit
+and each push. The sole permitted push command is
+`git push -u origin HEAD:feat/T01-local-foundation`. Commit the checkpoint separately.
+
+**Remaining plan.** Complete all criteria in the approved Slice 5 plan in Claude's
+checkpoint immediately below, including CI runtime probes, resource and hardening
+settings, least-privilege grants, persistence policies and secret exposure checks.
+Decision 46 is the approved network exception. Slice 6 service calls, slice 7 broker reliability, slice
+8 measurements, slice 9 security/CI and slice 10 documentation remain future work.
+Image scanning, durable task idempotency, conditional D2 and spike lint debt remain open.
+Two new learning questions await answers in LEARNING.md.
+
+## Latest T01 checkpoint — 18 Dec 2026, Claude → Codex (read first)
+
+**Claude's usage window is ending. Codex continues the SAME T01 task on the SAME branch. Do not recreate the branch, redo slices 1–4, or restart planning. Do not merge PR #6.**
+
+### State (verify with git; trust git over this text)
+- **Branch** `feat/T01-local-foundation`, upstream `origin/feat/T01-local-foundation` (never main; push only with `git push -u origin HEAD:feat/T01-local-foundation`). `origin/main` is unchanged at `b3f077f`.
+- **Commits on the branch (oldest first):** `78ce299` slice 1 env template · `5f858e5` decision #41 · `0d136d7` core skeleton · `5715872` core image · `11aa879` slice 2 docs · `379994a` fake-key test fix · `becbcba` decisions #42–44 · `d3712b5` auth skeleton · `bf2c1d6` auth image · `fd9b9e9` CI-first rule · `3226963` slice 3 docs · `0561174` CI-contract fixes · `e6dc69a` Gitleaks false positive · `bc27d6d` ai-sync skeleton · `3c66187` ai-sync image · `17623f9` group + import-guard Dockerfile fix · **the commit that contains this checkpoint** (docs, see `git log -1`).
+- **Working tree:** clean after the handoff commit (nothing untracked that matters; `.venv`, caches and local images are git-ignored or outside the repo).
+- **Draft PR #6** (`feat/T01-local-foundation` → `main`): open, **draft, do not merge**. CI evidence (CI amd64): first run on `3226963` failed 4 of 11 checks (core and auth lint/tests, Django migrations, Gitleaks), all caused by our code/config and fixed in `0561174` and `e6dc69a`; the second run on `e6dc69a` passed **all 11**. The slice 4 commits `bc27d6d`, `3c66187`, `17623f9` and the handoff commit `0761c21` were pushed afterwards: **CI amd64 evidence, all 13 checks passed on `0761c21`** (lint/format/types/tests and pip-audit for core, auth and the new ai-sync job; the three amd64 image builds; Django migrations; Gitleaks; dependency review; actionlint; repo hygiene; both `detect` jobs). Passing CI here means build and unit-level checks only: containers are not started in CI, there is no image vulnerability scan, and nothing has run against a real Valkey. The next CI result is what `gh pr checks 6` shows after the commit that records this line.
+- **Ponytail "failed" indicators:** Ponytail stores no test results (only its mode, `full`). The only failures that existed were the first PR run above; they are fixed and superseded by the all-green second run. Nothing else is failing as far as actual results go.
+
+### Completed (T01 slices 1–4)
+1. `.env.example` per service (three Valkey roles, per-service DB roles, per-caller service tokens, auth lifetimes, signing key as a file path).
+2. `services/core` Django 6.1.4 + DRF: fail-fast config, `/healthz` `/readyz`, JSON logs + request ID, problem+json, deny-by-default, hardened image, preload verified fork-safe.
+3. `services/auth` FastAPI: bounded config (lifetimes cannot be widened), Ed25519 key loading that fails closed, async pool, probes, logs, errors, hardened image. No login (T04).
+4. `services/ai-sync` FastAPI + Celery foundation: mock AI only (live refused), JSON-only, no result backend, late ack, visibility-timeout invariant, capped jittered retry policy, idempotency-key validation, one mock task, API and worker roles in one image. No LLM libraries, no signing key, no session-Valkey access (tests enforce).
+5. Decisions #41–#45 in DECISIONS.md. CI fixes: mypy on tests, `pytest-cov`, CI env for Django, `.gitleaksignore` (one reviewed false positive).
+
+### Tests (actual results)
+| Where | Result |
+|---|---|
+| Local, development evidence only (arm64) | core 36/36 (98% cov); auth 53/53 (97%); ai-sync 65/65 (99%), also with DeprecationWarning as error; ruff, format, mypy strict clean; `pip-audit --strict` clean for all three; repo hygiene 5/5, 12 script tests |
+| Local container smoke (development only) | core, auth, ai-sync API and ai-sync worker started hardened (`--read-only --cap-drop ALL --memory 256m`); probes, outage and recovery, refusals, graceful stop measured; numbers are in PROGRESS |
+| CI amd64 | 11/11 green on `e6dc69a`; 13/13 green on `0761c21` (adds the ai-sync job and image build), covering build and unit-level checks only |
+| Skipped / NOT RUN | everything listed under "Remaining acceptance" below |
+
+### Remaining acceptance (do not drop, weaken or postpone; CI-first per DECISIONS #45)
+- Compose stack and per-service health ordering (slice 5).
+- auth → core container-to-container call with service credential and request-ID propagation (slice 6).
+- **Valkey 9.2.2 + Celery 5.7.0 on a real broker in CI amd64** (slice 7): task run, retry with backoff, retry exhaustion, ETA/countdown, late-ack redelivery, worker `kill -9` recovery, broker restart, duplicate-processing safety with a **durable, tenant-aware idempotency claim in PostgreSQL** committed atomically with the business effect. Valkey stays **conditional (D2)** until all pass.
+- Per-container `docker stats` at idle and light load (CI), plus host `memory_pressure` if run locally (slice 8).
+- CI: pin `postgres:17.11` and `valkey/valkey:9.2.2` (python.yml still has `postgres:17` and `redis:7`), Compose integration job (amd64), container image vulnerability scan (fail on fixable high/critical), amd64 image builds, the 87-test auth regression suite (`tests/spikes/auth-contract`, both Django versions), in-flight request drain test on SIGTERM (slice 9).
+- **Negative evidence for the build-time import guard** (Dockerfiles): show a build FAILS when a runtime dependency is missing (e.g. build a throwaway variant without `packaging`), and add a container **start-up** smoke check in CI, not only an image build.
+- Docs: LEARNING, PROGRESS, HANDOFF, DATA-FLOWS (slice 10). Also the three T01 lint rows in TECH-DEBT concern spike code (I001 ×2, RUF012 ×7, mypy var-annotated); close them when that code is moved or linted.
+- Do **not** treat 99% coverage as production-readiness proof. Never report skipped CI as passed.
+
+### Known limitations and outstanding security checks
+- No image vulnerability scan has run. No amd64 build of the new images has been observed except the CI builds of core and auth.
+- In-flight drain on shutdown untested (no slow endpoint). Hung-database timeout path measured only as refused-connection locally (the 3 s ceiling is unit-tested).
+- `DATABASE_URL` and broker URLs are visible through `docker inspect`; file-based secrets are a slice 5 item. psycopg pool warnings print the database host and port (no password); library loggers need control.
+- `/readyz` of ai-sync checks only the broker; add PostgreSQL when it owns a table (slice 7). `AISYNC_DB_APP_PASSWORD` is unused until then. Worker has no readiness probe yet (slice 5 healthcheck).
+- DRF problem+json handler and token verification arrive with identity in T04. No business table exists, by design (DECISIONS #43, #44).
+- Learning: Sathvik's slice 2, 3 and 4 checkpoint answers are recorded in LEARNING.md; both slice 4 answers were correct. Nothing is marked checked without his answer.
+
+### Approved Slice 5 plan (NOT started; one slice at a time; teach each file before changing it; ask before each commit and push)
+**Compose** (`infra/compose.yaml`, project name `isolutions`, prefixed names): PostgreSQL **17.11**; **three** Valkey **9.2.2** instances (cache `allkeys-lru`; broker and session `noeviction` with AOF; a password each); services core, auth, ai-sync (api) and one Celery worker; an **internal** network only. **Acceptance:** no database or Valkey ports published to the host; HTTP ports only on `127.0.0.1`, high ports (18000, 18001, 18002); `depends_on: condition: service_healthy` using `/readyz`; per-container `mem_limit`/`cpus` and `pids_limit`; `cap_drop: ALL`, `no-new-privileges`, `read_only` with tmpfs where needed; `stop_grace_period` above the services' graceful timeouts (core 25 s, auth and ai-sync 20 s, so 40 s); least-privilege DB roles created by a bootstrap step (separate app and migrator roles per service, `auth` schema owned by auth, exactly one service migrates a table); **file-based secrets** (Compose secrets) for DB and Valkey passwords and the Ed25519 key, so nothing sensitive shows in `docker inspect`; each container gets an explicit variable allow-list (never `env_file: .env`); profiles so only needed services start; a worker healthcheck. Light local runs only (memory_pressure first, one image build at a time, hard memory caps, then `docker compose -p isolutions down`, never `-v`, never prune); the full-stack run is a CI job.
+Never touch the user's Homebrew PostgreSQL (5432) and Redis (6379), or other Docker projects (two stopped `razorpay-ai-finance-controller` containers, volumes `n8n_data` and others).
+
+### Exact next permitted action for Codex
+1. `git fetch && git status -sb` (expect clean, on `feat/T01-local-foundation`, up to date with its upstream); read this section; run `gh pr checks 6`.
+2. If any check is red, diagnose from the real log, fix with a small commit, ask Sathvik before committing and pushing.
+3. Report the CI result to Sathvik and **ask for approval to start Slice 5**. Do not start it, merge PR #6, or open other PRs without his approval.
+4. Execution rules still apply: CI-first (DECISIONS #45), teach incrementally, no paid features, no deployment, Docker Resource Saver is enabled.
+
+## Earlier takeover checkpoint — 18 Dec 2026, Codex → Claude
 
 Read this section before resuming older plans. T00.2 is complete. Do not rerun its implementation or recreate the repo.
 
@@ -10,7 +229,7 @@ Read this section before resuming older plans. T00.2 is complete. Do not rerun i
 - **Do not touch** — The user's Homebrew PostgreSQL 17 (host port 5432) and Redis (6379) are running and are not ours. Docker holds unrelated pre-existing resources from other projects (2 stopped containers, several images, 3 volumes, 1 custom network). T01 uses the Compose project name `isolutions`, prefixes its own names, publishes **no database or Valkey ports to the host** (internal network only; HTTP ports bound to 127.0.0.1 on high ports), and never runs `docker system prune` or `compose down -v` outside its own project.
 - **Host memory pressure at baseline** — The Mac has 8 GB RAM. macOS already had about 12.5 GB of swap in use with ~800 MB free, and the largest users were Chrome (~1.7 GB) and VS Code (~1 GB). Run `memory_pressure` and `vm_stat` before and after every measurement, close heavy apps first, and treat timing results as noisy. Container memory numbers (`docker stats`) are valid for the 4 GB development budget only. They are not Azure evidence (that is T32).
 - **Gate before T01: CLEARED 18 Dec 2026.** Sathvik stated that I solutions.Aiii qualifies for Docker Desktop Personal under its small-business free-use terms (owner statement, not verified by Claude). Colima is no longer needed.
-- **Working rules confirmed by Sathvik, 18 Dec 2026** — (a) Resource Saver should be enabled if available; verifying it is **not** a blocker. (b) Mac memory: check `memory_pressure` before heavy operations; record baseline and peak; do not run unneeded services at once (Homebrew PostgreSQL and Redis stay running and untouched); build images one at a time if needed; watch container limits and OOM kills; label each failure as an **application defect** or **local resource exhaustion** with evidence. Never weaken an acceptance criterion or change the architecture because of local hardware limits: record the limit and, if needed, rerun on CI (amd64) or ask. (c) A missing hosted CodeRabbit review does **not** block work when the alternative review (`/review-pr` or equivalent) and the required CI checks pass. Paid CodeRabbit features, Autofix, repairs and merge automation stay disabled.
+- **Working rules confirmed by Sathvik, 18 Dec 2026** — (a) Resource Saver: **enabled**, owner confirmed 18 Dec 2026. (b) Mac memory: check `memory_pressure` before heavy operations; record baseline and peak; do not run unneeded services at once (Homebrew PostgreSQL and Redis stay running and untouched); build images one at a time if needed; watch container limits and OOM kills; label each failure as an **application defect** or **local resource exhaustion** with evidence. Never weaken an acceptance criterion or change the architecture because of local hardware limits: record the limit and, if needed, rerun on CI (amd64) or ask. (c) A missing hosted CodeRabbit review does **not** block work when the alternative review (`/review-pr` or equivalent) and the required CI checks pass. Paid CodeRabbit features, Autofix, repairs and merge automation stay disabled.
 - **Completed security** — R10 authoritative Auth/PostgreSQL verification on every protected request; unknown status → 503. R8 zero grace, strict refresh rotation and reuse revocation. D13/D14 approved. Both Django versions passed 87/87 in normal and deprecation-error modes on main. Test links and measured latency are in PROGRESS and AUTH-ARCHITECTURE.
 - **Outstanding scope** — M0 remains open for T27 evidence. D6 and D12 pending Mama, non-blocking for backend foundation. T01 has NOT started. T03 owns themes, T04 owns mobile login and real single-flight/storage behavior. ERP integration, networking, isolation and load evidence stay in assigned tasks.
 - **Latest CodeRabbit direction** — user switched from ERP-only configuration to one reusable public central policy for all repositories. Published https://github.com/Sathvik1533/coderabbit at `9453b07`. Local clone is `/Users/k.sathvik/coderabbit-global`. V2 policy validated. Its DEVELOPER-SETUP.md is local and uncommitted.

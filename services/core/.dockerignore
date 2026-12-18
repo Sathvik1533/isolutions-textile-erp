@@ -1,0 +1,9 @@
+.venv
+tests
+conftest.py
+**/__pycache__
+.ruff_cache
+.mypy_cache
+.pytest_cache
+.env*
+README.md
