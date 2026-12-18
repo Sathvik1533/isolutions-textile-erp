@@ -1,7 +1,8 @@
-import React, { forwardRef, useState } from 'react';
+import React, { forwardRef, useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { Eye, EyeOff } from 'lucide-react-native';
+import { AlertCircle, Eye, EyeOff, X } from 'lucide-react-native';
 
+import { triggerLightHaptic } from '@/theme/haptics';
 import { useTheme } from '@/theme/ThemeContext';
 
 export type TextFieldRef = React.ComponentRef<typeof TextInput>;
@@ -14,9 +15,13 @@ export interface TextFieldProps extends Omit<
   readonly value: string;
   readonly onChangeText: (text: string) => void;
   readonly error?: string;
-  readonly leadingIcon?: React.ReactNode;
+  readonly leadingIcon?: React.ReactNode | ((color: string) => React.ReactNode);
   readonly isPassword?: boolean;
+  readonly clearable?: boolean;
+  readonly clearTestID?: string;
   readonly testID?: string;
+  readonly fieldTestID?: string;
+  readonly helperTestID?: string;
   readonly toggleTestID?: string;
 }
 
@@ -28,29 +33,49 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
     error,
     leadingIcon,
     isPassword = false,
+    clearable = false,
+    clearTestID,
     editable = true,
     testID,
+    fieldTestID,
+    helperTestID,
     toggleTestID,
     ...rest
   },
-  ref,
+  forwardedRef,
 ) {
   const { palette, tokens, minTouchTarget } = useTheme();
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const localInputRef = useRef<TextFieldRef | null>(null);
+
+  const setInputRef = useCallback(
+    (node: TextFieldRef | null) => {
+      localInputRef.current = node;
+      if (typeof forwardedRef === 'function') {
+        forwardedRef(node);
+      } else if (forwardedRef) {
+        (forwardedRef as React.MutableRefObject<TextFieldRef | null>).current = node;
+      }
+    },
+    [forwardedRef],
+  );
 
   const hasError = Boolean(error);
-  const activeBorderColor = hasError
-    ? palette.danger
-    : focused
-      ? palette.borderFocus
-      : palette.border;
+  const activeBorderColor = hasError ? palette.danger : focused ? palette.accent : palette.border;
+  const activeIconColor = hasError ? palette.danger : focused ? palette.accent : palette.textMuted;
 
   const borderWidth =
     focused || hasError ? tokens.layout.focusBorderWidth : tokens.layout.borderWidth;
 
+  const showClear = clearable && value.length > 0 && editable;
+  const hasTrailingControl = isPassword || showClear;
+
+  const resolvedLeadingIcon =
+    typeof leadingIcon === 'function' ? leadingIcon(activeIconColor) : leadingIcon;
+
   return (
-    <View style={{ gap: tokens.spacing.xs }}>
+    <View>
       <Text
         style={{
           color: palette.text,
@@ -58,11 +83,13 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           lineHeight: tokens.typography.bodyStrong.lineHeight,
           fontWeight: tokens.typography.bodyStrong.fontWeight,
           marginLeft: tokens.spacing.xs,
+          marginBottom: tokens.spacing.xs,
         }}
       >
         {label}
       </Text>
       <View
+        testID={fieldTestID}
         style={[
           styles.fieldContainer,
           {
@@ -72,18 +99,16 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
             borderColor: activeBorderColor,
             borderWidth,
             paddingLeft: tokens.spacing.base,
-            paddingRight: isPassword ? tokens.spacing.xs : tokens.spacing.base,
-            shadowColor: palette.text,
-            shadowOpacity: tokens.elevation[1].shadowOpacity,
-            shadowRadius: tokens.elevation[1].shadowRadius,
-            shadowOffset: { width: 0, height: tokens.elevation[1].shadowOffsetY },
-            elevation: tokens.elevation[1].elevation,
+            paddingRight: hasTrailingControl ? tokens.spacing.xs : tokens.spacing.base,
+            elevation: tokens.elevation[0].elevation,
           },
         ]}
       >
-        {leadingIcon ? <View style={{ marginRight: tokens.spacing.md }}>{leadingIcon}</View> : null}
+        {resolvedLeadingIcon ? (
+          <View style={{ marginRight: tokens.spacing.md }}>{resolvedLeadingIcon}</View>
+        ) : null}
         <TextInput
-          ref={ref}
+          ref={setInputRef}
           testID={testID}
           value={value}
           onChangeText={onChangeText}
@@ -111,6 +136,27 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           ]}
           {...rest}
         />
+        {showClear ? (
+          <Pressable
+            testID={clearTestID}
+            accessibilityRole="button"
+            accessibilityLabel="Clear username"
+            hitSlop={tokens.spacing.xs}
+            onPress={() => {
+              onChangeText('');
+              localInputRef.current?.focus();
+            }}
+            style={{
+              minWidth: minTouchTarget,
+              minHeight: minTouchTarget,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: tokens.radius.pill,
+            }}
+          >
+            <X size={tokens.layout.iconSizeSm} color={palette.textMuted} />
+          </Pressable>
+        ) : null}
         {isPassword ? (
           <Pressable
             testID={toggleTestID ?? 'password-visibility-toggle'}
@@ -118,7 +164,10 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
             accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
             accessibilityHint="Toggles password text visibility"
             hitSlop={tokens.spacing.xs}
-            onPress={() => setPasswordVisible((prev) => !prev)}
+            onPress={() => {
+              void triggerLightHaptic();
+              setPasswordVisible((prev) => !prev);
+            }}
             style={{
               minWidth: minTouchTarget,
               minHeight: minTouchTarget,
@@ -135,21 +184,38 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           </Pressable>
         ) : null}
       </View>
-      {hasError ? (
-        <Text
-          accessibilityRole="alert"
-          accessibilityLiveRegion="polite"
-          style={{
-            color: palette.danger,
-            fontSize: tokens.typography.caption.fontSize,
-            lineHeight: tokens.typography.caption.lineHeight,
-            fontWeight: tokens.typography.bodyStrong.fontWeight,
+      <View
+        testID={helperTestID}
+        style={[
+          styles.helperRow,
+          {
+            height: tokens.layout.helperLineHeight,
+            marginTop: tokens.spacing.sm,
             marginLeft: tokens.spacing.xs,
-          }}
-        >
-          {error}
-        </Text>
-      ) : null}
+            gap: tokens.spacing.xs,
+          },
+        ]}
+      >
+        {hasError ? (
+          <>
+            <AlertCircle size={tokens.layout.iconSizeSm} color={palette.danger} />
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                color: palette.danger,
+                fontSize: tokens.typography.caption.fontSize,
+                lineHeight: tokens.typography.caption.lineHeight,
+                fontWeight: tokens.typography.bodyStrong.fontWeight,
+              }}
+            >
+              {error}
+            </Text>
+          </>
+        ) : null}
+      </View>
     </View>
   );
 });
@@ -162,5 +228,9 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingVertical: 0,
+  },
+  helperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 });

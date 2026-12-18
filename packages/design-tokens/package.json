@@ -2,7 +2,7 @@
   "name": "@isolutions/design-tokens",
   "version": "0.1.0",
   "private": true,
-  "description": "Candidate design tokens for I solutions.Aiii Textile ERP (unapproved pending O06)",
+  "description": "Candidate design tokens for iSolutions.aiii Textile ERP (unapproved pending O06)",
   "license": "UNLICENSED",
   "main": "src/index.ts",
   "types": "src/index.ts",

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { brand } from '@isolutions/design-tokens';
 
 import { useAuth } from '@/auth/AuthContext';
 import { createRequestId, parseProblemResponse, type MeProfile } from '@/auth/apiClient';
@@ -126,7 +127,7 @@ export default function HomeTabScreen() {
               fontWeight: tokens.typography.bodyStrong.fontWeight,
             }}
           >
-            I solutions.Aiii
+            {brand.name}
           </Text>
           <Text
             accessibilityRole="header"
