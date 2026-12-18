@@ -125,3 +125,49 @@ End with "Open questions" for the project owner.
 
 ## 8. Rules that keep this safe
 Public repository: invented data only, no names, emails or credentials. Real data enters only through the approved ingestion path after a privacy review (DECISIONS #50). The ERP developer does not alter the production schema or install triggers for us without a signed plan. Signing the contract approves the design only; it proves nothing works until the fixtures pass.
+
+## 9. Setting up the ERP developer's Claude once, so nobody explains it again
+Give the ERP developer this whole file. His Claude can read it directly. The goal is a **one-time setup** in his ERP project; after that, every new session starts already knowing the purpose and the rules, and he types one command.
+
+### 9.1 If he uses Claude Code (terminal or VS Code)
+1. Copy this whole kit into his ERP project as `erp-handoff/ERP-INTEGRATION-KIT.md`.
+2. Create `CLAUDE.md` in the ERP project root (Claude Code reads it at the start of every session):
+```markdown
+# iSolutions integration handoff (read this first, every session)
+We are documenting this ERP for a cloud and mobile integration. Read erp-handoff/ERP-INTEGRATION-KIT.md (sections 1, 1b, 2 and 7) before doing anything.
+Rules: never output real client data, names, phone numbers, real amounts, passwords or connection strings; use invented examples; write UNKNOWN instead of guessing; never change the ERP schema or code for this task; work read-only.
+Task: produce the handoff files listed in section 9.3 of the kit. If erp-handoff/ERP-FACTS.md already exists, read it, report which parts are missing, and continue from there. Ask the ERP developer one short question when a fact cannot be found in the project.
+Done means every file in 9.3 exists and every open question is listed in OPEN-QUESTIONS.md.
+```
+3. Create the command file `.claude/commands/erp-facts.md`:
+```markdown
+---
+description: Produce or continue the iSolutions ERP handoff files
+---
+Follow CLAUDE.md. Read erp-handoff/ERP-INTEGRATION-KIT.md sections 1b, 2 and 7. Check which files in erp-handoff/ already exist, tell me what is done and what is missing, then produce the next missing part. Write FILES, not chat text. Never include real data. End with the list of open questions for me.
+```
+4. From then on, each new session: open the project and type **`/erp-facts`**. Nothing else to explain.
+
+### 9.2 If he uses the Claude app on the web or desktop
+Create a Project named "iSolutions ERP handoff". Upload this kit file as Project knowledge. Paste the text of the `CLAUDE.md` above into the Project instructions. Every new chat inside that Project starts with the context; he types "Run the iSolutions handoff task" and continues. Ask Claude to produce each result as a downloadable `.md` file.
+
+### 9.3 What his Claude must produce (files, not chat text)
+Put everything in one folder, `erp-handoff/`:
+| File | Content |
+|---|---|
+| `ERP-FACTS.md` | The facts from section 7 (parts 1 to 3), one section per mobile feature from section 1b |
+| `schema/*.sql` | Structure only: `CREATE TABLE`, keys and relationships for the tables behind the first ten reports. No data |
+| `reports/` | The three real report definitions (`.sql` and `.ini`) with invented parameter values |
+| `samples/*.json` or `.csv` | Ten invented documents per main type, including one cancelled, one revised and the 534.25 metre five-piece example |
+| `OPEN-QUESTIONS.md` | Everything marked UNKNOWN, each with a short question for the owner |
+Markdown is the preferred format: our Claude can read, compare and extend it. If only chat text exists, paste it into a `.md` file. A PDF or Word file is acceptable only as a last resort.
+
+### 9.4 Before it leaves his machine, and where it goes
+1. The ERP developer reads every file once and removes anything real (names, amounts, credentials, connection strings). Claude helps, but a human checks.
+2. He sends the folder as a zip to Sathvik through a private channel (not a public place, not a long chat paste).
+3. **Keep the real structure out of the public repository.** This repository is public (DECISIONS #17). Real table names, reports and layouts are the client's business and should not be published. Put the folder somewhere private outside the repository (for example a private folder on Sathvik's Mac) until Sathvik decides to make the repository private. Only invented or derived examples (the canonical format, fixtures and the mapping rules in generic form) belong in the repository.
+4. Our Claude reads `ERP-FACTS.md`, writes the versioned mapping (T12) and the canonical fixtures, and lists back anything still unclear.
+
+### 9.5 If he needs a second session later
+Because `CLAUDE.md` and `/erp-facts` live in his project, a new session needs no explanation. The command reads what already exists in `erp-handoff/` and continues. If he changes his ERP later, he runs `/erp-facts` again and re-sends only what changed.
+
