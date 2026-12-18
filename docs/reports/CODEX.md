@@ -2,6 +2,24 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
+## CX2b First and 100th workload requests — WORKING
+
+- Branch `feat/CX2b-workload-timing` from `b72ca6a`, [approved brief](../briefs/CX2B.md). Model GPT-6.2 Sol. Estimate 2–3 hours including 15–25 minutes of CI. Draft PR and workload evidence pending.
+- Files `infra/compose/verify.py`, `services/ai-sync/tests/test_cold_start_metrics.py` and this report. No production service or client contract changes. The existing amd64 Compose job calls the verifier; full-stack development timings NOT RUN under the CI-first policy.
+- Rerun `python3.13 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`, `ruff check --config services/ai-sync/pyproject.toml --select B023 infra/compose/verify.py`, and the Compose CI workflow. Local 9 tests passed. Three tests failed against the missing implementation as the initial control. Ruff B023 and mypy passed. Full service-style lint for the legacy Compose file is outside this check.
+
+| Acceptance | Evidence |
+|---|---|
+| Auth, Core and ai-sync first/100th over 10 process restarts | Implemented; CI NOT RUN at this checkpoint. Uses T04 synthetic seed, same auth image in a private disposable container, real login and /me, and Celery mock enqueue-to-committed effect observed with 10 ms polling. |
+| Bounded failures and no latency thresholds | Explicit subprocess/health/effect deadlines, timing output validation and sanitized failures. CI fault controls for unhealthy service, failed seed and mid-sample kill remain NOT RUN. |
+| Production refusal before Docker/HTTP | Local test verifies no subprocess; script entry also validates APP_ENV. |
+| No secret, password or token in output | Credentials read only inside private Auth runner, token kept there across Core restart. Host command error test verifies discarded stdout and stderr. Actual CI log scan pending. |
+| B023 corrected | Local Ruff B023 passes; nine unittest checks pass. |
+| D11 wording | Readiness probes still measured separately. Once verified, request timings describe CI workloads only, with shared warm PostgreSQL/Valkey and no user-facing network or deployment target. |
+
+- Rate limiting remains active for synthetic CI traffic. The dedicated Auth process uses a one-second configured window at the usual request count, five calls per batch, then waits outside the timed span. The normal Compose Auth remains on its regular configuration. Auth issues the Core measurement token before the Core restart so the login identity lookup cannot warm Core. The series fails without printing data if the token expires. Missing seed, sustained 429 and expired-token live controls are pending.
+- Next: run draft CI, inspect actual results and logs, correct any verified issue on this branch, then hand it to Claude. CX6 has a separate worktree and no dependency on these timing results.
+
 ## CX2 / D11 measurement-status correction — READY FOR REVIEW
 - **Branch / PR:** feat/CX2-workload-status, [PR26](https://github.com/Sathvik1533/isolutions-textile-erp/pull/26) (DRAFT), base main856ff9e; implementation headb58eac1a0a20cb08c5dbecc601fc48c48f7ae6f7. Model GPT-6, Codex. Estimated10–15m including5–10m CI; about12m including roughly7m CI so far. D09 assessment estimate5–10m, actual about2m, no CI or image change.
 - **Files:** infra/compose/verify.py; this report. Correct the outdated claim that Auth has no workload endpoint, add the missing sample-list type, sort its import. No timing, security, retry, timeout or threshold behaviour changed.

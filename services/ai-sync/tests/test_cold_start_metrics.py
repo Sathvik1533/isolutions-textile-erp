@@ -7,7 +7,8 @@ from unittest import mock
 
 PATH = Path(__file__).resolve().parents[3] / "infra/compose/verify.py"
 SPEC = importlib.util.spec_from_file_location("compose_verify_cx2", PATH)
-assert SPEC is not None and SPEC.loader is not None
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Could not load Compose verifier")
 verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)
 
@@ -57,3 +58,30 @@ class ColdStartMetricsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkloadTimingTests(unittest.TestCase):
+    def test_private_runner_output_only_accepts_finite_timings(self):
+        self.assertEqual(verify.parse_workload_result(b"[1.0, 2.0]"), (1.0, 2.0))
+        for bad in (b'["sensitive marker", 2]', b"[NaN, 1]", b"[1, 2, 3]", b"[true, 0]", b"[-1, 2]"):
+            with self.subTest(value=bad), self.assertRaisesRegex(RuntimeError, "^Invalid workload timing output$"):
+                verify.parse_workload_result(bad)
+
+    def test_production_refuses_before_any_subprocess(self):
+        with (
+            mock.patch.dict("os.environ", {"APP_ENV": "production"}),
+            mock.patch.object(verify.subprocess, "run") as run,
+            self.assertRaisesRegex(RuntimeError, "local or ci"),
+        ):
+            verify.measure_workloads()
+        run.assert_not_called()
+
+    def test_private_runner_error_does_not_echo_output(self):
+        failure = verify.subprocess.CompletedProcess(
+            [], 1, stdout=b"hidden test response", stderr=b"hidden test exception"
+        )
+        with (
+            mock.patch.object(verify.subprocess, "run", return_value=failure),
+            self.assertRaisesRegex(RuntimeError, "^Auth workload benchmark failed$"),
+        ):
+            verify.run_workload_command("Auth", ["test"], timeout=2)
