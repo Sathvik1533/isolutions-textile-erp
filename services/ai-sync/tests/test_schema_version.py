@@ -16,11 +16,11 @@ def test_unmigrated_schema_is_refused():
 
 
 def test_current_schema_is_accepted():
-    with patch.object(db, "schema_revision", return_value="0003"):
+    with patch.object(db, "schema_revision", return_value="0004"):
         db.require_schema_head("unused")
 
 
-@pytest.mark.parametrize("revision", ["old", "unknown", "0001", "0002", "0003\n", "", "\u0661"])
+@pytest.mark.parametrize("revision", ["old", "unknown", "0001", "0002", "0003", "0004\n", "", "\u0661"])
 def test_any_unexpected_revision_is_refused(revision):
     with patch.object(db, "schema_revision", return_value=revision), pytest.raises(db.SchemaVersionError):
         db.require_schema_head("unused")
