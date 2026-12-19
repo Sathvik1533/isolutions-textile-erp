@@ -70,6 +70,17 @@ jobs:
           }
           trap cleanup EXIT
 
+          # Disposable PgBouncer compatibility fixture (CX5): a CLI tool, not an HTTP service, so there is no
+          # /healthz. Prove it starts hardened (non-root, read-only, no capabilities) and reports its version.
+          if [ "${{ matrix.dockerfile }}" = "infra/tenancy-spike/Dockerfile.pooler" ]; then
+            test -n "$(docker inspect -f '{{.Config.User}}' "ci-validate:${{ github.sha }}")"
+            out="$(docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+              "ci-validate:${{ github.sha }}" --version)"
+            echo "$out" | grep -q 'PgBouncer'
+            echo "${{ matrix.dockerfile }} smoke check: runs as non-root, ${out%%$'\n'*}"
+            exit 0
+          fi
+
           docker_args=(
             --name "$cid_name"
             --detach
