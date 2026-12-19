@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 
 namespace Connector.Tests;
@@ -38,7 +39,7 @@ public sealed class FakeErp : IAsyncDisposable
             }
         }
         var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture));
-        foreach (var batch in script.Split("\nGO\n"))
+        foreach (var batch in Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline))
         {
             await erp.ExecAsync(batch);
         }

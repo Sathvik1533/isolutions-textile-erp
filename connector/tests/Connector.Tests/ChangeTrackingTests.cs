@@ -50,7 +50,7 @@ public sealed class ChangeTrackingTests
         var deleted = changes.Single(e => e.EntityId == ids[2].ToString());
         Assert.Equal("master.delete", deleted.EventType);
         Assert.Equal(ids[2].ToString(), deleted.Payload!["PartyId"]!.GetValue<string>());
-        Assert.Null(deleted.Payload["Name"]);
+        Assert.Equal(["PartyId"], deleted.Payload.AsObject().Select(p => p.Key));  // a delete carries the key only
         var fresh = changes.Single(e => e.EntityId == added.ToString());
         Assert.Null(fresh.Payload!["CreditLimit"]);
         Assert.True(renamed.DocVersion > snapshot.Max(e => e.DocVersion));
