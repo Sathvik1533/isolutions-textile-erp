@@ -68,6 +68,22 @@ def expected_state(events: Sequence[SourceEvent]) -> dict[str, tuple[int, bool]]
     return state
 
 
+def expected_records(events: Sequence[SourceEvent], upto: int) -> list[CanonicalRecord]:
+    """Independent oracle for reconciliation: the source's mapped state as of position `upto`, sorted by key."""
+    mappers = {1: MapperV1(), 2: MapperV2()}
+    best: dict[tuple[str, str], CanonicalRecord] = {}
+    for event in events:
+        if event.position > upto:
+            break
+        record = mappers[event.schema_version].map(event)
+        if isinstance(record, Rejection):
+            continue
+        current = best.get((record.entity, record.record_key))
+        if current is None or record.version > current.version:
+            best[(record.entity, record.record_key)] = record
+    return [best[key] for key in sorted(best)]
+
+
 class MapperV1:
     source = SOURCE
     schema_version = 1
