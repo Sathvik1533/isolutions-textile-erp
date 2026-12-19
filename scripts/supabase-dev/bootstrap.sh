@@ -50,7 +50,10 @@ for service in core auth aisync; do
         pw=$(cat "$SECRETS_DIR/$role")
         # Escape single quotes in SQL literal (openssl hex has none, kept safe defensively).
         printf "SELECT format('CREATE ROLE %%I', '%s') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '%s') \\gexec\n" "$role" "$role"
-        printf "ALTER ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '%s';\n" "$role" "$pw"
+        # Supabase's `postgres` role is NOSUPERUSER, so it cannot alter SUPERUSER/REPLICATION/BYPASSRLS
+        # attributes; newly created roles already default to NOSUPERUSER NOREPLICATION NOBYPASSRLS.
+        printf "ALTER ROLE %s LOGIN NOCREATEDB NOCREATEROLE PASSWORD '%s';\n" "$role" "$pw"
+        printf "GRANT %s TO CURRENT_USER;\n" "$role"
         printf "GRANT CONNECT ON DATABASE \"%s\" TO %s;\n" "$DB_NAME" "$role"
         printf "ALTER ROLE %s IN DATABASE \"%s\" SET search_path TO %s;\n" "$role" "$DB_NAME" "$schema"
     done
