@@ -3,9 +3,9 @@
 ## CHECKPOINT 19 Dec 2026, evening (Claude, T06.2 session): READ THIS FIRST
 Git and GitHub win over this text.
 - **#51 T06.1 merged** (`7363c1a`). It also carried commit `e4a66a3` (TRUNCATE of a grant table moves epochs), pushed to that branch by the other Claude session; Claude merged it without reviewing it first (content checked afterwards: valid, has a negative control, CI was green). T06.2 rewrote that migration for the per-tenant layout.
-- **T06.2 built**, PR from `feat/T06.2-tenant-routing` (security boundary: merge needs Sathvik). Organization tables live only in each tenant's database, reached through that tenant's own role via `core/tenancy.py` (DECISIONS #73). Evidence and known limits in PROGRESS.
+- **T06.2 merged** as #53 (`6e1299a`, Sathvik approved, CI 15/15). Organization tables live only in each tenant's database, reached through that tenant's own role via `core/tenancy.py` (DECISIONS #73). Evidence and known limits in PROGRESS.
 - **Dev databases:** orgctx migrations 0001, 0003 and 0004 were rewritten in place (never deployed). An old local database may need `migrate orgctx zero` or a reset; tenant databases are created by the test fixtures, or by hand plus `migrate_tenants` with `TENANT_DB_SECRETS_DIR`.
-- **Next in Sathvik's plan:** M2 close-out table (check the mobile 15-minute idle logout test), then the T07 brief and tests.
+- **M2 close-out** is in `docs/M2-CLOSEOUT.md` (PR `chore/M2-closeout`). **Next:** the T07 brief and tests.
 
 ## CHECKPOINT 19 Dec 2026, later (Claude, T06.1 session)
 Git and GitHub win over this text. Main checkout is now clean on `main` (the old "uncommitted edits" warning below is obsolete: the leftovers were moved to a backup branch).
