@@ -196,7 +196,7 @@ Rules for every step:
 
 ### The first message to send him (steps 0 and 1 only)
 ```text
-Hi Jay. Please start with two small steps from section 10 of the kit (docs/ERP-INTEGRATION-KIT.md), nothing else yet.
+Hi. Please start with two small steps from section 10 of the kit (docs/ERP-INTEGRATION-KIT.md), nothing else yet.
 Step 0: set up your Claude once as described in section 9 and run /erp-facts. It should tell you what is missing.
 Step 1: write down in erp-handoff/ERP-FACTS.md, part 2 only: are your ids GUID or integer and can an integer id be reused or renumbered; your SQL Server versions and editions at the first clients; your rounding and tax rules (one page, checked by your accountant if you can); whether any approved report needs unposted drafts; and what posted, revised, cancelled and draft mean in your ERP. Invented examples only, no real client data, no passwords.
 Send me just that file when it is done (about 1 to 2 hours). I will reply the same day with the next step.
@@ -206,7 +206,7 @@ Send me just that file when it is done (about 1 to 2 hours). I will reply the sa
 ## 11. Keeping both sides in step while the ERP is still being built (change notices)
 **Why:** the desktop ERP is built in phases. We build the cloud and mobile side now against what is **BUILT** or **PROPOSED** in his specification, and replace the proposals with the real thing as each part is built. To avoid long catch-up conversations, his Claude writes a short **notice** every time something relevant changes, and we answer it the same way. Nothing real is ever in a notice.
 
-### 11.1 The skill for Jay's Claude (give him this once, like section 9)
+### 11.1 The skill for the Desktop ERP developer's Claude (give him this once, like section 9)
 Save as `.claude/commands/erp-notice.md` in the ERP repository. He runs `/erp-notice` after finishing a piece of work, and `/erp-notice ask <topic>` when the ERP side needs something from the cloud or mobile side.
 
 ```text
@@ -234,7 +234,7 @@ PASTE-READY MESSAGE (print this, filled in):
 | 2 | Claude | Reads it, checks the safety scan, classifies each item (BREAKING, ADDITIVE, INTERNAL) and lists what moves from PROPOSED to BUILT |
 | 3 | Claude | Updates the mapping and canonical contract only if the change is real (BUILT); bumps the contract version for BREAKING; regenerates fixtures; reconciliation per DECISIONS #66 |
 | 4 | Claude | Replies with a short answer: what we changed, what we still assume, and the next questions; the reply is a notice back in the same format |
-| 5 | Sathvik | Sends that reply to Jay. A breaking change that affects an approved screen or report goes to Mama first |
+| 5 | Sathvik | Sends that reply to the Desktop ERP developer. A breaking change that affects an approved screen or report goes to Mama first |
 
 ### 11.3 Rules
 - A mapping entry keeps a source status: `proposed`, `built` or `verified` (verified means regenerated from real exports and reconciled). Only `verified` may be described as working with the ERP.
@@ -250,7 +250,7 @@ The script is read-only, costs nothing (no AI call), stays silent when nothing r
 
 What stays manual on purpose: **sending**. The notice contains his real table structure, so he reads it once and sends it privately. Nothing leaves his machine by itself.
 
-**Install once** (Jay's Claude can do it for him; about 5 minutes):
+**Install once** (the Desktop ERP developer's Claude can do it; about 5 minutes):
 1. Save the script below as `erp-handoff/hooks/notice-check.js`.
 2. Add to `.claude/settings.json` (merge with what is there):
 ```json
