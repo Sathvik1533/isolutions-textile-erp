@@ -1,0 +1,42 @@
+{
+  "batch_id": "8c1f0a52-6a0e-8d4b-9b7e-3c2d1e0f4a5b",
+  "site_id": "site-demo-01",
+  "source_epoch": "3f2a9c0d6b1e4a7f8c5d2e9b0a1f3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+  "stream": "ct:Party",
+  "from": null,
+  "to": "ct:42",
+  "events": [
+    {
+      "event_id": "0b0f7e0e-0000-8000-8000-000000000001",
+      "site_id": "site-demo-01",
+      "source_epoch": "3f2a9c0d6b1e4a7f8c5d2e9b0a1f3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      "stream": "ct:Party",
+      "position": "snap:42",
+      "seq": null,
+      "entity_type": "Party",
+      "entity_id": "p-1",
+      "event_type": "master.upsert",
+      "doc_version": 42,
+      "schema_version": 1,
+      "occurred_at": null,
+      "payload": { "PartyId": "p-1", "Name": "Demo Mills", "IsActive": true },
+      "payload_error": null
+    },
+    {
+      "event_id": "0b0f7e0e-0000-8000-8000-000000000002",
+      "site_id": "site-demo-01",
+      "source_epoch": "3f2a9c0d6b1e4a7f8c5d2e9b0a1f3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      "stream": "ct:Party",
+      "position": "ct:42",
+      "seq": null,
+      "entity_type": "Party",
+      "entity_id": "p-2",
+      "event_type": "master.delete",
+      "doc_version": 42,
+      "schema_version": 1,
+      "occurred_at": null,
+      "payload": { "PartyId": "p-2" },
+      "payload_error": null
+    }
+  ]
+}
