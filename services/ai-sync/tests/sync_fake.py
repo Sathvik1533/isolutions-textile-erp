@@ -24,7 +24,7 @@ class FakeSource:
         return [e for e in self.events.get(tenant_id, []) if e.position > after][:limit]
 
 
-def make_stream(seed: int, documents: int = 40, bump_at: float = 2 / 3) -> list[SourceEvent]:
+def make_stream(seed: int, documents: int = 40) -> list[SourceEvent]:
     rng = random.Random(seed)
     events: list[SourceEvent] = []
     versions: dict[str, int] = {}
@@ -32,7 +32,7 @@ def make_stream(seed: int, documents: int = 40, bump_at: float = 2 / 3) -> list[
 
     def emit(key: str, version: int, op: str, amount: str, status: str, again: bool = False) -> None:
         position = len(events) + 1
-        schema = 1 if position <= int(documents * 3 * bump_at) else 2
+        schema = 1 if position <= documents + documents // 3 else 2  # the source upgrades mid-stream
         data = {"doc_no": key, "status": status, ("amount" if schema == 1 else "total"): amount}
         events.append(SourceEvent(position, schema, "invoice", key, version, op, data))  # type: ignore[arg-type]
         if again:  # an exact duplicate delivery at a later position

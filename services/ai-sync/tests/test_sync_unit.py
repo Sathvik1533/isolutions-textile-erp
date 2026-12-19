@@ -94,5 +94,5 @@ def test_retries_recover_when_the_fault_clears_and_do_not_retry_other_errors() -
         return "done"
 
     assert run_with_retries(flaky, max_attempts=3, sleep=lambda _s: None, rng=random.Random(1)) == "done"
-    with pytest.raises(KeyError):  # a programming error is not retried
-        run_with_retries(lambda: {}["x"], max_attempts=3, sleep=lambda _s: None, rng=random.Random(1))
+    with pytest.raises(ValueError):  # a programming error is not retried
+        run_with_retries(lambda: int("x"), max_attempts=3, sleep=lambda _s: None, rng=random.Random(1))

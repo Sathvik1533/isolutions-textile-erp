@@ -10,6 +10,7 @@ import signal
 import threading
 import uuid
 from collections.abc import Callable, Iterator, Sequence
+from typing import Any
 
 import psycopg
 import pytest
@@ -55,7 +56,12 @@ def _registry(*mappers: object) -> MapperRegistry:
 
 def _run(db: str, tenant: str, source: FakeSource, batch_size: int = 500, **kwargs: object) -> BatchResult:
     return sync_batch(
-        db, tenant_id=tenant, adapter=source, registry=_registry(), sink=PostgresSink(), batch_size=batch_size,
+        db,
+        tenant_id=tenant,
+        adapter=source,
+        registry=_registry(),
+        sink=PostgresSink(),
+        batch_size=batch_size,
         **kwargs,  # type: ignore[arg-type]
     )
 
@@ -78,7 +84,7 @@ def _state(db: str, tenant: str) -> dict[str, tuple[int, bool]]:
     return {key: (version, deleted) for key, version, deleted in rows}
 
 
-def _one(db: str, sql: str, *params: object) -> object:
+def _one(db: str, sql: str, *params: object) -> Any:
     with psycopg.connect(db) as conn:
         row = conn.execute(sql, params).fetchone()
     assert row is not None
@@ -95,8 +101,12 @@ def _checkpoint(db: str, tenant: str) -> int:
 
 def _claims(db: str, tenant: str) -> int:
     return int(
-        _one(db, "SELECT count(*) FROM aisync.idempotency_claims WHERE tenant_id=%s AND task_name=%s",
-             tenant, f"sync:{SOURCE}")  # type: ignore[arg-type]
+        _one(
+            db,
+            "SELECT count(*) FROM aisync.idempotency_claims WHERE tenant_id=%s AND task_name=%s",
+            tenant,
+            f"sync:{SOURCE}",
+        )
     )
 
 
@@ -114,8 +124,9 @@ def test_unknown_schema_version_stops_the_sync_before_that_record(db: str) -> No
     first_v2 = next(e.position for e in events if e.schema_version == 2)
     source = FakeSource({tenant: events})
     with pytest.raises(UnknownMappingError):
-        sync_batch(db, tenant_id=tenant, adapter=source, registry=_registry(MapperV1()), sink=PostgresSink(),
-                   batch_size=10_000)
+        sync_batch(
+            db, tenant_id=tenant, adapter=source, registry=_registry(MapperV1()), sink=PostgresSink(), batch_size=5000
+        )
     assert _checkpoint(db, tenant) == first_v2 - 1  # stopped exactly before the unknown version
     with pytest.raises(UnknownMappingError):  # and it keeps refusing, it never skips ahead
         sync_batch(db, tenant_id=tenant, adapter=source, registry=_registry(MapperV1()), sink=PostgresSink())
@@ -147,8 +158,14 @@ def _killed_child(url: str, tenant: str, seed: int, point: str) -> None:
         if at == point:
             os.kill(os.getpid(), signal.SIGKILL)
 
-    sync_batch(url, tenant_id=tenant, adapter=FakeSource({tenant: make_stream(seed=seed)}), registry=_registry(),
-               sink=PostgresSink(), fault=die)
+    sync_batch(
+        url,
+        tenant_id=tenant,
+        adapter=FakeSource({tenant: make_stream(seed=seed)}),
+        registry=_registry(),
+        sink=PostgresSink(),
+        fault=die,
+    )
 
 
 @pytest.mark.parametrize("point", ["after_apply", "after_checkpoint"])
@@ -174,6 +191,26 @@ def test_out_of_order_and_duplicates_give_the_newest_version_once(db: str) -> No
     assert sum(r.applied for r in results) < len(events)  # duplicates and stale versions caused no effect
     assert _checkpoint(db, tenant) == events[-1].position
     assert _run(db, tenant, source).processed == 0  # a rerun finds nothing new
+
+
+def test_an_older_version_seen_for_the_first_time_after_a_newer_one_does_not_overwrite(db: str) -> None:
+    tenant = _tenant()
+    v3 = SourceEvent(1, 1, "invoice", "INV-0001", 3, "upsert", {"amount": "30.00", "status": "revised"})
+    v2 = SourceEvent(2, 1, "invoice", "INV-0001", 2, "upsert", {"amount": "20.00", "status": "revised"})
+    gone = SourceEvent(3, 1, "invoice", "INV-0002", 2, "delete", {"amount": "0.00", "status": "deleted"})
+    late = SourceEvent(4, 1, "invoice", "INV-0002", 1, "upsert", {"amount": "5.00", "status": "open"})
+    result = _run(db, tenant, FakeSource({tenant: [v3, v2, gone, late]}))
+    assert (result.applied, result.duplicate) == (2, 2)
+    assert _state(db, tenant) == {"INV-0001": (3, False), "INV-0002": (2, True)}  # no resurrection after delete
+    assert (
+        _one(
+            db,
+            "SELECT fields->>'amount' FROM aisync.sync_records WHERE tenant_id=%s AND record_key=%s",
+            tenant,
+            "INV-0001",
+        )
+        == "30.00"
+    )
 
 
 def test_the_database_refuses_to_move_a_checkpoint_backwards(db: str) -> None:
@@ -227,8 +264,9 @@ class PoisonSink(PostgresSink):
     def __init__(self, poison: str) -> None:
         self.poison = poison
 
-    def apply(self, conn: psycopg.Connection, tenant_id: str, source: str, mapping_version: str,
-              record: CanonicalRecord) -> bool:
+    def apply(
+        self, conn: psycopg.Connection, tenant_id: str, source: str, mapping_version: str, record: CanonicalRecord
+    ) -> bool:
         if record.record_key == self.poison:
             conn.execute("SELECT 1/0")  # a real database error inside the record's savepoint
         return super().apply(conn, tenant_id, source, mapping_version, record)
@@ -236,8 +274,9 @@ class PoisonSink(PostgresSink):
 
 def test_a_poison_record_is_quarantined_and_does_not_block_the_batch(db: str) -> None:
     tenant, events = _tenant(), make_stream(seed=7)[:10]
-    result = sync_batch(db, tenant_id=tenant, adapter=FakeSource({tenant: events}), registry=_registry(),
-                        sink=PoisonSink("INV-0003"))
+    result = sync_batch(
+        db, tenant_id=tenant, adapter=FakeSource({tenant: events}), registry=_registry(), sink=PoisonSink("INV-0003")
+    )
     assert result.quarantined == 1 and result.applied == 9
     assert _quarantine(db, tenant)[0][1].startswith("apply failed: ")
     assert "INV-0003" not in _state(db, tenant) and _checkpoint(db, tenant) == 10
@@ -252,8 +291,9 @@ def test_database_down_mid_batch_retries_then_applies_once(db: str) -> None:
             failures[0] -= 1
             raise psycopg.OperationalError("connection lost")
 
-    run_with_retries(lambda: _run(db, tenant, source, fault=flaky), max_attempts=4, sleep=lambda _s: None,
-                     rng=random.Random(1))
+    run_with_retries(
+        lambda: _run(db, tenant, source, fault=flaky), max_attempts=4, sleep=lambda _s: None, rng=random.Random(1)
+    )
     assert failures == [0]
     _drain(db, tenant, source)
     assert _state(db, tenant) == expected_state(events)
@@ -270,8 +310,11 @@ def test_runtime_role_grants(db: str) -> None:
     assert not any(can("sync_quarantine", p) for p in ("UPDATE", "DELETE", "TRUNCATE"))
     assert not can("sync_records", "DELETE") and not can("sync_records", "TRUNCATE")
     with psycopg.connect(db) as conn:
-        for statement in ("DELETE FROM aisync.sync_checkpoints", "UPDATE aisync.sync_quarantine SET reason='x'",
-                          "DELETE FROM aisync.sync_quarantine"):
+        for statement in (
+            "DELETE FROM aisync.sync_checkpoints",
+            "UPDATE aisync.sync_quarantine SET reason='x'",
+            "DELETE FROM aisync.sync_quarantine",
+        ):
             with conn.transaction(), pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute("SET LOCAL ROLE aisync_app")
                 conn.execute(statement)
@@ -297,7 +340,7 @@ def test_twenty_concurrent_workers_on_one_tenant_apply_each_record_once(db: str)
     def worker() -> None:
         try:
             _drain(db, tenant, source, batch_size=50)
-        except Exception as exc:  # collected so a thread failure fails the test
+        except Exception as exc:  # noqa: BLE001  collected so a thread failure fails the test
             errors.append(exc)
 
     threads = [threading.Thread(target=worker) for _ in range(20)]
