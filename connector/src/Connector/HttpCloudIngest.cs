@@ -15,12 +15,12 @@ public sealed class RetryOptions
 /// <summary>
 /// The cloud's ingestion API over outbound HTTPS (contract section 13): GET /ingest/v1/checkpoint, POST /ingest/v1/batches.
 /// Transient failures (network, timeout, 408, 429, 5xx) are retried with full-jitter backoff, honouring Retry-After;
-/// any other refusal stops the stream with the cloud's error code. Site authentication is added in slice 2.
+/// any other refusal stops the stream with the cloud's error code. The site credential is set on the HttpClient (Program).
 /// </summary>
 public sealed class HttpCloudIngest(
     HttpClient http, RetryOptions? options = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Random? random = null) : ICloudIngest
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    public static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly RetryOptions options = options ?? new RetryOptions();
     private readonly Func<TimeSpan, CancellationToken, Task> delay = delay ?? Task.Delay;
     private readonly Random random = random ?? Random.Shared;
@@ -40,7 +40,7 @@ public sealed class HttpCloudIngest(
     public async Task<Ack> SendAsync(SourceBatch batch, CancellationToken ct)
     {
         using var response = await SendWithRetriesAsync(
-            () => new HttpRequestMessage(HttpMethod.Post, "ingest/v1/batches") { Content = JsonContent.Create(batch, options: Json) }, ct);
+            () => new HttpRequestMessage(HttpMethod.Post, "ingest/v1/batches") { Content = JsonContent.Create(batch, options: SerializerOptions) }, ct);
         return new Ack(Text(await ReadObjectAsync(response, ct), "position"));
     }
 

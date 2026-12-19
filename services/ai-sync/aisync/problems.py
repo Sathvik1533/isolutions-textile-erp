@@ -7,6 +7,12 @@ MESSAGES = {
     "METHOD_NOT_ALLOWED": "This request is not allowed.",
     "VALIDATION_ERROR": "Some details are missing or invalid.",
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
+    # Connector ingestion (contract section 10). Read by the connector, never shown to a person.
+    "E_UNAUTHENTICATED": "The site credential is missing, wrong or revoked.",
+    "E_FORBIDDEN": "This site may not send for another site.",
+    "E_CHECKPOINT_MISMATCH": "The batch does not start at the stream's checkpoint.",
+    "E_TOO_LARGE": "The batch is too large.",
+    "E_UNAVAILABLE": "Temporarily unavailable. Try again shortly.",
 }
 
 

@@ -1,5 +1,5 @@
-"""FastAPI AI/sync service. T01 skeleton: probes only. No AI route exists yet: until service credentials exist
-(slice 6) and the AI task is approved, exposing one would be an unauthenticated door.
+"""FastAPI AI/sync service: probes and the connector's ingestion routes (site credentials, T13c slice 2).
+No AI route exists yet: until the AI task is approved, exposing one would be an unauthenticated door.
 """
 
 import logging
@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from aisync import broker, db
+from aisync import broker, db, ingest_api
 from aisync.config import Config
 from aisync.jsonlog import request_id_var
 from aisync.problems import problem_response
@@ -98,4 +98,5 @@ def create_app(
             return JSONResponse({"status": "unavailable"}, status_code=503, headers=NO_STORE)
         return JSONResponse({"status": "ready"}, headers=NO_STORE)
 
+    ingest_api.register(app, config)
     return app
