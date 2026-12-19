@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowLeftRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ContextLabels, ContextSelection } from '@/context';
@@ -106,10 +107,13 @@ export function ContextHeaderBar({
           backgroundColor: palette.surfaceRaised,
           borderWidth: tokens.layout.borderWidth,
           borderColor: palette.border,
+          flexDirection: 'row',
+          gap: tokens.spacing.xs,
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
+        <ArrowLeftRight size={tokens.layout.iconSizeSm} color={palette.accent} />
         <Text
           maxFontSizeMultiplier={platformAdapter.maxFontMultiplier}
           style={{

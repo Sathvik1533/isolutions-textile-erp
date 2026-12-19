@@ -2,6 +2,27 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## T05P D5 Retry fix, D6 context re-check, and visual polish — READY FOR REVIEW
+- **Branch / PR:** `feat/T05P-polish`, PR #49 (draft, `review-requested`): https://github.com/Sathvik1533/isolutions-textile-erp/pull/49 (base `origin/main` `3eab407`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Commits:**
+  - `52ea714`: D5 Retry fix (TDD RED→GREEN) + O06 visual polish across `no-access.tsx`, `context.tsx`, `org-setup.tsx`, `ContextHeaderBar.tsx`, `(tabs)/index.tsx`, `jest.setup.ts`
+  - `f2e33e9`: **D6 fix** (TDD RED→GREEN) — `HomeTabScreen` Refresh calls `orgContext.loadInitialContext()` before `/api/v1/me`; `OrgContextProvider` listens to `AppState` `background`/`inactive` → `active` and re-checks `GET /api/v1/context` when selection is active; `contextManager` preserves cached display labels when returned UUIDs match existing selection
+- **Guardrails checked:** 0 new dependencies (`package.json` / `bun.lock` untouched), 0 changes under `src/auth/` or `services/`, 0 edits to `DECISIONS.md`, `HANDOFF.md`, `.github/`, or `AGENTS.md`. Logo slot stays empty (`#59`).
+- **TDD proof:**
+  - **D5 RED:** `bun run test -- --ci --maxWorkers=1 __tests__/contextScreens.test.tsx -t "D5:"` failed (`Unable to find an element with testID: no-access-retry-button`).
+  - **D6 RED:** `bun run test -- --ci --maxWorkers=1 __tests__/contextScreens.test.tsx -t "D6:"` — all 4 tests failed (`revoked on Home Refresh`, `revoked on foreground`, `503 on Home Refresh`, `401 on Home Refresh`).
+  - **GREEN:** `bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high` → **10/10 suites, 191/191 tests passed** in `1.86 s`, lint/prettier/tsc/audit clean.
+  - **Gitleaks:** `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner` → `2 commits scanned, no leaks found`.
+  - **CI amd64 (`f2e33e9`):** **7/7 checks passed** (PR #49).
+- **NOT RUN (Part 2 blocked — honest status):**
+  - EAS `device-gate` APK build from `feat/T05P-polish`: **NOT RUN** — `eas.json`, `app.config.js`, `withDeviceGateNetworkSecurity.js`, and the `EXPO_PUBLIC_DEVICE_GATE === '1'` loopback guard in `src/auth/apiClient.ts` still live on **unmerged draft PR #48** (and this task forbids editing `src/auth/` on `feat/T05P-polish`).
+  - Vivo V60E live checks (`D5` Retry, `D6` Home Refresh revoke, `D9` native-width `font_scale 2.0`, `D12` 10-cycle memory, polished screenshots): **NOT RUN** — `adb devices -l` is currently empty (Vivo V60E unplugged).
+- **Re-run these (Claude will):**
+  - `cd apps/mobile && bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high`
+  - `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner`
+- **Next step:** Once PR #48 merges (or Sathvik authorizes a throwaway build config) and the Vivo V60E is reconnected via USB with Stay awake enabled, rebuild `device-gate` APK from `feat/T05P-polish` and run `D5`, `D6`, `D9` (native width), `D12` (10 cycles), screenshots, and `D14` teardown. Do NOT start T07 until Claude's T07 tests are on `main`.
+- **R2 / spend / real data:** none needed
 ## DG1 Android release-build device gate — READY FOR REVIEW (partial device run)
 - **Branch / PR:** `feat/DG1-android-gate` (draft PR to be opened immediately on push; base `origin/main` `ea2dcf1`; full evidence report: [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
 - **Model and tool:** Gemini Helium (Medium)

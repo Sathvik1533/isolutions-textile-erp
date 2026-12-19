@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Lock } from 'lucide-react-native';
+import { ArrowLeft, Building2 } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { brand } from '@isolutions/design-tokens';
 
@@ -284,7 +284,7 @@ export default function OrgSetupScreen() {
                 }
               }}
               error={fieldError}
-              leadingIcon={(color) => <Lock size={tokens.layout.iconSizeMd} color={color} />}
+              leadingIcon={(color) => <Building2 size={tokens.layout.iconSizeMd} color={color} />}
               placeholder="Enter workspace code"
               autoCapitalize="none"
               autoCorrect={false}
