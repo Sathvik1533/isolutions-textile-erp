@@ -1,4 +1,8 @@
-# Execution board (18 Dec 2026, evening)
+# Execution board (19 Dec 2026, update on top of the 18 Dec evening board below)
+
+**19 Dec changes:** merged kit sections 9, 10, 11, 11.4 and the DG1 brief (#32 to #35, #37 to #39, #43). Open drafts: #36 T05.4 mobile (reviewed, waiting for Antigravity to push an update from `main`), #40 CX5 (CI red only on the pooler smoke step, needs Sathvik's approval of a small CI change), #41 CX2b, #42 CX6 (building). ERP: the Desktop ERP developer delivered steps 0, 1, 3 and 5 on proposed and built facts (business tables not yet built); Claude's review of the 18 contract points is next. Antigravity has no unblocked task after #36 and DG1 until Claude finishes T06.1 and writes the T07 brief. Details: HANDOFF.md checkpoint of 19 Dec.
+
+## (18 Dec 2026, evening) Execution board (18 Dec 2026, evening)
 
 Written for: Sathvik. One page of truth for "what is done, what is running, what can start, what is blocked". Authority order is unchanged: GitHub and CI first, then this board, then reports. [TASKS.md](TASKS.md) is the task list, [HANDOFF.md](../HANDOFF.md) the session checkpoint, and each agent keeps its own report ([ANTIGRAVITY.md](reports/ANTIGRAVITY.md), [CODEX.md](reports/CODEX.md)). Time figures are **lower bounds** for one focused session including a first review pass; a review that sends fixes back adds time. Nothing on this board is a production-readiness claim.
 
