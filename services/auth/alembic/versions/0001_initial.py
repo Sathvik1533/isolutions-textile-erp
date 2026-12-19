@@ -1,4 +1,4 @@
-"""Initial PostgreSQL `auth` schema tables, indexes, and append-only least-privilege revokes.
+"""Initial PostgreSQL `authsvc` schema tables, indexes, and append-only least-privilege revokes.
 
 Revision ID: 0001_initial
 Revises:
@@ -32,14 +32,14 @@ def upgrade() -> None:
         sa.Column("last_activity_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("revoke_reason", sa.Text(), nullable=True),
-        schema="auth",
+        schema="authsvc",
     )
     op.create_index(
         "device_session_active_user",
         "device_session",
         ["user_id"],
         unique=False,
-        schema="auth",
+        schema="authsvc",
         postgresql_where=sa.text("revoked_at IS NULL"),
     )
 
@@ -49,20 +49,20 @@ def upgrade() -> None:
         sa.Column(
             "sid",
             postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("auth.device_session.sid", ondelete="CASCADE"),
+            sa.ForeignKey("authsvc.device_session.sid", ondelete="CASCADE"),
             nullable=False,
         ),
         sa.Column("issued_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
         sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
-        schema="auth",
+        schema="authsvc",
     )
-    op.create_index("refresh_token_sid_idx", "refresh_token", ["sid"], unique=False, schema="auth")
+    op.create_index("refresh_token_sid_idx", "refresh_token", ["sid"], unique=False, schema="authsvc")
 
     op.create_table(
         "pending_cache_invalidation",
         sa.Column("sid", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
-        schema="auth",
+        schema="authsvc",
     )
 
     op.create_table(
@@ -74,17 +74,17 @@ def upgrade() -> None:
         sa.Column("sid", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("request_id", sa.Text(), nullable=True),
         sa.Column("detail", sa.Text(), nullable=True),
-        schema="auth",
+        schema="authsvc",
     )
-    op.create_index("audit_event_user_at_idx", "audit_event", ["user_id", "at"], unique=False, schema="auth")
+    op.create_index("audit_event_user_at_idx", "audit_event", ["user_id", "at"], unique=False, schema="authsvc")
 
     op.execute(
         """
         DO $$
         BEGIN
             IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'auth_app') THEN
-                REVOKE UPDATE, DELETE, TRUNCATE ON auth.audit_event FROM auth_app;
-                REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON auth.alembic_version FROM auth_app;
+                REVOKE UPDATE, DELETE, TRUNCATE ON authsvc.audit_event FROM auth_app;
+                REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON authsvc.alembic_version FROM auth_app;
             END IF;
         END
         $$;
@@ -93,10 +93,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("audit_event_user_at_idx", table_name="audit_event", schema="auth")
-    op.drop_table("audit_event", schema="auth")
-    op.drop_table("pending_cache_invalidation", schema="auth")
-    op.drop_index("refresh_token_sid_idx", table_name="refresh_token", schema="auth")
-    op.drop_table("refresh_token", schema="auth")
-    op.drop_index("device_session_active_user", table_name="device_session", schema="auth")
-    op.drop_table("device_session", schema="auth")
+    op.drop_index("audit_event_user_at_idx", table_name="audit_event", schema="authsvc")
+    op.drop_table("audit_event", schema="authsvc")
+    op.drop_table("pending_cache_invalidation", schema="authsvc")
+    op.drop_index("refresh_token_sid_idx", table_name="refresh_token", schema="authsvc")
+    op.drop_table("refresh_token", schema="authsvc")
+    op.drop_index("device_session_active_user", table_name="device_session", schema="authsvc")
+    op.drop_table("device_session", schema="authsvc")

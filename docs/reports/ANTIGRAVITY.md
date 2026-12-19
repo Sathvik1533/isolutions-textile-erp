@@ -2,6 +2,24 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## SB1 PR A: rename auth schema `auth` → `authsvc` — READY FOR REVIEW
+- **Branch / PR:** `feat/SB1-auth-schema` (draft PR to be opened immediately on push; base `origin/main` `86bf9d0`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Files changed (10 code/test files + this report):**
+  - `services/auth/authsvc/models.py`, `services/auth/authsvc/store.py`
+  - `services/auth/alembic/env.py`, `services/auth/alembic/versions/0001_initial.py` (changed in place; never deployed)
+  - `services/auth/tests/conftest.py`, `services/auth/tests/test_migrations.py`, `services/auth/tests/test_real_world.py`, `services/auth/tests/test_resilience.py`, `services/auth/tests/test_sessions.py`
+  - `infra/compose/bootstrap.sh` (smallest change mapping `service=auth` → `schema=authsvc`; role names `auth_app` and `auth_migrator` preserved)
+  - `docs/reports/ANTIGRAVITY.md` (this report)
+- **Evidence (development evidence only):**
+  - Grep for remaining `auth.` table refs / `schema="auth"` / `['"]auth['"]` in `services/auth/`: **0 matches**.
+  - `sh -n infra/compose/bootstrap.sh`: **OK**.
+  - `services/auth`: `ruff format --check .` clean, `ruff check .` clean, `mypy .` clean (`30` source files), **`pytest -q` → `127 passed in 17.38s`**.
+  - `services/core`: **`pytest -q` → `349 passed, 1 skipped in 50.23s`**.
+- **Flag for Claude / Codex (outside my ownership):** `infra/compose/verify.py:330` still loops `for schema in ("core", "auth", "aisync"):`. I did **not** edit `verify.py` (per lane ownership). CI Compose amd64 will likely need that 1-line update to `"authsvc"` before merge.
+- **NOT RUN locally:** Full local Docker Compose stack + login smoke test (8 GB Mac memory cap; CI amd64 runs `verify.py`).
+- **R2 / spend / real data:** none needed
+
 ## T05P D5 Retry fix, D6 context re-check, and visual polish — READY FOR REVIEW
 - **Branch / PR:** `feat/T05P-polish`, PR #49 (draft, `review-requested`): https://github.com/Sathvik1533/isolutions-textile-erp/pull/49 (base `origin/main` `3eab407`)
 - **Model and tool:** Gemini Helium (Medium)

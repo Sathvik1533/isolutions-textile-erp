@@ -1,4 +1,4 @@
-"""Alembic migration and least-privilege role tests for PostgreSQL `auth` schema."""
+"""Alembic migration and least-privilege role tests for PostgreSQL `authsvc` schema."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def _run_alembic(db_url: str, *args: str) -> subprocess.CompletedProcess[str]:
 
 def test_alembic_upgrade_creates_auth_schema_tables_and_indexes() -> None:
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
-        conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
+        conn.execute("DROP SCHEMA IF EXISTS authsvc CASCADE")
 
     res = _run_alembic(TEST_DATABASE_URL, "upgrade", "head")
     assert res.returncode == 0, f"alembic upgrade head failed: {res.stderr}\n{res.stdout}"
@@ -51,7 +51,7 @@ def test_alembic_upgrade_creates_auth_schema_tables_and_indexes() -> None:
         tables = {
             row[0]
             for row in conn.execute(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'auth'"
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'authsvc'"
             ).fetchall()
         }
         assert tables == {
@@ -62,7 +62,7 @@ def test_alembic_upgrade_creates_auth_schema_tables_and_indexes() -> None:
             "audit_event",
         }
         indexes = {
-            row[0] for row in conn.execute("SELECT indexname FROM pg_indexes WHERE schemaname = 'auth'").fetchall()
+            row[0] for row in conn.execute("SELECT indexname FROM pg_indexes WHERE schemaname = 'authsvc'").fetchall()
         }
         assert "device_session_active_user" in indexes
         assert "refresh_token_sid_idx" in indexes
@@ -77,7 +77,7 @@ def test_alembic_upgrade_creates_auth_schema_tables_and_indexes() -> None:
 def test_alembic_least_privilege_migrator_vs_app_roles() -> None:
     """Negative & control: auth_migrator owns DDL; auth_app cannot DDL or tamper audit_event/alembic_version."""
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
-        conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
+        conn.execute("DROP SCHEMA IF EXISTS authsvc CASCADE")
         for role in ("auth_migrator", "auth_app"):
             conn.execute(
                 f"""
@@ -93,14 +93,14 @@ def test_alembic_least_privilege_migrator_vs_app_roles() -> None:
         conn.execute(f'REVOKE CREATE ON DATABASE "{db_name}" FROM PUBLIC')
         conn.execute(f'REVOKE CREATE ON DATABASE "{db_name}" FROM auth_migrator')
         conn.execute(f'GRANT CONNECT ON DATABASE "{db_name}" TO auth_migrator, auth_app')
-        conn.execute("CREATE SCHEMA auth AUTHORIZATION auth_migrator")
-        conn.execute("GRANT USAGE ON SCHEMA auth TO auth_app")
+        conn.execute("CREATE SCHEMA authsvc AUTHORIZATION auth_migrator")
+        conn.execute("GRANT USAGE ON SCHEMA authsvc TO auth_app")
         conn.execute(
-            "ALTER DEFAULT PRIVILEGES FOR ROLE auth_migrator IN SCHEMA auth "
+            "ALTER DEFAULT PRIVILEGES FOR ROLE auth_migrator IN SCHEMA authsvc "
             "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO auth_app"
         )
         conn.execute(
-            "ALTER DEFAULT PRIVILEGES FOR ROLE auth_migrator IN SCHEMA auth "
+            "ALTER DEFAULT PRIVILEGES FOR ROLE auth_migrator IN SCHEMA authsvc "
             "GRANT USAGE, SELECT ON SEQUENCES TO auth_app"
         )
 
@@ -120,35 +120,35 @@ def test_alembic_least_privilege_migrator_vs_app_roles() -> None:
 
         # Control: auth_app can INSERT/SELECT audit_event and DML device_session
         with psycopg.connect(app_url) as app_conn:
-            app_conn.execute("INSERT INTO auth.audit_event (event, detail) VALUES ('login', 'ok')")
-            count = app_conn.execute("SELECT count(*) FROM auth.audit_event").fetchone()
+            app_conn.execute("INSERT INTO authsvc.audit_event (event, detail) VALUES ('login', 'ok')")
+            count = app_conn.execute("SELECT count(*) FROM authsvc.audit_event").fetchone()
             assert count == (1,)
 
-            # Negative: auth_app CANNOT UPDATE or DELETE auth.audit_event
+            # Negative: auth_app CANNOT UPDATE or DELETE authsvc.audit_event
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                app_conn.execute("UPDATE auth.audit_event SET detail = 'tampered'")
+                app_conn.execute("UPDATE authsvc.audit_event SET detail = 'tampered'")
             app_conn.rollback()
 
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                app_conn.execute("DELETE FROM auth.audit_event")
+                app_conn.execute("DELETE FROM authsvc.audit_event")
             app_conn.rollback()
 
-            # Negative: auth_app CANNOT modify auth.alembic_version
+            # Negative: auth_app CANNOT modify authsvc.alembic_version
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                app_conn.execute("INSERT INTO auth.alembic_version (version_num) VALUES ('fake')")
+                app_conn.execute("INSERT INTO authsvc.alembic_version (version_num) VALUES ('fake')")
             app_conn.rollback()
 
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                app_conn.execute("DELETE FROM auth.alembic_version")
+                app_conn.execute("DELETE FROM authsvc.alembic_version")
             app_conn.rollback()
 
             # Negative: auth_app CANNOT run DDL in auth schema
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                app_conn.execute("CREATE TABLE auth.forbidden_ddl (id int)")
+                app_conn.execute("CREATE TABLE authsvc.forbidden_ddl (id int)")
             app_conn.rollback()
     finally:
         with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
-            conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
+            conn.execute("DROP SCHEMA IF EXISTS authsvc CASCADE")
             conn.execute("DROP OWNED BY auth_migrator CASCADE")
             conn.execute("DROP OWNED BY auth_app CASCADE")
             conn.execute("DROP ROLE IF EXISTS auth_app")

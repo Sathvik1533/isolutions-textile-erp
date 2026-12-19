@@ -282,7 +282,8 @@ def assert_problem(r: httpx.Response, status: int, code: str) -> dict[str, Any]:
 async def auth_harness(migrated_auth_db: str, env: dict[str, str]) -> AsyncIterator[AuthHarness]:
     with psycopg.connect(migrated_auth_db) as conn:
         conn.execute(
-            "TRUNCATE auth.refresh_token, auth.device_session, auth.pending_cache_invalidation, auth.audit_event"
+            "TRUNCATE authsvc.refresh_token, authsvc.device_session, "
+            "authsvc.pending_cache_invalidation, authsvc.audit_event"
         )
 
     vk = aioredis.from_url(TEST_VALKEY_URL, socket_timeout=0.2, socket_connect_timeout=0.2)

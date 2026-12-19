@@ -1,4 +1,4 @@
-"""Async session authority in PostgreSQL (`auth` schema) with best-effort Valkey mirror (D10)."""
+"""Async session authority in PostgreSQL (`authsvc` schema) with best-effort Valkey mirror (D10)."""
 
 from __future__ import annotations
 
@@ -119,7 +119,7 @@ class SessionStore:
     ) -> None:
         await conn.execute(
             text(
-                "INSERT INTO auth.audit_event (event, user_id, sid, request_id, detail) "
+                "INSERT INTO authsvc.audit_event (event, user_id, sid, request_id, detail) "
                 "VALUES (:event, :user_id, :sid, :request_id, :detail)"
             ),
             {
@@ -136,7 +136,7 @@ class SessionStore:
             "SELECT sid, user_id, tenant_id, cep, "
             "extract(epoch from created_at), extract(epoch from last_activity_at), "
             "extract(epoch from clock_timestamp()), revoked_at IS NOT NULL "
-            "FROM auth.device_session WHERE sid = :sid"
+            "FROM authsvc.device_session WHERE sid = :sid"
         )
         if lock:
             sql += " FOR UPDATE"
@@ -164,7 +164,7 @@ class SessionStore:
         updated = (
             await conn.execute(
                 text(
-                    "UPDATE auth.device_session "
+                    "UPDATE authsvc.device_session "
                     "SET revoked_at = clock_timestamp(), revoke_reason = :reason "
                     "WHERE sid = :sid AND revoked_at IS NULL "
                     "RETURNING user_id"
@@ -179,7 +179,7 @@ class SessionStore:
                 await self._cache_delete(sid)
             except (CircuitOpen, redis.exceptions.RedisError, TimeoutError, OSError):
                 await conn.execute(
-                    text("INSERT INTO auth.pending_cache_invalidation (sid) VALUES (:sid) ON CONFLICT DO NOTHING"),
+                    text("INSERT INTO authsvc.pending_cache_invalidation (sid) VALUES (:sid) ON CONFLICT DO NOTHING"),
                     {"sid": sid},
                 )
         return updated is not None
@@ -215,13 +215,13 @@ class SessionStore:
         async with self.engine.begin() as conn:
             await conn.execute(
                 text(
-                    "INSERT INTO auth.device_session (sid, user_id, tenant_id, cep, device_label) "
+                    "INSERT INTO authsvc.device_session (sid, user_id, tenant_id, cep, device_label) "
                     "VALUES (:sid, :uid, :tid, :cep, :label)"
                 ),
                 {"sid": sid, "uid": user_id, "tid": tenant_id, "cep": cep, "label": device_label},
             )
             await conn.execute(
-                text("INSERT INTO auth.refresh_token (token_hash, sid) VALUES (:h, :sid)"),
+                text("INSERT INTO authsvc.refresh_token (token_hash, sid) VALUES (:h, :sid)"),
                 {"h": h, "sid": sid},
             )
             await self.audit(conn, "login", user_id, sid, request_id)
@@ -235,7 +235,7 @@ class SessionStore:
         async with self.engine.connect() as conn:
             row = (
                 await conn.execute(
-                    text("SELECT sid, used_at FROM auth.refresh_token WHERE token_hash = :h"),
+                    text("SELECT sid, used_at FROM authsvc.refresh_token WHERE token_hash = :h"),
                     {"h": h},
                 )
             ).fetchone()
@@ -276,7 +276,7 @@ class SessionStore:
                 else:
                     consumed = await conn.execute(
                         text(
-                            "UPDATE auth.refresh_token SET used_at = clock_timestamp() "
+                            "UPDATE authsvc.refresh_token SET used_at = clock_timestamp() "
                             "WHERE token_hash = :h AND used_at IS NULL"
                         ),
                         {"h": h},
@@ -292,7 +292,7 @@ class SessionStore:
                         pending_error = Problem(401, "AUTH_SESSION_ENDED")
                     else:
                         await conn.execute(
-                            text("INSERT INTO auth.refresh_token (token_hash, sid) VALUES (:h, :sid)"),
+                            text("INSERT INTO authsvc.refresh_token (token_hash, sid) VALUES (:h, :sid)"),
                             {"h": successor_hash, "sid": locked_session.sid},
                         )
 
@@ -318,7 +318,9 @@ class SessionStore:
         async with self.engine.begin() as conn:
             rows = (
                 await conn.execute(
-                    text("SELECT sid FROM auth.device_session WHERE user_id = :uid AND revoked_at IS NULL FOR UPDATE"),
+                    text(
+                        "SELECT sid FROM authsvc.device_session WHERE user_id = :uid AND revoked_at IS NULL FOR UPDATE"
+                    ),
                     {"uid": user_id},
                 )
             ).fetchall()
@@ -347,7 +349,7 @@ class SessionStore:
             if ok:
                 if touch and (s.db_now - s.last_activity_at) >= self.config.touch_throttle_seconds:
                     await conn.execute(
-                        text("UPDATE auth.device_session SET last_activity_at = clock_timestamp() WHERE sid = :sid"),
+                        text("UPDATE authsvc.device_session SET last_activity_at = clock_timestamp() WHERE sid = :sid"),
                         {"sid": s.sid},
                     )
                     touched_session = s
@@ -371,7 +373,7 @@ class SessionStore:
         async with self.engine.begin() as conn:
             rows = (
                 await conn.execute(
-                    text("SELECT sid FROM auth.pending_cache_invalidation ORDER BY created_at ASC LIMIT :limit"),
+                    text("SELECT sid FROM authsvc.pending_cache_invalidation ORDER BY created_at ASC LIMIT :limit"),
                     {"limit": limit},
                 )
             ).fetchall()
@@ -381,7 +383,7 @@ class SessionStore:
                 except (CircuitOpen, redis.exceptions.RedisError, TimeoutError, OSError):
                     break
                 await conn.execute(
-                    text("DELETE FROM auth.pending_cache_invalidation WHERE sid = :sid"),
+                    text("DELETE FROM authsvc.pending_cache_invalidation WHERE sid = :sid"),
                     {"sid": sid},
                 )
                 replayed += 1
