@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
+import { ShieldAlert } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { brand } from '@isolutions/design-tokens';
 
@@ -112,12 +113,26 @@ export default function NoAccessScreen() {
                 backgroundColor: palette.surface,
                 borderColor: palette.border,
                 borderWidth: tokens.layout.borderWidth,
-                borderRadius: tokens.radius.md,
+                borderRadius: tokens.radius.lg,
                 padding: tokens.spacing.lg,
                 gap: tokens.spacing.md,
                 elevation: Math.min(tokens.elevation[1].elevation, platformAdapter.maxElevation),
               }}
             >
+              <View
+                style={{
+                  width: platformAdapter.minTouchTarget,
+                  height: platformAdapter.minTouchTarget,
+                  borderRadius: tokens.radius.md,
+                  backgroundColor: palette.surfaceRaised,
+                  borderColor: palette.border,
+                  borderWidth: tokens.layout.borderWidth,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ShieldAlert size={tokens.layout.iconSizeLg} color={palette.warning} />
+              </View>
               <Text
                 accessibilityRole="header"
                 style={{
@@ -137,8 +152,20 @@ export default function NoAccessScreen() {
                 }}
               >
                 Your account does not currently have access to any company in this workspace.
-                Contact your company administrator or sign out to switch accounts.
+                Contact your company administrator, retry after access is granted, or sign out to
+                switch accounts.
               </Text>
+              <Button
+                testID="no-access-retry-button"
+                variant="secondary"
+                label="Retry"
+                disabled={signingOut}
+                accessibilityHint="Checks again whether your account has company access"
+                onPress={() => {
+                  void triggerHaptic('primaryTap');
+                  void orgContext.retry();
+                }}
+              />
             </View>
           )}
 

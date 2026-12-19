@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
+import { Building2, Calendar, ChevronRight, GitBranch, Store } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { brand } from '@isolutions/design-tokens';
 
@@ -33,6 +34,26 @@ const LEVEL_LABELS: Readonly<Record<SelectableContextLevel, string>> = {
   outlet: 'Outlet',
   financial_year: 'Financial year',
 };
+
+const LEVEL_ORDER: readonly SelectableContextLevel[] = [
+  'company',
+  'branch',
+  'outlet',
+  'financial_year',
+];
+
+function renderLevelIcon(level: SelectableContextLevel, size: number, color: string) {
+  switch (level) {
+    case 'company':
+      return <Building2 size={size} color={color} />;
+    case 'branch':
+      return <GitBranch size={size} color={color} />;
+    case 'outlet':
+      return <Store size={size} color={color} />;
+    case 'financial_year':
+      return <Calendar size={size} color={color} />;
+  }
+}
 
 function isFinancialYearOption(item: ContextOptionItem): item is FinancialYearOption {
   return 'label' in item;
@@ -301,21 +322,54 @@ export default function ContextSelectionScreen() {
               backgroundColor: palette.surface,
               borderColor: palette.border,
               borderWidth: tokens.layout.borderWidth,
-              borderRadius: tokens.radius.md,
+              borderRadius: tokens.radius.lg,
               padding: tokens.spacing.base,
-              gap: tokens.spacing.xs,
+              gap: tokens.spacing.sm,
             }}
           >
-            <Text
+            <View
+              accessibilityRole="progressbar"
               style={{
-                color: palette.textMuted,
-                fontSize: tokens.typography.caption.fontSize,
-                lineHeight: tokens.typography.caption.lineHeight,
-                fontWeight: tokens.typography.bodyStrong.fontWeight,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: tokens.spacing.xs,
               }}
             >
-              Current step: {LEVEL_LABELS[currentLevel]}
-            </Text>
+              {LEVEL_ORDER.map((lvl) => {
+                const isCurrent = lvl === currentLevel;
+                const isDone =
+                  step.selected[lvl] !== null ||
+                  (lvl === 'outlet' && step.skipped.includes('outlet'));
+                return (
+                  <View
+                    key={lvl}
+                    style={{
+                      flex: 1,
+                      height: tokens.spacing.xs,
+                      borderRadius: tokens.radius.pill,
+                      backgroundColor: isCurrent
+                        ? palette.accent
+                        : isDone
+                          ? palette.info
+                          : palette.border,
+                    }}
+                  />
+                );
+              })}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.xs }}>
+              {renderLevelIcon(currentLevel, tokens.layout.iconSizeSm, palette.accent)}
+              <Text
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                  fontWeight: tokens.typography.bodyStrong.fontWeight,
+                }}
+              >
+                Current step: {LEVEL_LABELS[currentLevel]}
+              </Text>
+            </View>
             {summaryItems.length > 0 ? (
               summaryItems.map((entry) => (
                 <Text
@@ -401,63 +455,83 @@ export default function ContextSelectionScreen() {
                     style={({ pressed }) => ({
                       minHeight: platformAdapter.minTouchTarget,
                       backgroundColor: pressed ? palette.surfaceRaised : palette.surface,
-                      borderColor: palette.border,
+                      borderColor: pressed ? palette.accent : palette.border,
                       borderWidth: tokens.layout.borderWidth,
-                      borderRadius: tokens.radius.md,
+                      borderRadius: tokens.radius.lg,
                       paddingHorizontal: tokens.spacing.base,
                       paddingVertical: tokens.spacing.md,
-                      gap: tokens.spacing.xs,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: tokens.spacing.md,
                       elevation: Math.min(
                         tokens.elevation[1].elevation,
                         platformAdapter.maxElevation,
                       ),
                     })}
                   >
-                    {isFinancialYearOption(item) ? (
-                      <>
-                        <Text
-                          style={{
-                            color: palette.text,
-                            fontSize: tokens.typography.bodyStrong.fontSize,
-                            lineHeight: tokens.typography.bodyStrong.lineHeight,
-                            fontWeight: tokens.typography.bodyStrong.fontWeight,
-                          }}
-                        >
-                          {item.label}
-                        </Text>
-                        <Text
-                          style={{
-                            color: palette.textMuted,
-                            fontSize: tokens.typography.caption.fontSize,
-                            lineHeight: tokens.typography.caption.lineHeight,
-                          }}
-                        >
-                          {item.start_date} – {item.end_date}
-                        </Text>
-                      </>
-                    ) : isEntityOption(item) ? (
-                      <>
-                        <Text
-                          style={{
-                            color: palette.text,
-                            fontSize: tokens.typography.bodyStrong.fontSize,
-                            lineHeight: tokens.typography.bodyStrong.lineHeight,
-                            fontWeight: tokens.typography.bodyStrong.fontWeight,
-                          }}
-                        >
-                          {item.name}
-                        </Text>
-                        <Text
-                          style={{
-                            color: palette.textMuted,
-                            fontSize: tokens.typography.caption.fontSize,
-                            lineHeight: tokens.typography.caption.lineHeight,
-                          }}
-                        >
-                          {item.code}
-                        </Text>
-                      </>
-                    ) : null}
+                    <View
+                      style={{
+                        width: platformAdapter.minTouchTarget,
+                        height: platformAdapter.minTouchTarget,
+                        borderRadius: tokens.radius.md,
+                        backgroundColor: palette.surfaceRaised,
+                        borderColor: palette.border,
+                        borderWidth: tokens.layout.borderWidth,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {renderLevelIcon(currentLevel, tokens.layout.iconSizeMd, palette.info)}
+                    </View>
+                    <View style={[styles.flex, { gap: tokens.spacing.xs }]}>
+                      {isFinancialYearOption(item) ? (
+                        <>
+                          <Text
+                            style={{
+                              color: palette.text,
+                              fontSize: tokens.typography.bodyStrong.fontSize,
+                              lineHeight: tokens.typography.bodyStrong.lineHeight,
+                              fontWeight: tokens.typography.bodyStrong.fontWeight,
+                            }}
+                          >
+                            {item.label}
+                          </Text>
+                          <Text
+                            style={{
+                              color: palette.textMuted,
+                              fontSize: tokens.typography.caption.fontSize,
+                              lineHeight: tokens.typography.caption.lineHeight,
+                              fontVariant: [...tokens.typography.numeric.fontVariant],
+                            }}
+                          >
+                            {item.start_date} – {item.end_date}
+                          </Text>
+                        </>
+                      ) : isEntityOption(item) ? (
+                        <>
+                          <Text
+                            style={{
+                              color: palette.text,
+                              fontSize: tokens.typography.bodyStrong.fontSize,
+                              lineHeight: tokens.typography.bodyStrong.lineHeight,
+                              fontWeight: tokens.typography.bodyStrong.fontWeight,
+                            }}
+                          >
+                            {item.name}
+                          </Text>
+                          <Text
+                            style={{
+                              color: palette.textMuted,
+                              fontSize: tokens.typography.caption.fontSize,
+                              lineHeight: tokens.typography.caption.lineHeight,
+                            }}
+                          >
+                            {item.code}
+                          </Text>
+                        </>
+                      ) : null}
+                    </View>
+                    <ChevronRight size={tokens.layout.iconSizeMd} color={palette.textMuted} />
                   </Pressable>
                 );
               }}

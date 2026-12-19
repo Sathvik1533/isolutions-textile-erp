@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { AccessibilityInfo, Appearance } from 'react-native';
+import { AccessibilityInfo, Appearance, AppState, type AppStateStatus } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import LoginScreen from '../app/index';
@@ -504,6 +504,81 @@ describe('T05.4 screens & integrations', () => {
       });
       expect(mockSecureStoreBacking.has(SESSION_STORAGE_KEY)).toBe(false);
     });
+
+    it('D5: no-access empty state provides Retry that re-fetches context, shows 200 ms skeleton, and shows error banner on failure', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-no-access-d5-retry');
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(200, { state: 'none' })).mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'no_access',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [],
+        }),
+      );
+
+      await renderWithAllProviders(<NoAccessScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('no-access-empty-state')).toBeTruthy();
+      });
+
+      // Must expose a dedicated Retry button even in the no_access empty state.
+      const retryButton = screen.getByTestId('no-access-retry-button');
+      expect(retryButton).toBeTruthy();
+
+      let resolveRetryCtx!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveRetryCtx = resolve;
+          }),
+      );
+
+      await act(async () => {
+        await fireEvent.press(retryButton);
+      });
+
+      // Skeleton must wait 200 ms before appearing.
+      expect(screen.queryByTestId('no-access-skeleton')).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(screen.getByTestId('no-access-skeleton')).toBeTruthy();
+
+      // Failing retry shows the error banner.
+      await act(async () => {
+        resolveRetryCtx(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-d5-retry-503'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('no-access-error-banner')).toBeTruthy();
+      });
+
+      // Subsequent retry once access is granted navigates to /context.
+      mockFetch.mockResolvedValueOnce(jsonResponse(200, { state: 'none' })).mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'ok',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+        }),
+      );
+
+      await act(async () => {
+        await fireEvent.press(screen.getByLabelText('Retry'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('redirect').props.accessibilityLabel).toBe('/context');
+      });
+    });
   });
 
   describe('TabsLayout, ContextHeaderBar, HomeTabScreen, and MoreTabScreen', () => {
@@ -747,6 +822,240 @@ describe('T05.4 screens & integrations', () => {
         'react-native-svg',
         'react-native-worklets',
       ]);
+    });
+  });
+
+  describe('D6: Home Refresh and foreground AppState re-check GET /api/v1/context', () => {
+    it('revoked on Home Refresh: calls GET /api/v1/context, clears selection, sets revokedNotice, and restarts options({})', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-d6-refresh-revoked');
+
+      let contextCalls = 0;
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/context')) {
+          contextCalls += 1;
+          if (contextCalls === 1) {
+            return jsonResponse(200, {
+              state: 'selected',
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: UUID_OUTLET_A,
+              financial_year: UUID_FY_A,
+            });
+          }
+          return problemResponse(403, 'CONTEXT_REVOKED', 'req-d6-refresh-revoked');
+        }
+        if (url.includes('/api/v1/context/options')) {
+          return jsonResponse(200, {
+            state: 'ok',
+            level: 'company',
+            selected: { company: null, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+          });
+        }
+        if (url.endsWith('/api/v1/me')) {
+          return jsonResponse(200, {
+            user_id: 'u1',
+            tenant_id: 't1',
+            display_name: 'Synthetic Admin',
+            permission_epoch: 1,
+          });
+        }
+        return jsonResponse(404, { code: 'NOT_FOUND' });
+      });
+
+      await renderWithAllProviders(<HomeTabScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('home-refresh-button')).toBeTruthy();
+      });
+      expect(contextCalls).toBe(1);
+
+      await act(async () => {
+        await fireEvent.press(screen.getByTestId('home-refresh-button'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(contextCalls).toBe(2);
+        expect(contextManager.getSnapshot().revokedNotice).toBe(true);
+        expect(contextManager.getSnapshot().selection).toBeNull();
+        expect(contextManager.getSnapshot().status).toBe('needs_selection');
+      });
+    });
+
+    it('revoked on foreground: AppState background -> active re-checks GET /api/v1/context and restarts with revokedNotice', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-d6-fg-revoked');
+
+      let appStateListener: ((state: AppStateStatus) => void) | null = null;
+      const addSpy = jest
+        .spyOn(AppState, 'addEventListener')
+        .mockImplementation((type, listener) => {
+          if (type === 'change') {
+            appStateListener = listener as (state: AppStateStatus) => void;
+          }
+          return { remove: jest.fn() };
+        });
+
+      let contextCalls = 0;
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/context')) {
+          contextCalls += 1;
+          if (contextCalls === 1) {
+            return jsonResponse(200, {
+              state: 'selected',
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: UUID_OUTLET_A,
+              financial_year: UUID_FY_A,
+            });
+          }
+          return problemResponse(403, 'CONTEXT_REVOKED', 'req-d6-fg-revoked');
+        }
+        if (url.includes('/api/v1/context/options')) {
+          return jsonResponse(200, {
+            state: 'ok',
+            level: 'company',
+            selected: { company: null, branch: null, outlet: null, financial_year: null },
+            auto_selected: [],
+            skipped: [],
+            options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+          });
+        }
+        if (url.endsWith('/api/v1/me')) {
+          return jsonResponse(200, {
+            user_id: 'u1',
+            tenant_id: 't1',
+            display_name: 'Synthetic Admin',
+            permission_epoch: 1,
+          });
+        }
+        return jsonResponse(404, { code: 'NOT_FOUND' });
+      });
+
+      try {
+        await renderWithAllProviders(<HomeTabScreen />);
+        await waitFor(() => {
+          expect(contextManager.getSnapshot().status).toBe('selected');
+        });
+        expect(contextCalls).toBe(1);
+        expect(appStateListener).not.toBeNull();
+
+        await act(async () => {
+          appStateListener?.('background');
+          appStateListener?.('active');
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        await waitFor(() => {
+          expect(contextCalls).toBe(2);
+          expect(contextManager.getSnapshot().revokedNotice).toBe(true);
+          expect(contextManager.getSnapshot().selection).toBeNull();
+          expect(contextManager.getSnapshot().status).toBe('needs_selection');
+        });
+      } finally {
+        addSpy.mockRestore();
+      }
+    });
+
+    it('503 on Home Refresh context re-check surfaces the retry banner', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-d6-refresh-503');
+
+      let contextCalls = 0;
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/context')) {
+          contextCalls += 1;
+          if (contextCalls === 1) {
+            return jsonResponse(200, {
+              state: 'selected',
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: UUID_OUTLET_A,
+              financial_year: UUID_FY_A,
+            });
+          }
+          return problemResponse(503, 'AUTH_UNAVAILABLE', 'req-d6-503');
+        }
+        if (url.endsWith('/api/v1/me')) {
+          return jsonResponse(200, {
+            user_id: 'u1',
+            tenant_id: 't1',
+            display_name: 'Synthetic Admin',
+            permission_epoch: 1,
+          });
+        }
+        return jsonResponse(404, { code: 'NOT_FOUND' });
+      });
+
+      await renderWithAllProviders(<HomeTabScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('home-refresh-button')).toBeTruthy();
+      });
+
+      await act(async () => {
+        await fireEvent.press(screen.getByTestId('home-refresh-button'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(contextCalls).toBe(2);
+        expect(contextManager.getSnapshot().status).toBe('error');
+        expect(contextManager.getSnapshot().error?.retryable).toBe(true);
+      });
+    });
+
+    it('401 on Home Refresh context re-check ends the session and resets context', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-d6-refresh-401');
+
+      let contextCalls = 0;
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/context')) {
+          contextCalls += 1;
+          if (contextCalls === 1) {
+            return jsonResponse(200, {
+              state: 'selected',
+              company: UUID_COMPANY_A,
+              branch: UUID_BRANCH_A,
+              outlet: UUID_OUTLET_A,
+              financial_year: UUID_FY_A,
+            });
+          }
+          return problemResponse(401, 'AUTH_SESSION_ENDED', 'req-d6-401');
+        }
+        if (url.endsWith('/api/v1/me')) {
+          return jsonResponse(200, {
+            user_id: 'u1',
+            tenant_id: 't1',
+            display_name: 'Synthetic Admin',
+            permission_epoch: 1,
+          });
+        }
+        return jsonResponse(404, { code: 'NOT_FOUND' });
+      });
+
+      await renderWithAllProviders(<HomeTabScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('home-refresh-button')).toBeTruthy();
+      });
+
+      await act(async () => {
+        await fireEvent.press(screen.getByTestId('home-refresh-button'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(contextCalls).toBe(2);
+        expect(contextManager.getSnapshot().selection).toBeNull();
+        expect(mockSecureStoreBacking.has(SESSION_STORAGE_KEY)).toBe(false);
+      });
     });
   });
 

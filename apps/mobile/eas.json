@@ -1,0 +1,39 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "device-gate": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "DEVICE_GATE": "1",
+        "EXPO_PUBLIC_DEVICE_GATE": "1",
+        "EXPO_PUBLIC_API_BASE_URL": "http://127.0.0.1:18000"
+      }
+    },
+    "release-control": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "DEVICE_GATE": "0",
+        "EXPO_PUBLIC_DEVICE_GATE": "0",
+        "EXPO_PUBLIC_API_BASE_URL": "http://127.0.0.1:18000"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "DEVICE_GATE": "0",
+        "EXPO_PUBLIC_DEVICE_GATE": "0"
+      }
+    }
+  }
+}

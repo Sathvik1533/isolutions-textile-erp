@@ -4,8 +4,10 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from 'react';
+import { AppState } from 'react-native';
 
 import { useAuth } from '../auth/AuthContext';
 import { sessionManager } from '../auth/sessionManager';
@@ -43,6 +45,8 @@ export function OrgContextProvider({ children }: OrgContextProviderProps) {
     contextManager.getSnapshot,
   );
 
+  const appStateRef = useRef<string>(AppState.currentState ?? 'active');
+
   useEffect(() => {
     if (auth.status === 'unauthenticated') {
       contextManager.resetContextState();
@@ -52,6 +56,26 @@ export function OrgContextProvider({ children }: OrgContextProviderProps) {
     if (auth.status === 'authenticated' && auth.session?.sid) {
       void contextManager.loadInitialContext(auth.session.sid);
     }
+  }, [auth.status, auth.session?.sid]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      const returnedToForeground =
+        (prevState === 'background' || prevState === 'inactive') && nextState === 'active';
+      if (
+        returnedToForeground &&
+        auth.status === 'authenticated' &&
+        auth.session?.sid &&
+        contextManager.getSnapshot().status === 'selected'
+      ) {
+        void contextManager.loadInitialContext(auth.session.sid);
+      }
+    });
+    return () => {
+      subscription?.remove();
+    };
   }, [auth.status, auth.session?.sid]);
 
   const loadInitialContext = useCallback(
