@@ -2,6 +2,73 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
+## CX2b First and 100th workload requests — WORKING
+
+- Branch `feat/CX2b-workload-timing` from `b72ca6a`, [approved brief](../briefs/CX2B.md). Model GPT-6.2 Sol. Estimate 2–3 hours including 15–25 minutes of CI. [Draft PR #41](https://github.com/Sathvik1533/isolutions-textile-erp/pull/41), first head `e80b7d5`. [CI run](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50372882317) reported Auth benchmark HTTP_UNAVAILABLE; other configured checks passed. [Diagnostic rerun](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50374273982/job/155408963353) confirmed the first login fails with 503 AUTH_UNAVAILABLE. Compose provisions the auth owner and runtime roles but has no Auth migration step. Readiness checks SELECT 1 only. The benchmark now runs Auth’s packaged Alembic revision as the existing owner from a private disposable migration container with only the owner file mounted. See CI attempt [50375379218](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50375379218) on `f969942`. Runtime Compose acceptance passed on that head. The Python job on that head failed only on the type of a mock response header; corrected to Message in the follow-up.
+- Files `infra/compose/verify.py`, `services/ai-sync/tests/test_cold_start_metrics.py` and this report. No production service or client contract changes. The existing amd64 Compose job calls the verifier; full-stack development timings NOT RUN under the CI-first policy.
+- Rerun `python3.13 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`, `ruff check --config services/ai-sync/pyproject.toml --select B023 infra/compose/verify.py`, and the Compose CI workflow. Local 11 tests passed. Three tests failed against the missing implementation as the initial control. Ruff B023 and mypy passed. Full service-style lint for the legacy Compose file is outside this check.
+
+| Acceptance | Evidence |
+|---|---|
+| Auth, Core and ai-sync first/100th over 10 process restarts | PASS, CI amd64 on f969942. Uses T04 synthetic seed, same auth image in a private disposable container, real login and /me, and Celery mock enqueue-to-committed effect observed with 10 ms polling. |
+| Bounded failures and no latency thresholds | Explicit subprocess/health/effect deadlines, timing output validation and sanitized failures. CI fault controls for unhealthy service, failed seed and mid-sample kill remain NOT RUN. |
+| Production refusal before Docker/HTTP | Local test verifies no subprocess; script entry also validates APP_ENV. |
+| No secret, password or token in output | Credentials read only inside private Auth runner, token kept there across Core restart. Host command error test verifies discarded stdout and stderr. CI output inspected for the benchmark rows; exhaustive log fingerprint assertion is NOT RUN. |
+| B023 corrected | Local Ruff B023 passes; nine unittest checks pass. |
+| D11 wording | Readiness probes still measured separately. Once verified, request timings describe CI workloads only, with shared warm PostgreSQL/Valkey and no user-facing network or deployment target. |
+
+- Rate limiting remains active for synthetic CI traffic. The dedicated Auth process uses a one-second configured window at the usual request count, five calls per batch, then waits outside the timed span. The normal Compose Auth remains on its regular configuration. Auth issues the Core measurement token before the Core restart so the login identity lookup cannot warm Core. The series fails without printing data if the token expires. Mocked missing-seed (401), rate limit (429) and token expiration controls pass. Their live variants and a mid-sample kill remain NOT RUN. The CI mock-header type mismatch is corrected in this report commit.
+- Next: verify the test/report-only follow-up head, then hand it to Claude. CX6 has a separate worktree and no dependency on these timing results.
+
+CI amd64 evidence on `f96994247c8c75929d798415c534cc0673c6c822`. [Live Compose run](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50375379218/job/155412807681). Each row has ten process restart trials. Times in milliseconds, p95 nearest rank.
+
+| Service and request | Min | p50 | p95 | Max |
+|---|---:|---:|---:|---:|
+| Auth login first | 16.963 | 17.474 | 64.086 | 64.086 |
+| Auth login 100th | 4.794 | 5.125 | 5.671 | 5.671 |
+| Core /me first | 59.838 | 60.994 | 544.595 | 544.595 |
+| Core /me 100th | 3.801 | 4.231 | 4.885 | 4.885 |
+| ai-sync mock effect first | 520.514 | 527.976 | 583.668 | 583.668 |
+| ai-sync mock effect 100th | 10.671 | 10.748 | 10.765 | 10.765 |
+
+One-off Auth uses the stack's current local limiter configuration with a one-second benchmark window. Timing excludes pacing. No claim about session-Valkey limiter performance, production latency, true ERP verification, or mobile network cost. Dev full-stack timing remained NOT RUN.
+## CX5 Tenancy routing and connection budget — BLOCKED
+
+- Branch `feat/CX5-tenancy-spike` from `b72ca6a`. Approved [CX5 brief](../briefs/CX5.md). [Draft PR #40](https://github.com/Sathvik1533/isolutions-textile-erp/pull/40), tested implementation head `e12cd6a180df835c561597f27bb47ebbabd02872`; report-only follow-up adds the CI handoff. Model GPT-6.2 Sol. Estimate 4–6 hours including 10–20 minutes of CI. Results below are development evidence only.
+- Files `infra/tenancy-spike/{Dockerfile.pooler,README.md,pooler.py,probe.py,routing.py,run.py,test_routing.py}` and `services/ai-sync/tests/test_tenancy_spike_tools.py`. Run the commands in the [spike README](../../infra/tenancy-spike/README.md). No service integration, client contract change, pooler adoption, provider purchase, or ERP mapping.
+- Reconciliation. ADR-61 and briefs are on main through PRs 24 and 27. CX1, CX3, CX4 and the readiness-only CX2 follow-up are merged. T05 backend and T06 RLS are merged, and those slices do not settle the CX5 connection budget. CX2b and CX6 are distinct follow-ups.
+
+| Acceptance | Result and evidence |
+|---|---|
+| 15 tenants, per-tenant roles, file secrets, owned cleanup | Real PostgreSQL 17.11 runs at 15 and 30 tenants. One anonymous database volume removed per successful run. Injected loss after PostgreSQL startup returned an expected nonzero exit; removal of the owned volume and zero leftover labelled containers verified. |
+| Naive vs bounded connections | At 50 max, naive 3-per-tenant opens 34 tenant connections before 53300 at both tenant counts, with one observer taking the last regular slot. At 429 max, all 45 naive tenant connections opened. The bounded case held 32 tenants' sockets plus one observer, then drained to one observer after idle eviction in all three runs. |
+| Exhaustion, light tenant and reservations | B1ms-style limit, 15/30 tenants: rejection 0.051/0.114 ms, Retry-After 1 s. Light SELECT with a heavy tenant holding all three of its leases took 56.36/12.53 ms, single observations. Both reserved roles connected at saturation; migration DDL rolled back and control plane could read its registry. No light-tenant latency SLO established. |
+| Routing and actual grants | Unit tests reject missing, noncanonical and unknown verified tenant; request-supplied host/database/tenant fields ignored. 42501 for cross-database connect (confirmed in server diagnostics on the first run), read with CONNECT-only permission, and control-plane CREATE with CONNECT-only permission. Temporary grants revoked after controls. Final runs suppress routine server diagnostics. |
+| Reused sessions | Real same-backend reuse with dirty search path/session setting and advisory lock observed before reset. Rollback plus DISCARD ALL returned clean state; unit tests also verify disposal when reset fails. Disabling eviction made its control fail with two remaining idle sockets. |
+| PgBouncer matrix | With one backend per database/role pair, 45/90 logical clients used 15/30 tenant backend sessions under sequential query load. Protocol named prepare worked with tracking enabled. SQL PREPARE and session advisory locks were visible to a second client on the reused backend. SET LOCAL expired at transaction end and statement timeout cancelled a slow query. Held transaction occupied its backend, second client hit a bounded wait. Direct, unpooled DDL rolled back. |
+| Resident memory and storage | Cgroup anonymous/shared MiB for 0 B1 fixture: 5.15/6.26 idle, 6.85/6.75 light; 15: 6.75/37.54 idle after provisioning, 44.38/37.54 with 32 held leases; 30: 7.22/37.56 idle after provisioning, 44.87/37.56 with 32 held leases. Post-workload pooler anonymous 1.60/1.65 MiB at 15/30. One tenant DB was 7,804,595 bytes including the fixture. Pure catalog-only delta and pooler zero-tenant/peak RSS NOT VERIFIED. |
+| Recommendation | Start evaluation with bounded direct pools. The 15-tenant capped fixture fit the lower-tier arithmetic without a pooler. Formula was min(32, max_connections − 15 provider slots − 3 app slots), per-tenant cap 3 and 0.5 s idle expiry for this test. Size a shared or statically partitioned budget across real workers before adoption. Keep direct migrations and avoid session-scoped SQL if considering transaction pooling. Confirm with real concurrency, production-shaped load and Azure acceptance before selecting a pooler or tier. [Azure defaults](https://learn.microsoft.com/azure/postgresql/flexible-server/concepts-limits) |
+
+- Local unit tests 4 passed, service wrapper 4 passed, Ruff, mypy and repository hygiene pass. Second concurrent fixture invocation was refused by the checkout lock; repeat fixture runs succeeded. A failed initial connection exposed psycopg handshake diagnostics without SQLSTATE, so the probe classifies controlled errors and the initial run independently verified PostgreSQL's codes. Initial PgBouncer image inherited fixable base-image findings. The final image uses Debian’s signed PgBouncer 1.24.1-1+deb13u3 package, with the package-generated unused TLS key removed. Unmodified severity gate and secret scan exit 0. Both 15 and 30 repeated on deb13u3, and 15 passed again after image key removal. History scan at e12cd6a passed. [Docker CI amd64](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50372767974) built the image. The startup smoke step failed because the workflow has no case for the pooler, and its downstream Trivy step was skipped. Local image scan passed.
+- Not verified: live Azure, pooled throughput under concurrent queries, fleet-wide budget enforcement, actual schema and production load, physical disk full or injected ENOSPC, host SIGKILL/daemon failure, clock jump injection (lease deadlines use monotonic time), and pooler zero-tenant/peak memory. The 30-tenant stretch run fits the same 32-slot cap with no claim of spare latency headroom. No real credentials, data, or spend.
+- Next permitted action: Claude owns the workflow and can apply the proposed smoke case below, then verify all checks on the reviewed commit. CX2b follows using the T04 synthetic verifier and private network. Its benchmark must exercise the rate limiter within documented bounds and keep credential material out of output. CX6 follows the [approved brief](../briefs/CX6.md).
+
+### Cross-lane request for Claude
+
+The accepted CX5 brief requires a locally built pooler image. The existing CI discovers every `Dockerfile*` but rejects this image at its HTTP-specific startup check. Add a dedicated smoke path that retains the existing image build, subsequent Trivy scan, and the unknown-image rejection. Proposed insertion into the `Container startup smoke check` run block in `.github/workflows/docker.yml`, immediately after `set -euo pipefail`:
+
+```diff
++          if [ "${{ matrix.dockerfile }}" = "infra/tenancy-spike/Dockerfile.pooler" ]; then
++            docker build --tag "cx5-tool:${{ github.sha }}" services/ai-sync
++            APP_ENV=ci python3 infra/tenancy-spike/run.py \
++              --image "cx5-tool:${{ github.sha }}" \
++              --pooler-image "ci-validate:${{ github.sha }}"
++            exit 0
++          fi
+```
+
+Lane B left the gate and workflow intact. Runtime evidence for this fixture remains development only until this CI path runs. Review the build log and grant controls before adopting any recommendation.
+
 ## CX2 / D11 measurement-status correction — READY FOR REVIEW
 - **Branch / PR:** feat/CX2-workload-status, [PR26](https://github.com/Sathvik1533/isolutions-textile-erp/pull/26) (DRAFT), base main856ff9e; implementation headb58eac1a0a20cb08c5dbecc601fc48c48f7ae6f7. Model GPT-6, Codex. Estimated10–15m including5–10m CI; about12m including roughly7m CI so far. D09 assessment estimate5–10m, actual about2m, no CI or image change.
 - **Files:** infra/compose/verify.py; this report. Correct the outdated claim that Auth has no workload endpoint, add the missing sample-list type, sort its import. No timing, security, retry, timeout or threshold behaviour changed.
