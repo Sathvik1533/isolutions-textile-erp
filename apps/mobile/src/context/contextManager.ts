@@ -684,6 +684,12 @@ export const contextManager = {
         }
 
         if (res.state === 'selected') {
+          const sameSelection =
+            snapshot.selection !== null &&
+            snapshot.selection.company === res.company &&
+            snapshot.selection.branch === res.branch &&
+            snapshot.selection.outlet === res.outlet &&
+            snapshot.selection.financial_year === res.financial_year;
           lastFailedOp = null;
           setSnapshot({
             status: 'selected',
@@ -693,7 +699,7 @@ export const contextManager = {
               outlet: res.outlet,
               financial_year: res.financial_year,
             },
-            labels: {},
+            labels: sameSelection ? snapshot.labels : {},
             currentStep: null,
             revokedNotice: false,
             levelRestartNotice: false,

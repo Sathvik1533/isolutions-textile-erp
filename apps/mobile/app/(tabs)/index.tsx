@@ -9,7 +9,12 @@ import { createRequestId, parseProblemResponse, type MeProfile } from '@/auth/ap
 import { mapAuthError } from '@/auth/sessionManager';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
-import { useOrgContext, type ContextLabels, type ContextSelection } from '@/context';
+import {
+  contextManager,
+  useOrgContext,
+  type ContextLabels,
+  type ContextSelection,
+} from '@/context';
 import { useTheme } from '@/theme/ThemeContext';
 
 type HomeLoadState =
@@ -128,14 +133,24 @@ export default function HomeTabScreen() {
 
   const handleRefresh = useCallback(() => {
     setState({ kind: 'loading' });
-    void fetchMeState(effectiveFetch, orgContext.managed).then((next) => {
+    void (async () => {
+      if (orgContext.managed) {
+        await orgContext.loadInitialContext();
+        if (!mountedRef.current) {
+          return;
+        }
+        if (contextManager.getSnapshot().status !== 'selected') {
+          return;
+        }
+      }
+      const next = await fetchMeState(effectiveFetch, orgContext.managed);
       if (!mountedRef.current) {
         return;
       }
       setProfile(next.kind === 'ready' ? next.profile : null);
       setState(next);
-    });
-  }, [effectiveFetch, orgContext.managed, setProfile]);
+    })();
+  }, [effectiveFetch, orgContext, setProfile]);
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.safeArea, { backgroundColor: palette.bg }]}>
