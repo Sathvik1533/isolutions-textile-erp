@@ -2,6 +2,20 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## SB1 PR B: Supabase shared development PostgreSQL — READY FOR REVIEW
+- **Branch / PR:** `feat/SB1-supabase-dev` (draft PR to be opened on push; stacked on `feat/SB1-auth-schema`)
+- **Model and tool:** Gemini Hydrogen (Medium)
+- **Full report:** [SUPABASE-DEV.md](SUPABASE-DEV.md)
+- **Files changed:** `scripts/supabase-dev/bootstrap.sh`, `scripts/supabase-dev/verify_security.sql`, `docs/reports/SUPABASE-DEV.md`, `docs/reports/ANTIGRAVITY.md`
+- **Verified on live Supabase (`dkszezxfauafnuehaxnc`, `ap-northeast-1`, `PostgreSQL 17.12`, `max_connections = 60`, free plan):**
+  - `CREATE DATABASE probe_db` / `DROP DATABASE probe_db`: **ALLOWED** (`tenant_site_a` & `tenant_site_b` provisioned for #53).
+  - `anon`, `authenticated`, `service_role` `has_usage` on `core`, `authsvc`, `aisync`: **`false` (9/9)**. All 6 service roles are `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
+  - Migrations & seeds: `core` (`migrate` + `migrate_tenants` + `seed_t04_synthetic` + `seed_t05_synthetic`) and `auth` (`alembic upgrade head`) succeeded; `ai-sync` has no Alembic config yet. Total size **~28 MB** (< 400 MB / 500 MB quota).
+  - Security checks (`tenant_site_a_app` via Supavisor port 5432): `(a)` `app.tenant_id` unset = `0` rows, set = `3` rows; `(b)` `DELETE` 1 grant auto-bumped `orgctx_userepoch.epoch` `3 → 4`, restored (`3` grants); `(c)` `TRUNCATE` not run (CI covers it).
+  - Supabase MCP pinned to `project_ref=dkszezxfauafnuehaxnc&read_only=true`.
+- **NOT RUN:** Phone checks (`D1`, `D5`, `D6`) against Supabase (`adb devices -l` empty — Vivo V60E unplugged).
+- **R2 / spend / real data:** none needed (Free plan only; synthetic data only; zero passwords in chat/repo/logs).
+
 ## SB1 PR A: rename auth schema `auth` → `authsvc` — READY FOR REVIEW
 - **Branch / PR:** `feat/SB1-auth-schema` (draft PR to be opened immediately on push; base `origin/main` `86bf9d0`)
 - **Model and tool:** Gemini Helium (Medium)
