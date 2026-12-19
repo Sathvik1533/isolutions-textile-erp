@@ -18,6 +18,18 @@
       "expo-router",
       "expo-status-bar",
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "deviceGate": false,
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "78904033-876f-431d-bb3e-7ee73f151bbb"
+      }
+    },
+    "owner": "isolution-textile-erp"
   }
 }
