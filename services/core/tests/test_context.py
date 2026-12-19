@@ -216,15 +216,11 @@ def test_removed_membership_ends_the_session_before_any_context_is_read(org):
 
 # ---------------------------------------------------------------- 9: live permission removal
 def test_live_permission_removal_clears_the_stored_context(org):
-    from django.db.models import F
-
-    from core.identity.models import IdentityUser
     from core.orgctx.models import ContextGrant, ContextSelection
 
     t = org.token(org.clerk)
     assert org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0])).status_code == 200
-    ContextGrant.objects.filter(user=org.clerk).delete()
-    IdentityUser.objects.filter(pk=org.clerk.pk).update(permission_epoch=F("permission_epoch") + 1)
+    ContextGrant.objects.filter(user=org.clerk).delete()  # the database moves the epoch (T06.1), not the test
     problem(org.call(t, "get", "/api/v1/context"), 403, "CONTEXT_REVOKED")
     assert ContextSelection.objects.filter(user=org.clerk).count() == 0
     assert org.call(t, "get", "/api/v1/context").json() == {"state": "none"}  # cleared, stays cleared

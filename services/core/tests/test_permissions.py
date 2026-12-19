@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import jwt
-from django.db.models import F
 
 from tests.conftest import problem
 
@@ -13,25 +12,25 @@ def test_missing_permission_is_403(env):
 
 
 def test_live_permission_removal_applies_on_next_request(env):
-    from core.identity.models import Grant, IdentityUser
+    from core.identity.models import Grant
 
     t = env.tokens()
-    assert env.api(t["access"], "/api/v1/test-grants/").headers["X-Permission-Epoch"] == "1"
+    epoch = env.people["clerk"].permission_epoch
+    assert env.api(t["access"], "/api/v1/test-grants/").headers["X-Permission-Epoch"] == str(epoch)
 
-    Grant.objects.filter(user=env.people["clerk"]).delete()
-    IdentityUser.objects.filter(pk=env.people["clerk"].pk).update(permission_epoch=F("permission_epoch") + 1)
+    Grant.objects.filter(user=env.people["clerk"]).delete()  # the database moves the epoch (T06.1), not the test
 
     r = problem(env.api(t["access"], "/api/v1/test-grants/"), 403, "PERMISSION_DENIED")
     assert r["detail"] == "You don't have access to this. Contact your administrator."
 
     sync_res = env.api(t["access"], "/api/v1/sync-status/")
     assert sync_res.status_code == 200
-    assert sync_res.headers["X-Permission-Epoch"] == "2"
+    assert sync_res.headers["X-Permission-Epoch"] == str(epoch + 1)
 
     me_res = env.api(t["access"], "/api/v1/me")
     assert me_res.status_code == 200
-    assert me_res.json()["permission_epoch"] == 2
-    assert me_res.headers["X-Permission-Epoch"] == "2"
+    assert me_res.json()["permission_epoch"] == epoch + 1
+    assert me_res.headers["X-Permission-Epoch"] == str(epoch + 1)
 
 
 def test_cross_tenant_path_is_denied(env):

@@ -1,5 +1,12 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CHECKPOINT 19 Dec 2026, later (Claude, T06.1 session): READ THIS FIRST
+Git and GitHub win over this text. Main checkout is now clean on `main` (the old "uncommitted edits" warning below is obsolete: the leftovers were moved to a backup branch).
+- **Merged since the block below:** #36 T05.4, #40 CX5, #41 CX2b, #47 pooler smoke, #48 DG1 (`5e6e565`), #49 T05P (`6653df4`), #50 decision #72, #51 T06.1 (`7363c1a`, merged by Sathvik at 09:08 UTC on 19 Dec, CI 15 pass and 1 skipping). Open: #53 T06.2 (security boundary, merge needs Sathvik), #54 DG1 functional phone re-run from `main` (Antigravity).
+- **T06.1 merged** (#51, `7363c1a`). It includes Claude's review fix `e4a66a3` (`orgctx/0004`): emptying `identity_grant` or `orgctx_contextgrant` with TRUNCATE also moves every user's epoch (row triggers do not fire on TRUNCATE); negative control failed 2 tests without it, core 311 passed and 1 skipped, migration forward, back and forward again. T06.2 (#53) rewrites these migrations for the per-tenant layout. Database triggers (`orgctx/0003`) move `permission_epoch` on any grant change (that user) and any organization-structure change (every member of that tenant); `core.identity.permissions.require_permission` is the production check for T07 onwards. D6 root cause: nothing moved the epoch in production, the old tests bumped it by hand. Evidence: core 309 passed locally, 7 mutation proofs, migration reversible; details in PROGRESS.
+- **Sathvik's work plan (19 Dec) is the order:** T06.1, T06.2 per-tenant routing (CX5: bounded direct pools, `min(32, max_connections - 15 - 3)`, per-tenant cap 3, no pooler, no session-scoped SQL, leak tests as a non-superuser role), M2 close-out table (check the 15-minute idle logout test), T07 brief and tests then Antigravity prompt, T08 to T11 one at a time, ERP notices when they appear (folder empty on 19 Dec).
+- **Local test setup:** core tests run against the `claude-t05-pg` container (PostgreSQL 17.11, port 54340): set `DATABASE_URL` to it and the other env vars as in `.github/workflows/python.yml`, then `poetry run pytest` in `services/core`.
+
 ## CHECKPOINT 19 Dec 2026 (Claude, end of session): READ THIS BEFORE THE 18 DEC BLOCK BELOW
 Where this block and the older text below disagree, this block wins. Trust git and GitHub over both: `git fetch`, `gh pr list --state all`.
 
