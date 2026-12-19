@@ -87,7 +87,9 @@ def test_runtime_role_is_really_unprivileged(rls):
 
 def test_every_table_has_enabled_and_forced_row_level_security(rls):
     for table in TABLES:
-        flags = scalar(rls.alias, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = %s", [table])
+        flags = scalar(
+            rls.alias, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = %s", [table]
+        )
         assert flags is True, table
         policies = scalar(
             rls.alias,
@@ -157,7 +159,9 @@ def test_migration_is_reversible(org, rls):
     assert scalar(rls.alias, "SELECT relrowsecurity FROM pg_class WHERE relname = 'orgctx_company'") is False
     tenancy.migrate_tenant(org.env.tenant_dbs["site-a"]["db"])
     assert (
-        scalar(rls.alias, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'orgctx_company'")
+        scalar(
+            rls.alias, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'orgctx_company'"
+        )
         is True
     )
 

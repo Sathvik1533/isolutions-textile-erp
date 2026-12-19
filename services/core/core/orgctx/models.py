@@ -2,8 +2,8 @@
 
 PROVISIONAL (DECISIONS #63, #64): synthetic-schema entities for the dynamic report engine, NOT the Desktop ERP schema.
 Every row carries `tenant` so it can move into a per-tenant database later (ADR-61) without changing its shape.
-shortcut: tables live in the shared core database until T06.2 adds per-tenant routing; the repository module is the only
-place that queries them, so routing is a one-file change.
+Since T06.2 these tables live in each tenant database (core.tenancy.TenantRouter); links to control-plane rows
+(identity.Tenant, identity.IdentityUser) carry ids only: no database foreign key and no cross-database cascade.
 """
 
 from __future__ import annotations
@@ -16,7 +16,9 @@ from django.db import models
 
 class Company(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE, related_name="companies")
+    tenant = models.ForeignKey(
+        "identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False, related_name="companies"
+    )
     code = models.CharField(max_length=64)
     name = models.CharField(max_length=200)
     # The financial-year definition is data (DECISIONS #64): the month a year starts, 1 to 12, no default on purpose.
@@ -35,7 +37,9 @@ class Company(models.Model):
 
 class Branch(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE, related_name="branches")
+    tenant = models.ForeignKey(
+        "identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False, related_name="branches"
+    )
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="branches")
     code = models.CharField(max_length=64)
     name = models.CharField(max_length=200)
@@ -49,7 +53,9 @@ class Branch(models.Model):
 
 class Outlet(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE, related_name="outlets")
+    tenant = models.ForeignKey(
+        "identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False, related_name="outlets"
+    )
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="outlets")
     code = models.CharField(max_length=64)
     name = models.CharField(max_length=200)
@@ -63,7 +69,9 @@ class Outlet(models.Model):
 
 class FinancialYear(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE, related_name="financial_years")
+    tenant = models.ForeignKey(
+        "identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False, related_name="financial_years"
+    )
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="financial_years")
     label = models.CharField(max_length=32)
     start_date = models.DateField()
@@ -85,8 +93,8 @@ class ContextGrant(models.Model):
     permission contract later; report permissions are a separate, later concern (T06).
     """
 
-    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE)
-    user = models.ForeignKey("identity.IdentityUser", on_delete=models.CASCADE)
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
+    user = models.ForeignKey("identity.IdentityUser", on_delete=models.DO_NOTHING, db_constraint=False)
     company = models.ForeignKey(Company, on_delete=models.CASCADE)
     branch = models.ForeignKey(Branch, null=True, blank=True, on_delete=models.CASCADE)
     outlet = models.ForeignKey(Outlet, null=True, blank=True, on_delete=models.CASCADE)
@@ -106,9 +114,9 @@ class ContextGrant(models.Model):
 class ContextSelection(models.Model):
     """One stored selection per user and device session (token `sid`), revalidated live on every use."""
 
-    user = models.ForeignKey("identity.IdentityUser", on_delete=models.CASCADE)
+    user = models.ForeignKey("identity.IdentityUser", on_delete=models.DO_NOTHING, db_constraint=False)
     session_id = models.UUIDField()
-    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE)
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
     company = models.ForeignKey(Company, on_delete=models.CASCADE)
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE)
     outlet = models.ForeignKey(Outlet, null=True, on_delete=models.CASCADE)

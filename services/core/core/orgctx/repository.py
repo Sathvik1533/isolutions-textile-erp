@@ -1,6 +1,7 @@
 """Database access for organization context. The ONLY module that queries orgctx tables.
 
-This is the swap point for per-tenant database routing (ADR-61, T06.2): callers pass a tenant id and get plain objects.
+Per-tenant database routing (ADR-61, T06.2) happens here and only here: callers pass a tenant id and get plain objects;
+`tenant_scope` leases the tenant's database (core.tenancy) and every query names that alias explicitly.
 Bounded work: four queries per call (grants, companies, branches and outlets, years), sized by the user's own grants.
 """
 
@@ -12,21 +13,28 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 
-from django.db import connection, transaction
+from django.db import connections, transaction
 
+from core import tenancy
 from core.orgctx.models import Branch, Company, ContextGrant, ContextSelection, FinancialYear, Outlet
+
+TENANT_WIDE = uuid.UUID(int=0)
 
 
 @contextmanager
-def tenant_scope(tenant_id: uuid.UUID) -> Iterator[None]:
+def tenant_scope(tenant_id: uuid.UUID) -> Iterator[str]:
     """Run queries in ONE transaction with `app.tenant_id` set for that transaction only (row-level security, ADR-61).
 
     Transaction-local on purpose: the psycopg pool reuses connections, and a transaction-mode pooler would too, so a
     session-level setting could leak into the next request. Without this scope the policies match no row (fail closed).
     """
-    with transaction.atomic(), connection.cursor() as cursor:
+    with (
+        tenancy.lease(tenant_id) as alias,
+        transaction.atomic(using=alias),
+        connections[alias].cursor() as cursor,
+    ):
         cursor.execute("SELECT set_config('app.tenant_id', %s, true)", [str(tenant_id)])
-        yield
+        yield alias
 
 
 @dataclass(frozen=True)
@@ -49,25 +57,34 @@ def visible_tree(user_id: uuid.UUID, tenant_id: uuid.UUID, *, outlets_enabled: b
     branch and at least one financial year. Grants whose branch or outlet do not belong to the granted company are
     ignored.
     """
-    with tenant_scope(tenant_id):
+    with tenant_scope(tenant_id) as db:
         grants = list(
-            ContextGrant.objects.filter(user_id=user_id, tenant_id=tenant_id).values_list(
-                "company_id", "branch_id", "outlet_id"
-            )
+            ContextGrant.objects.using(db)
+            .filter(user_id=user_id, tenant_id=tenant_id)
+            .values_list("company_id", "branch_id", "outlet_id")
         )
         if not grants:
             return ()
         companies = {
-            c.id: c for c in Company.objects.filter(tenant_id=tenant_id, id__in={g[0] for g in grants}, is_active=True)
+            c.id: c
+            for c in Company.objects.using(db).filter(
+                tenant_id=tenant_id, id__in={g[0] for g in grants}, is_active=True
+            )
         }
-        branches = list(Branch.objects.filter(tenant_id=tenant_id, company_id__in=list(companies), is_active=True))
+        branches = list(
+            Branch.objects.using(db).filter(tenant_id=tenant_id, company_id__in=list(companies), is_active=True)
+        )
         outlets_by_branch: dict[uuid.UUID, list[Outlet]] = {}
         if outlets_enabled:
-            for o in Outlet.objects.filter(tenant_id=tenant_id, branch_id__in=[b.id for b in branches], is_active=True):
+            for o in Outlet.objects.using(db).filter(
+                tenant_id=tenant_id, branch_id__in=[b.id for b in branches], is_active=True
+            ):
                 outlets_by_branch.setdefault(o.branch_id, []).append(o)
         years_by_company: dict[uuid.UUID, list[FinancialYear]] = {}
-        for y in FinancialYear.objects.filter(tenant_id=tenant_id, company_id__in=list(companies)).order_by(
-            "start_date"
+        for y in (
+            FinancialYear.objects.using(db)
+            .filter(tenant_id=tenant_id, company_id__in=list(companies))
+            .order_by("start_date")
         ):
             years_by_company.setdefault(y.company_id, []).append(y)
 
@@ -106,8 +123,8 @@ def save_selection(
 ) -> ContextSelection:
     """Upsert the one selection of a user session; safe under concurrent calls (unique user and session)."""
     selection: ContextSelection
-    with tenant_scope(tenant_id):
-        selection, _ = ContextSelection.objects.update_or_create(
+    with tenant_scope(tenant_id) as db:
+        selection, _ = ContextSelection.objects.using(db).update_or_create(
             user_id=user_id,
             session_id=session_id,
             defaults={
@@ -123,23 +140,35 @@ def save_selection(
 
 
 def load_selection(user_id: uuid.UUID, tenant_id: uuid.UUID, session_id: uuid.UUID) -> ContextSelection | None:
-    with tenant_scope(tenant_id):
-        found: ContextSelection | None = ContextSelection.objects.filter(user_id=user_id, session_id=session_id).first()
+    with tenant_scope(tenant_id) as db:
+        found: ContextSelection | None = (
+            ContextSelection.objects.using(db).filter(user_id=user_id, session_id=session_id).first()
+        )
     return found
 
 
 def delete_selection(user_id: uuid.UUID, tenant_id: uuid.UUID, session_id: uuid.UUID) -> None:
-    with tenant_scope(tenant_id):
-        ContextSelection.objects.filter(user_id=user_id, session_id=session_id).delete()
+    with tenant_scope(tenant_id) as db:
+        ContextSelection.objects.using(db).filter(user_id=user_id, session_id=session_id).delete()
 
 
 def ensure_financial_year(company: Company, label: str, start: date, end: date) -> FinancialYear:
     """Create the year if absent (idempotent), inside the company's tenant scope."""
-    with tenant_scope(company.tenant_id):
-        year, _ = FinancialYear.objects.get_or_create(
+    with tenant_scope(company.tenant_id) as db:
+        year, _ = FinancialYear.objects.using(db).get_or_create(
             company=company,
             label=label,
             defaults={"tenant_id": company.tenant_id, "start_date": start, "end_date": end},
         )
     result: FinancialYear = year
     return result
+
+
+def tenant_epoch(user_id: uuid.UUID, tenant_id: uuid.UUID) -> int:
+    """The tenant database's share of the reported permission epoch: the user's row plus the tenant-wide row (#73)."""
+    with tenant_scope(tenant_id) as db, connections[db].cursor() as cursor:
+        cursor.execute(
+            "SELECT coalesce(sum(epoch), 0) FROM orgctx_userepoch WHERE user_id = ANY(%s)", [[user_id, TENANT_WIDE]]
+        )
+        row = cursor.fetchone()
+    return int(row[0]) if row else 0

@@ -124,9 +124,6 @@ class AuthServiceJWTAuthentication(BaseAuthentication):
         except AUTH_DB_ERRORS:
             raise Problem(503, "AUTH_UNAVAILABLE") from None
 
-        tenant_uuid = uuid.UUID(claims["tid"])
-        request.tenant_id = tenant_uuid
-        raw_request = getattr(request, "_request", None)
-        if raw_request is not None:
-            raw_request._identity_permission_epoch = user.permission_epoch
+        request.tenant_id = uuid.UUID(claims["tid"])
+        # X-Permission-Epoch is set by CoreAPIView from the full reported epoch (T06.2), never the control part alone.
         return user, claims

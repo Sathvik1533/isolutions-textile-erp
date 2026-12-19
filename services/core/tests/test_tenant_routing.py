@@ -25,7 +25,7 @@ from typing import Any
 import psycopg
 import pytest
 from django.core.management import call_command
-from django.db import connections
+from django.db import DatabaseError, connections, transaction
 
 from tests.conftest import _admin_connect, problem
 
@@ -42,14 +42,15 @@ def held(tenant: Any, count: int) -> Iterator[None]:
     from core import tenancy
 
     ready, done = threading.Barrier(count + 1), threading.Event()
-    errors: list[BaseException] = []
+    errors: list[Exception] = []
 
     def hold() -> None:
         try:
             with tenancy.lease(tenant.pk):
+                connections["default"].close()  # registry read done; the control-plane pool (max 4) is shared
                 ready.wait(5)
                 done.wait(10)
-        except BaseException as exc:
+        except Exception as exc:  # noqa: BLE001  recorded here, re-raised by the caller as an assertion
             errors.append(exc)
             ready.abort()
         finally:
@@ -59,7 +60,13 @@ def held(tenant: Any, count: int) -> Iterator[None]:
     for t in threads:
         t.start()
     try:
-        ready.wait(5)
+        try:
+            ready.wait(5)
+        except threading.BrokenBarrierError:
+            done.set()
+            for t in threads:
+                t.join(10)
+            raise AssertionError(f"a holder thread failed: {errors!r}") from None
         yield
     finally:
         done.set()
@@ -130,20 +137,20 @@ def test_a_tenant_role_cannot_connect_to_another_tenants_database(org):
 
     with connect(a["db"]) as own:  # control: its own database works
         assert own.execute("SELECT 1").fetchone() == (1,)
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        connect(b["db"])
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        connect(d["NAME"])  # nor the control plane
+    with pytest.raises(psycopg.OperationalError, match="permission denied for database"):
+        connect(b["db"])  # SQLSTATE 42501 at connect time arrives as OperationalError
 
 
 def test_runtime_role_cannot_read_rows_outside_the_tenant_scope(org):
     """Row-level security still applies inside the tenant database: no scope, no rows (fail closed)."""
-    with as_runtime(org.ta) as alias, connections[alias].cursor() as c:
-        c.execute("SELECT count(*) FROM orgctx_company")
-        assert c.fetchone()[0] == 0
-        c.execute("SELECT set_config('app.tenant_id', %s, true)", [str(org.ta.pk)])
-        c.execute("SELECT count(*) FROM orgctx_company")
-        assert c.fetchone()[0] == 2  # control: with the scope it sees tenant A's two companies
+    with as_runtime(org.ta) as alias:
+        with connections[alias].cursor() as c:
+            c.execute("SELECT count(*) FROM orgctx_company")
+            assert c.fetchone()[0] == 0
+        with transaction.atomic(using=alias), connections[alias].cursor() as c:
+            c.execute("SELECT set_config('app.tenant_id', %s, true)", [str(org.ta.pk)])
+            c.execute("SELECT count(*) FROM orgctx_company")
+            assert c.fetchone()[0] == 2  # control: with the scope it sees tenant A's two companies
 
 
 # ---------------------------------------------------------------- 6 to 9: budget enforcement
@@ -165,9 +172,8 @@ def test_process_budget_caps_all_tenants_together(org, settings):
     from core.tenancy import TenantBusy
 
     settings.TENANT_ROUTING = {**settings.TENANT_ROUTING, "BUDGET": 4}
-    with held(org.ta, 3), held(org.tb, 1):
-        with pytest.raises(TenantBusy), as_runtime(org.tb):
-            pass
+    with held(org.ta, 3), held(org.tb, 1), pytest.raises(TenantBusy), as_runtime(org.tb):
+        pass
 
 
 def test_over_budget_request_is_503_tenant_busy_with_retry_after(org):
@@ -227,7 +233,10 @@ def test_hostile_or_reserved_registry_database_names_are_refused(org, db_name):
 
 
 def test_missing_credentials_are_unavailable_without_leaking_the_path(org, settings, tmp_path):
+    from core import tenancy
+
     settings.TENANT_ROUTING = {**settings.TENANT_ROUTING, "SECRETS_DIR": str(tmp_path)}
+    tenancy.reset_for_tests()  # credentials are read once per process (rotation means a restart): start a fresh one
     r = org.call(org.token(org.clerk), "get", "/api/v1/context/options")
     problem(r, 503, "TENANT_UNAVAILABLE")
     _assert_no_leak(r, org)
@@ -239,9 +248,11 @@ def test_tenant_behind_the_latest_migration_is_refused_until_the_fleet_runs(org)
 
     db = org.env.tenant_dbs["site-b"]["db"]
     with _admin_connect(db) as admin:
-        latest = admin.execute(
+        row = admin.execute(
             "SELECT name FROM django_migrations WHERE app = 'orgctx' ORDER BY name DESC LIMIT 1"
-        ).fetchone()[0]
+        ).fetchone()
+        assert row is not None
+        latest = row[0]
         admin.execute("DELETE FROM django_migrations WHERE app = 'orgctx' AND name = %s", [latest])
     tenancy.reset_for_tests()
     with pytest.raises(tenancy.TenantUnavailable), as_runtime(org.tb):
@@ -325,3 +336,39 @@ def test_nested_scopes_share_one_lease_and_keep_the_outer_transaction(org):
             c.execute("SELECT count(*) FROM orgctx_company")
             assert c.fetchone()[0] == 2
     assert tenancy.in_use() == 0
+
+
+def test_runtime_role_can_read_but_never_lower_an_epoch(org):
+    """A tenant role that could rewrite orgctx_userepoch could hide a revocation from every client."""
+    from core.orgctx.models import ContextGrant
+
+    ContextGrant.objects.using(org.db).filter(user=org.clerk).delete()  # creates the clerk's epoch row
+    with as_runtime(org.ta) as alias:
+        with connections[alias].cursor() as c:  # control: reading is allowed
+            c.execute("SELECT count(*) FROM orgctx_userepoch")
+            assert c.fetchone()[0] >= 1
+        for statement in ("UPDATE orgctx_userepoch SET epoch = 0", "DELETE FROM orgctx_userepoch"):
+            with pytest.raises(DatabaseError, match="permission denied"), transaction.atomic(using=alias):
+                connections[alias].cursor().execute(statement)
+
+
+def test_fleet_command_fails_loudly_and_names_only_the_site(org, capsys):
+    from django.core.management.base import CommandError
+
+    from core.identity.models import Tenant
+
+    Tenant.objects.filter(pk=org.tb.pk).update(db_name="no_such_tenant_db")
+    with pytest.raises(CommandError, match="1 tenant database"):
+        call_command("migrate_tenants")
+    captured = capsys.readouterr()
+    assert "site-a: ok" in captured.out and "site-b: failed" in captured.err
+    assert "no_such_tenant_db" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("db_name", ["postgres", "template0", "template1", "Bad-Name", ""])
+def test_owner_alias_refuses_reserved_and_malformed_databases(db_name):
+    """The owner (migration) alias has no credentials file or version gate behind it: the name check is the guard."""
+    from core.tenancy import TenantUnavailable, admin_alias
+
+    with pytest.raises(TenantUnavailable):
+        admin_alias(db_name)

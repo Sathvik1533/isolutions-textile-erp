@@ -1,7 +1,9 @@
-"""TRUNCATE skips row triggers, so a bulk wipe of grants moved no permission epoch (T06.1 review finding).
+"""TRUNCATE skips row triggers, so a bulk wipe of scope grants moved no permission epoch (T06.1 review finding).
 
-A statement-level AFTER TRUNCATE trigger on both grant tables bumps every user's epoch. TRUNCATE is not
-tenant-scoped, so every user is affected. Same SECURITY DEFINER and pinned search_path as 0003.
+Inside a tenant database (T06.2, DECISIONS #73) a statement-level AFTER TRUNCATE trigger on orgctx_contextgrant
+bumps the tenant-wide epoch row, which moves every user of that tenant. The control-plane half (identity_grant)
+lives in identity 0003. Rewritten in place for T06.2 (first version merged in #51, never deployed): it updated a
+control-plane table that a tenant database cannot reach.
 """
 
 from typing import ClassVar
@@ -9,30 +11,12 @@ from typing import ClassVar
 from django.db import migrations
 from django.db.migrations.operations.base import Operation
 
-GRANT_TABLES = ("identity_grant", "orgctx_contextgrant")
-
-FORWARD = "\n".join(
-    [
-        """
-CREATE FUNCTION bump_all_permission_epochs() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-BEGIN
-  UPDATE identity_identityuser SET permission_epoch = permission_epoch + 1;
-  RETURN NULL;
-END $$;
+FORWARD = """
+CREATE TRIGGER pep_bump_truncate AFTER TRUNCATE ON orgctx_contextgrant
+  FOR EACH STATEMENT EXECUTE FUNCTION orgctx_bump_tenant_epoch();
 """
-    ]
-    + [
-        f"CREATE TRIGGER pep_bump_truncate AFTER TRUNCATE ON {t} "
-        "FOR EACH STATEMENT EXECUTE FUNCTION bump_all_permission_epochs();"
-        for t in GRANT_TABLES
-    ]
-)
 
-REVERSE = "\n".join(
-    [f"DROP TRIGGER IF EXISTS pep_bump_truncate ON {t};" for t in GRANT_TABLES]
-    + ["DROP FUNCTION IF EXISTS bump_all_permission_epochs();"]
-)
+REVERSE = "DROP TRIGGER IF EXISTS pep_bump_truncate ON orgctx_contextgrant;"
 
 
 class Migration(migrations.Migration):

@@ -17,6 +17,14 @@ class Tenant(models.Model):
     name = models.CharField(max_length=200)
     # Organization setting (DECISIONS #64): whether the outlet level applies to this organization.
     outlets_enabled = models.BooleanField(default=True)
+    # Routing registry (T06.2, ADR-61): the tenant's own database on the shared server. Validated again on every use;
+    # credentials are never stored here (one file per database under TENANT_ROUTING["SECRETS_DIR"]).
+    db_name = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    routing_state = models.CharField(
+        max_length=16,
+        default="provisioning",
+        choices=[("provisioning", "provisioning"), ("active", "active"), ("suspended", "suspended")],
+    )
 
 
 class IdentityUser(models.Model):

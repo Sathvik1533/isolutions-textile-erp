@@ -99,6 +99,7 @@ def tenant_databases(
         settings.TENANT_ROUTING = {**settings.TENANT_ROUTING, "SECRETS_DIR": str(secrets_dir)}
         for site in TENANT_SITES:
             tenancy.migrate_tenant(info[site]["db"])
+        tenancy.reset_for_tests()  # no tenant alias may exist when a test case sets up its database guards
     yield info
     with django_db_blocker.unblock():
         tenancy.reset_for_tests()
@@ -111,10 +112,11 @@ def _truncate_tenant_tables(info: dict[str, dict[str, str]]) -> None:
     for site in TENANT_SITES:
         with _admin_connect(info[site]["db"]) as admin:
             admin.execute("TRUNCATE " + ", ".join(ORGCTX_TABLES))
+            admin.execute("DELETE FROM orgctx_userepoch")  # the TRUNCATE trigger just bumped the tenant-wide row
 
 
 @pytest.fixture
-def env(transactional_db: Any, settings: Any, tenant_databases: Any) -> Iterator[SimpleNamespace]:
+def env(transactional_db: Any, settings: Any, tenant_databases: Any, monkeypatch: Any) -> Iterator[SimpleNamespace]:
     from core.identity import runtime
     from core.identity.models import Grant, IdentityUser, Membership, Tenant
 
@@ -126,8 +128,19 @@ def env(transactional_db: Any, settings: Any, tenant_databases: Any) -> Iterator
     fake_auth = FakeAuthServer(service_token=core_to_auth_token)
     runtime.reset_runtime_for_tests(client=fake_auth.client())
 
+    from django.db import connections as db_connections
+
     from core import tenancy
 
+    # Django's test guard blocks aliases that exist in settings but were not declared; it allows "dynamically
+    # created connections". Tenant aliases are created at run time by core.tenancy, so they count as dynamic here.
+    handler = type(db_connections)
+    monkeypatch.setattr(
+        handler,
+        "__contains__",
+        lambda self, alias: alias in self.settings and not alias.startswith("tenant_"),
+        raising=False,
+    )
     tenancy.reset_for_tests()
     _truncate_tenant_tables(tenant_databases)
     ta = Tenant.objects.create(

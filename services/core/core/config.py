@@ -33,6 +33,7 @@ class Config:
     service_token_from_auth: str
     service_token_from_core: str
     auth_base_url: str
+    tenant_routing: dict[str, Any]
 
 
 def _require(environ: Mapping[str, str], name: str, app_env: str) -> str:
@@ -81,6 +82,22 @@ def _service_token_from_core(environ: Mapping[str, str], app_env: str, fallback:
     return value or fallback
 
 
+def _tenant_routing(environ: Mapping[str, str]) -> dict[str, Any]:
+    """T06.2 budget (DECISIONS #73): PG_MAX_CONNECTIONS is the server's real limit, WEB_WORKERS the processes."""
+    from core.tenancy import connection_budget
+
+    try:
+        max_connections = int(environ.get("PG_MAX_CONNECTIONS", "50"))
+        workers = int(environ.get("WEB_WORKERS", "1"))
+        budget = connection_budget(max_connections, workers)
+    except ValueError:
+        raise ImproperlyConfigured(
+            "PG_MAX_CONNECTIONS and WEB_WORKERS must leave at least one tenant connection"
+        ) from None
+    secrets_dir = environ.get("TENANT_DB_SECRETS_DIR", "").strip() or "/run/secrets/tenant-db"
+    return {"SECRETS_DIR": secrets_dir, "BUDGET": budget, "PER_TENANT": 3, "IDLE_SECONDS": 1.0}
+
+
 def read_config(environ: Mapping[str, str]) -> Config:
     app_env = environ.get("APP_ENV", "").strip()
     if app_env not in APP_ENVS:
@@ -101,4 +118,5 @@ def read_config(environ: Mapping[str, str]) -> Config:
         service_token_from_auth=service_token_from_auth,
         service_token_from_core=_service_token_from_core(environ, app_env, service_token_from_auth),
         auth_base_url=_auth_base_url(environ),
+        tenant_routing=_tenant_routing(environ),
     )

@@ -71,7 +71,9 @@ def test_narrowing_a_grant_by_bulk_update_revokes_only_the_lost_branch(org):
     lost = selected(org, org.clerk, org.a1, org.b2, org.o3, org.y1[0])
     kept = selected(org, org.clerk, org.a1, org.b1, org.o1, org.y1[0])  # a second device session
     before = pep(org.clerk)
-    ContextGrant.objects.using(org.db).filter(user=org.clerk).update(branch=org.b1)  # queryset.update sends no Django signals
+    ContextGrant.objects.using(org.db).filter(user=org.clerk).update(
+        branch=org.b1
+    )  # queryset.update sends no Django signals
     assert pep(org.clerk) > before
     problem(org.call(lost, "get", "/api/v1/context"), 403, "CONTEXT_REVOKED")
     assert org.call(kept, "get", "/api/v1/context").json()["state"] == "selected"
@@ -89,7 +91,7 @@ def test_deactivating_an_organization_level_revokes_and_moves_tenant_epochs(org,
         "outlet": (Outlet, org.o1),
     }
     model, row = targets[level]
-    model.objects.filter(pk=row.pk).update(is_active=False)
+    model.objects.using(org.db).filter(pk=row.pk).update(is_active=False)
 
     assert pep(org.clerk) > clerk_before
     assert pep(org.multi) > multi_before  # every member of the tenant re-checks

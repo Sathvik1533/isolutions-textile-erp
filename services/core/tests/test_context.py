@@ -110,7 +110,9 @@ def test_a_single_company_in_the_organization_is_never_given_to_an_unauthorized_
     """Skip and auto-select never bypass permissions (matrix row 17)."""
     from core.orgctx.models import Company
 
-    Company.objects.using(org.db).filter(pk=org.a2.pk).update(is_active=False)  # organization now has exactly one active company
+    Company.objects.using(org.db).filter(pk=org.a2.pk).update(
+        is_active=False
+    )  # organization now has exactly one active company
     assert org.call(org.token(org.nobody), "get", "/api/v1/context/options").json()["state"] == "no_access"
     assert org.call(org.token(org.clerk), "get", "/api/v1/context/options").json()["selected"]["company"] == str(
         org.a1.pk
@@ -142,7 +144,9 @@ def test_client_headers_cannot_override_the_stored_context(org):
 def test_tenant_a_ids_are_not_reachable_from_tenant_b_and_back(org):
     from core.orgctx.models import ContextGrant
 
-    ContextGrant.objects.using(org.db_b).create(tenant=org.tb, user=org.other, company=org.tb_company)  # a real user of tenant B
+    ContextGrant.objects.using(org.db_b).create(
+        tenant=org.tb, user=org.other, company=org.tb_company
+    )  # a real user of tenant B
     t = org.token(org.other, org.tb)
     problem(org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0])), 404, "NOT_FOUND")
     problem(
@@ -159,30 +163,34 @@ def test_tenant_a_ids_are_not_reachable_from_tenant_b_and_back(org):
 
 def test_corrupt_rows_pointing_at_another_tenant_expose_nothing(org):
     """Defence in depth: a grant or a branch that wrongly references another tenant's data must not leak it."""
+    from django.db import IntegrityError, transaction
+
     from core.orgctx.models import Branch, ContextGrant, Outlet
 
-    ContextGrant.objects.using(org.db).create(
-        tenant=org.ta, user=org.clerk, company=org.tb_company
-    )  # grant points at tenant B's company
-    stray_branch = Branch.objects.using(org.db).create(tenant=org.tb, company=org.a1, code="XB", name="Stray branch of tenant B")
-    Outlet.objects.using(org.db).create(tenant=org.ta, branch=stray_branch, code="XO", name="Outlet row that looks like tenant A's")
+    # Since T06.2 tenant B's company is not even in tenant A's database: a grant pointing at it cannot be stored.
+    with pytest.raises(IntegrityError), transaction.atomic(using=org.db):
+        ContextGrant.objects.using(org.db).create(tenant=org.ta, user=org.clerk, company=org.tb_company)
+    stray_branch = Branch.objects.using(org.db).create(
+        tenant=org.tb, company=org.a1, code="XB", name="Stray branch of tenant B"
+    )
+    Outlet.objects.using(org.db).create(
+        tenant=org.ta, branch=stray_branch, code="XO", name="Outlet row that looks like tenant A's"
+    )
     Outlet.objects.using(org.db).create(tenant=org.tb, branch=org.b1, code="XO2", name="Stray outlet of tenant B")
     # Company of tenant B with rows that claim tenant A below it: only the company-level tenant filter stops this.
-    from core.orgctx import service
-    from core.orgctx.models import Company
+    from core.orgctx.models import Company, FinancialYear
 
-    ghost = Company.objects.using(org.db).create(tenant=org.tb, code="GH", name="Ghost company of tenant B", fy_start_month=4)
+    ghost = Company.objects.using(org.db).create(
+        tenant=org.tb, code="GH", name="Ghost company of tenant B", fy_start_month=4
+    )
     ghost_branch = Branch.objects.using(org.db).create(tenant=org.ta, company=ghost, code="GB", name="Ghost branch")
     Outlet.objects.using(org.db).create(tenant=org.ta, branch=ghost_branch, code="GO", name="Ghost outlet")
-    for y in service.generate_financial_years(ghost, 2025, 2025):
-        type(y).objects.filter(pk=y.pk).update(tenant=org.ta)
-    ContextGrant.objects.using(org.db).create(tenant=org.ta, user=org.clerk, company=ghost)
-    from datetime import date as _d
-
-    from core.orgctx.models import FinancialYear
-
     FinancialYear.objects.using(org.db).create(
-        tenant=org.tb, company=org.a1, label="2099", start_date=_d(2099, 4, 1), end_date=_d(2100, 3, 31)
+        tenant=org.ta, company=ghost, label="2025-26", start_date=date(2025, 4, 1), end_date=date(2026, 3, 31)
+    )
+    ContextGrant.objects.using(org.db).create(tenant=org.ta, user=org.clerk, company=ghost)
+    FinancialYear.objects.using(org.db).create(
+        tenant=org.tb, company=org.a1, label="2099", start_date=date(2099, 4, 1), end_date=date(2100, 3, 31)
     )
     t = org.token(org.clerk)
     body = org.call(t, "get", "/api/v1/context/options").json()
@@ -220,7 +228,9 @@ def test_live_permission_removal_clears_the_stored_context(org):
 
     t = org.token(org.clerk)
     assert org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0])).status_code == 200
-    ContextGrant.objects.using(org.db).filter(user=org.clerk).delete()  # the database moves the epoch (T06.1), not the test
+    ContextGrant.objects.using(org.db).filter(
+        user=org.clerk
+    ).delete()  # the database moves the epoch (T06.1), not the test
     problem(org.call(t, "get", "/api/v1/context"), 403, "CONTEXT_REVOKED")
     assert ContextSelection.objects.using(org.db).filter(user=org.clerk).count() == 0
     assert org.call(t, "get", "/api/v1/context").json() == {"state": "none"}  # cleared, stays cleared
