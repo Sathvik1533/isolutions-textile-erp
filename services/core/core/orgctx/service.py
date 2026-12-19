@@ -31,6 +31,15 @@ class ContextRevoked(Exception):
     pass
 
 
+def permission_epoch(user: IdentityUser, tenant_id: uuid.UUID) -> int:
+    """The epoch the API reports (DECISIONS #73): control-plane epoch + the tenant database's epoch for this user.
+
+    Both parts only increase, so any grant or structure change anywhere moves the sum. Raises TenantBusy or
+    TenantUnavailable when the tenant database cannot be read: a smaller, stale number is never reported.
+    """
+    return int(user.permission_epoch) + repository.tenant_epoch(user.pk, tenant_id)
+
+
 def outlets_enabled(tenant_id: uuid.UUID) -> bool:
     return bool(Tenant.objects.filter(pk=tenant_id).values_list("outlets_enabled", flat=True).first())
 

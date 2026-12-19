@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 from django.core.management import call_command
-from django.db import OperationalError, close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection, connections
 
 from tests.conftest import problem
 
@@ -110,7 +110,9 @@ def test_a_single_company_in_the_organization_is_never_given_to_an_unauthorized_
     """Skip and auto-select never bypass permissions (matrix row 17)."""
     from core.orgctx.models import Company
 
-    Company.objects.filter(pk=org.a2.pk).update(is_active=False)  # organization now has exactly one active company
+    Company.objects.using(org.db).filter(pk=org.a2.pk).update(
+        is_active=False
+    )  # organization now has exactly one active company
     assert org.call(org.token(org.nobody), "get", "/api/v1/context/options").json()["state"] == "no_access"
     assert org.call(org.token(org.clerk), "get", "/api/v1/context/options").json()["selected"]["company"] == str(
         org.a1.pk
@@ -124,7 +126,7 @@ def test_every_request_revalidates_all_four_values(org):
     t = org.token(org.clerk)
     assert org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0])).status_code == 200
     assert org.call(t, "get", "/api/v1/test-context/").status_code == 200  # control: a later endpoint accepts it
-    Branch.objects.filter(pk=org.b1.pk).update(is_active=False)
+    Branch.objects.using(org.db).filter(pk=org.b1.pk).update(is_active=False)
     problem(org.call(t, "get", "/api/v1/test-context/"), 403, "CONTEXT_REVOKED")
 
 
@@ -142,7 +144,9 @@ def test_client_headers_cannot_override_the_stored_context(org):
 def test_tenant_a_ids_are_not_reachable_from_tenant_b_and_back(org):
     from core.orgctx.models import ContextGrant
 
-    ContextGrant.objects.create(tenant=org.tb, user=org.other, company=org.tb_company)  # a real user of tenant B
+    ContextGrant.objects.using(org.db_b).create(
+        tenant=org.tb, user=org.other, company=org.tb_company
+    )  # a real user of tenant B
     t = org.token(org.other, org.tb)
     problem(org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0])), 404, "NOT_FOUND")
     problem(
@@ -159,30 +163,34 @@ def test_tenant_a_ids_are_not_reachable_from_tenant_b_and_back(org):
 
 def test_corrupt_rows_pointing_at_another_tenant_expose_nothing(org):
     """Defence in depth: a grant or a branch that wrongly references another tenant's data must not leak it."""
+    from django.db import IntegrityError, transaction
+
     from core.orgctx.models import Branch, ContextGrant, Outlet
 
-    ContextGrant.objects.create(
-        tenant=org.ta, user=org.clerk, company=org.tb_company
-    )  # grant points at tenant B's company
-    stray_branch = Branch.objects.create(tenant=org.tb, company=org.a1, code="XB", name="Stray branch of tenant B")
-    Outlet.objects.create(tenant=org.ta, branch=stray_branch, code="XO", name="Outlet row that looks like tenant A's")
-    Outlet.objects.create(tenant=org.tb, branch=org.b1, code="XO2", name="Stray outlet of tenant B")
+    # Since T06.2 tenant B's company is not even in tenant A's database: a grant pointing at it cannot be stored.
+    with pytest.raises(IntegrityError), transaction.atomic(using=org.db):
+        ContextGrant.objects.using(org.db).create(tenant=org.ta, user=org.clerk, company=org.tb_company)
+    stray_branch = Branch.objects.using(org.db).create(
+        tenant=org.tb, company=org.a1, code="XB", name="Stray branch of tenant B"
+    )
+    Outlet.objects.using(org.db).create(
+        tenant=org.ta, branch=stray_branch, code="XO", name="Outlet row that looks like tenant A's"
+    )
+    Outlet.objects.using(org.db).create(tenant=org.tb, branch=org.b1, code="XO2", name="Stray outlet of tenant B")
     # Company of tenant B with rows that claim tenant A below it: only the company-level tenant filter stops this.
-    from core.orgctx import service
-    from core.orgctx.models import Company
+    from core.orgctx.models import Company, FinancialYear
 
-    ghost = Company.objects.create(tenant=org.tb, code="GH", name="Ghost company of tenant B", fy_start_month=4)
-    ghost_branch = Branch.objects.create(tenant=org.ta, company=ghost, code="GB", name="Ghost branch")
-    Outlet.objects.create(tenant=org.ta, branch=ghost_branch, code="GO", name="Ghost outlet")
-    for y in service.generate_financial_years(ghost, 2025, 2025):
-        type(y).objects.filter(pk=y.pk).update(tenant=org.ta)
-    ContextGrant.objects.create(tenant=org.ta, user=org.clerk, company=ghost)
-    from datetime import date as _d
-
-    from core.orgctx.models import FinancialYear
-
-    FinancialYear.objects.create(
-        tenant=org.tb, company=org.a1, label="2099", start_date=_d(2099, 4, 1), end_date=_d(2100, 3, 31)
+    ghost = Company.objects.using(org.db).create(
+        tenant=org.tb, code="GH", name="Ghost company of tenant B", fy_start_month=4
+    )
+    ghost_branch = Branch.objects.using(org.db).create(tenant=org.ta, company=ghost, code="GB", name="Ghost branch")
+    Outlet.objects.using(org.db).create(tenant=org.ta, branch=ghost_branch, code="GO", name="Ghost outlet")
+    FinancialYear.objects.using(org.db).create(
+        tenant=org.ta, company=ghost, label="2025-26", start_date=date(2025, 4, 1), end_date=date(2026, 3, 31)
+    )
+    ContextGrant.objects.using(org.db).create(tenant=org.ta, user=org.clerk, company=ghost)
+    FinancialYear.objects.using(org.db).create(
+        tenant=org.tb, company=org.a1, label="2099", start_date=date(2099, 4, 1), end_date=date(2100, 3, 31)
     )
     t = org.token(org.clerk)
     body = org.call(t, "get", "/api/v1/context/options").json()
@@ -220,9 +228,11 @@ def test_live_permission_removal_clears_the_stored_context(org):
 
     t = org.token(org.clerk)
     assert org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0])).status_code == 200
-    ContextGrant.objects.filter(user=org.clerk).delete()  # the database moves the epoch (T06.1), not the test
+    ContextGrant.objects.using(org.db).filter(
+        user=org.clerk
+    ).delete()  # the database moves the epoch (T06.1), not the test
     problem(org.call(t, "get", "/api/v1/context"), 403, "CONTEXT_REVOKED")
-    assert ContextSelection.objects.filter(user=org.clerk).count() == 0
+    assert ContextSelection.objects.using(org.db).filter(user=org.clerk).count() == 0
     assert org.call(t, "get", "/api/v1/context").json() == {"state": "none"}  # cleared, stays cleared
 
 
@@ -242,7 +252,7 @@ def test_financial_year_start_is_never_hardcoded(org):
     from core.orgctx import service
     from core.orgctx.models import Company
 
-    july = Company.objects.create(tenant=org.ta, code="A3", name="July Mills", fy_start_month=7)
+    july = Company.objects.using(org.db).create(tenant=org.ta, code="A3", name="July Mills", fy_start_month=7)
     years = service.generate_financial_years(july, 2025, 2025)
     assert (years[0].start_date, years[0].end_date) == (date(2025, 7, 1), date(2026, 6, 30))
     assert years[0].label == "2025-26"
@@ -307,12 +317,12 @@ def test_twenty_concurrent_selections_leave_one_consistent_row(org):
             )
             return str(ctx.branch_id)
         finally:
-            connection.close()
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=20) as pool:
         results = list(pool.map(run, range(20)))
     assert len(results) == 20
-    rows = ContextSelection.objects.filter(user_id=user_id, session_id=sid)
+    rows = ContextSelection.objects.using(org.db).filter(user_id=user_id, session_id=sid)
     assert rows.count() == 1
     row = rows.get()
     assert (row.branch_id, row.outlet_id, row.financial_year_id) in {(b.pk, o.pk, y.pk) for b, o, y in choices}
@@ -373,7 +383,7 @@ def test_same_username_in_two_tenants_resolves_to_the_right_organization(org):
     twin = org.make_user("U1", "clerk twin", org.tb)  # same ERP user reference as tenant A's clerk
     from core.orgctx.models import ContextGrant
 
-    ContextGrant.objects.create(tenant=org.tb, user=twin, company=org.tb_company)
+    ContextGrant.objects.using(org.db_b).create(tenant=org.tb, user=twin, company=org.tb_company)
     assert twin.erp_user_ref == org.clerk.erp_user_ref and twin.site != org.clerk.site
     twin_body = org.call(org.token(twin, org.tb), "get", "/api/v1/context/options").json()
     clerk_body = org.call(org.token(org.clerk), "get", "/api/v1/context/options").json()
@@ -383,22 +393,27 @@ def test_same_username_in_two_tenants_resolves_to_the_right_organization(org):
     assert r.status_code == 200 and r.json()["user_id"] == str(twin.pk)
 
 
-# ---------------------------------------------------------------- 20: migrations
-def test_orgctx_tables_are_migration_managed_and_reversible(transactional_db):
-    names = set(connection.introspection.table_names())
-    assert {
+# ---------------------------------------------------------------- 20: migrations (now per tenant database, T06.2)
+def test_orgctx_tables_are_migration_managed_and_reversible(env):
+    from core import tenancy
+
+    db = env.tenant_dbs["site-b"]["db"]
+    alias = tenancy.admin_alias(db)
+    tables = {
         "orgctx_company",
         "orgctx_branch",
         "orgctx_outlet",
         "orgctx_financialyear",
         "orgctx_contextgrant",
         "orgctx_contextselection",
-    } <= names
+    }
+    assert tables <= set(connections[alias].introspection.table_names())
+    assert not tables & set(connection.introspection.table_names())  # never in the control plane
     call_command("makemigrations", "--check", "--dry-run", verbosity=0)  # no drift
-    call_command("migrate", "orgctx", "zero", verbosity=0)
-    assert "orgctx_company" not in set(connection.introspection.table_names())
-    call_command("migrate", "orgctx", verbosity=0)
-    assert "orgctx_company" in set(connection.introspection.table_names())
+    call_command("migrate", "orgctx", "zero", database=alias, verbosity=0)
+    assert "orgctx_company" not in set(connections[alias].introspection.table_names())
+    tenancy.migrate_tenant(db)  # the fleet step restores schema and the runtime role's rights
+    assert "orgctx_company" in set(connections[alias].introspection.table_names())
 
 
 # ---------------------------------------------------------------- real-world and safety
@@ -432,19 +447,34 @@ def test_responses_are_not_cacheable_and_leak_nothing(org):
     assert str(org.ta.pk) not in raw
 
 
-def test_seed_is_deterministic_and_refuses_outside_local_and_ci(transactional_db, settings, monkeypatch):
+def test_seed_is_deterministic_and_refuses_outside_local_and_ci(env, monkeypatch):
+    from core import tenancy
+    from core.identity.models import Grant, IdentityUser, Membership, Tenant
     from core.orgctx.models import Branch, Company, ContextGrant, FinancialYear, Outlet
 
+    # The seed creates its own synthetic tenants and users: start from an empty control plane, as a fresh setup does.
+    for model in (Grant, Membership, IdentityUser, Tenant):
+        model.objects.all().delete()
     call_command("seed_t04_synthetic", verbosity=0)
+    with pytest.raises(Exception, match="no tenant database"):
+        call_command("seed_t05_synthetic", verbosity=0)  # not provisioned yet: refused, nothing written
+    for site, info in env.tenant_dbs.items():  # provision: registry entry, then the fleet step
+        Tenant.objects.filter(site=site).update(db_name=info["db"], routing_state="active")
+        tenancy.migrate_tenant(info["db"])
+    aliases = [tenancy.admin_alias(info["db"]) for info in env.tenant_dbs.values()]
+    models = (Company, Branch, Outlet, FinancialYear, ContextGrant)
+
+    def counts() -> tuple[int, ...]:
+        return tuple(sum(m.objects.using(a).count() for a in aliases) for m in models)
+
     call_command("seed_t05_synthetic", verbosity=0)
-    first = tuple(m.objects.count() for m in (Company, Branch, Outlet, FinancialYear, ContextGrant))
+    first = counts()
     call_command("seed_t05_synthetic", verbosity=0)  # idempotent
-    assert tuple(m.objects.count() for m in (Company, Branch, Outlet, FinancialYear, ContextGrant)) == first
+    assert counts() == first
     assert first[0] >= 4 and first[3] >= 8
-    assert (
-        FinancialYear.objects.filter(start_date__month=4).exists()
-        and FinancialYear.objects.filter(start_date__month=1).exists()
-    )
+    a = tenancy.admin_alias(env.tenant_dbs["site-a"]["db"])
+    assert FinancialYear.objects.using(a).filter(start_date__month=4).exists()
+    assert FinancialYear.objects.using(a).filter(start_date__month=1).exists()
     monkeypatch.setenv("APP_ENV", "production")
     with pytest.raises(Exception, match="refused"):
         call_command("seed_t05_synthetic", verbosity=0)

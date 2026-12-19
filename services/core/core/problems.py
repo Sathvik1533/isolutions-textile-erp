@@ -26,6 +26,8 @@ MESSAGES: dict[str, str] = {
     "NOT_FOUND": "We couldn't find that.",
     "METHOD_NOT_ALLOWED": "This request is not allowed.",
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
+    "TENANT_BUSY": "Your company's data is busy right now. Please try again in a moment.",
+    "TENANT_UNAVAILABLE": "Your company's data is not available right now. Contact your administrator.",
 }
 
 
@@ -58,12 +60,20 @@ def problem_response(request: Any, status: int, code: str) -> JsonResponse:
     response["X-Request-ID"] = rid
     if status == 401:
         response["WWW-Authenticate"] = 'Bearer realm="api"'
+    if code == "TENANT_BUSY":
+        response["Retry-After"] = "1"
     return response
 
 
 def drf_exception_handler(exc: Exception, context: dict[str, Any]) -> JsonResponse:
     """Global DRF exception handler producing RFC 9457 application/problem+json responses."""
+    from core.tenancy import TenantBusy, TenantUnavailable
+
     request = context.get("request")
+    if isinstance(exc, TenantBusy):
+        return problem_response(request, 503, "TENANT_BUSY")
+    if isinstance(exc, TenantUnavailable):
+        return problem_response(request, 503, "TENANT_UNAVAILABLE")
     if isinstance(exc, Problem):
         return problem_response(request, exc.status_code, exc.problem_code)
     if isinstance(exc, (exceptions.NotAuthenticated, exceptions.AuthenticationFailed)):

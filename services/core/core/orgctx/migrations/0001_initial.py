@@ -27,7 +27,10 @@ class Migration(migrations.Migration):
                 (
                     "tenant",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE, related_name="companies", to="identity.tenant"
+                        db_constraint=False,
+                        on_delete=django.db.models.deletion.DO_NOTHING,
+                        related_name="companies",
+                        to="identity.tenant",
                     ),
                 ),
             ],
@@ -42,7 +45,10 @@ class Migration(migrations.Migration):
                 (
                     "tenant",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE, related_name="branches", to="identity.tenant"
+                        db_constraint=False,
+                        on_delete=django.db.models.deletion.DO_NOTHING,
+                        related_name="branches",
+                        to="identity.tenant",
                     ),
                 ),
                 (
@@ -69,7 +75,8 @@ class Migration(migrations.Migration):
                 (
                     "tenant",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE,
+                        db_constraint=False,
+                        on_delete=django.db.models.deletion.DO_NOTHING,
                         related_name="financial_years",
                         to="identity.tenant",
                     ),
@@ -92,7 +99,10 @@ class Migration(migrations.Migration):
                 (
                     "tenant",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.CASCADE, related_name="outlets", to="identity.tenant"
+                        db_constraint=False,
+                        on_delete=django.db.models.deletion.DO_NOTHING,
+                        related_name="outlets",
+                        to="identity.tenant",
                     ),
                 ),
             ],
@@ -105,8 +115,18 @@ class Migration(migrations.Migration):
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 ("branch", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="orgctx.branch")),
                 ("company", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="orgctx.company")),
-                ("tenant", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="identity.tenant")),
-                ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="identity.identityuser")),
+                (
+                    "tenant",
+                    models.ForeignKey(
+                        db_constraint=False, on_delete=django.db.models.deletion.DO_NOTHING, to="identity.tenant"
+                    ),
+                ),
+                (
+                    "user",
+                    models.ForeignKey(
+                        db_constraint=False, on_delete=django.db.models.deletion.DO_NOTHING, to="identity.identityuser"
+                    ),
+                ),
                 (
                     "financial_year",
                     models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="orgctx.financialyear"),
@@ -128,8 +148,18 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("company", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="orgctx.company")),
-                ("tenant", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="identity.tenant")),
-                ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="identity.identityuser")),
+                (
+                    "tenant",
+                    models.ForeignKey(
+                        db_constraint=False, on_delete=django.db.models.deletion.DO_NOTHING, to="identity.tenant"
+                    ),
+                ),
+                (
+                    "user",
+                    models.ForeignKey(
+                        db_constraint=False, on_delete=django.db.models.deletion.DO_NOTHING, to="identity.identityuser"
+                    ),
+                ),
                 (
                     "outlet",
                     models.ForeignKey(
