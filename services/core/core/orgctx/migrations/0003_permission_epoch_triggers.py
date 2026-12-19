@@ -1,15 +1,16 @@
-"""Permission epochs moved by PostgreSQL itself (T06.1, AUTH-ARCHITECTURE F04, DG1 row D6).
+"""Tenant-database half of permission epochs (T06.1 rewritten for T06.2, DECISIONS #73; DG1 row D6).
 
-Any change that can alter what a user may see moves `identity_identityuser.permission_epoch`, whatever wrote it
-(ORM, queryset.update, raw SQL, the later sync engine). Clients read the live epoch from X-Permission-Epoch and
-re-check their context; the server itself never trusts the epoch, it reads grants live on every request.
+This migration runs inside each tenant database (core.tenancy.TenantRouter), where no control-plane table exists,
+so epochs are kept locally in `orgctx_userepoch`: one row per user plus one tenant-wide row (the nil UUID). The API
+reports control-plane `permission_epoch` + the user's row + the tenant-wide row; every part only increases.
 
-- report Grant or ContextGrant row inserted, changed or deleted: that user's epoch (old and new user on a reassign)
-- company, branch or outlet deactivated, moved or deleted, a financial year deleted, or the tenant's outlets setting
-  switched: the epoch of every member of that tenant (other tenants untouched)
+- ContextGrant inserted, changed or deleted: that user's row (old and new user on a reassign)
+- company, branch or outlet deactivated, moved or deleted, or a financial year deleted: the tenant-wide row
 
-SECURITY DEFINER with a pinned search_path: the bump runs even when the writer is a low-privilege role with no right
-to update identity users, and a hostile search_path cannot redirect it.
+SECURITY DEFINER with a pinned search_path: the bump runs even when the writer is the tenant's runtime role, which
+may read but never write `orgctx_userepoch` (core.tenancy.migrate_tenant revokes it), so nobody can lower an epoch.
+Rewritten in place (first version merged hours earlier in #51, never deployed): the first version updated
+control-plane tables, which a tenant database cannot reach.
 """
 
 from typing import ClassVar
@@ -17,33 +18,41 @@ from typing import ClassVar
 from django.db import migrations
 from django.db.migrations.operations.base import Operation
 
-FUNCTIONS = """
-CREATE FUNCTION bump_user_permission_epoch() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+FORWARD = """
+CREATE TABLE orgctx_userepoch (user_id uuid PRIMARY KEY, epoch bigint NOT NULL CHECK (epoch >= 0));
+
+CREATE FUNCTION orgctx_bump_epoch(target uuid) RETURNS void LANGUAGE sql
+SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  INSERT INTO orgctx_userepoch (user_id, epoch) VALUES (target, 1)
+  ON CONFLICT (user_id) DO UPDATE SET epoch = orgctx_userepoch.epoch + 1;
+$$;
+
+CREATE FUNCTION orgctx_bump_user_epoch() RETURNS trigger LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
   IF TG_OP <> 'INSERT' THEN
-    UPDATE identity_identityuser SET permission_epoch = permission_epoch + 1 WHERE id = OLD.user_id;
+    PERFORM orgctx_bump_epoch(OLD.user_id);
   END IF;
   IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND NEW.user_id IS DISTINCT FROM OLD.user_id) THEN
-    UPDATE identity_identityuser SET permission_epoch = permission_epoch + 1 WHERE id = NEW.user_id;
+    PERFORM orgctx_bump_epoch(NEW.user_id);
   END IF;
   RETURN NULL;
 END $$;
 
--- shortcut: one UPDATE of all tenant members per changed row; fine for rare structural edits, switch to a
--- statement-level trigger with transition tables if bulk organization imports become common.
-CREATE FUNCTION bump_tenant_permission_epochs() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-DECLARE
-  tenant uuid := (to_jsonb(CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END) ->> TG_ARGV[0])::uuid;
+-- the nil UUID row is the tenant-wide epoch
+CREATE FUNCTION orgctx_bump_tenant_epoch() RETURNS trigger LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
-  UPDATE identity_identityuser SET permission_epoch = permission_epoch + 1
-   WHERE id IN (SELECT user_id FROM identity_membership WHERE tenant_id = tenant);
+  PERFORM orgctx_bump_epoch('00000000-0000-0000-0000-000000000000'::uuid);
   RETURN NULL;
 END $$;
+
+CREATE TRIGGER pep_bump_ins_del AFTER INSERT OR DELETE ON orgctx_contextgrant
+  FOR EACH ROW EXECUTE FUNCTION orgctx_bump_user_epoch();
+CREATE TRIGGER pep_bump_upd AFTER UPDATE ON orgctx_contextgrant FOR EACH ROW
+  WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION orgctx_bump_user_epoch();
 """
 
-GRANT_TABLES = ("identity_grant", "orgctx_contextgrant")
 # table -> columns whose change alters access (renames and other edits do not move epochs)
 STRUCTURE = {
     "orgctx_company": "is_active",
@@ -53,40 +62,32 @@ STRUCTURE = {
 
 
 def _forward() -> str:
-    parts = [FUNCTIONS]
-    for t in GRANT_TABLES:
-        parts += [
-            f"CREATE TRIGGER pep_bump_ins_del AFTER INSERT OR DELETE ON {t} "
-            "FOR EACH ROW EXECUTE FUNCTION bump_user_permission_epoch();",
-            f"CREATE TRIGGER pep_bump_upd AFTER UPDATE ON {t} FOR EACH ROW "
-            "WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION bump_user_permission_epoch();",
-        ]
-    for t, cols in STRUCTURE.items():
+    parts = [FORWARD]
+    for table, cols in STRUCTURE.items():
         changed = " OR ".join(f"OLD.{c} IS DISTINCT FROM NEW.{c}" for c in cols.split(", "))
         parts += [
-            f"CREATE TRIGGER pep_bump_upd AFTER UPDATE OF {cols} ON {t} FOR EACH ROW "
-            f"WHEN ({changed}) EXECUTE FUNCTION bump_tenant_permission_epochs('tenant_id');",
-            f"CREATE TRIGGER pep_bump_del AFTER DELETE ON {t} "
-            "FOR EACH ROW EXECUTE FUNCTION bump_tenant_permission_epochs('tenant_id');",
+            f"CREATE TRIGGER pep_bump_upd AFTER UPDATE OF {cols} ON {table} FOR EACH ROW "
+            f"WHEN ({changed}) EXECUTE FUNCTION orgctx_bump_tenant_epoch();",
+            f"CREATE TRIGGER pep_bump_del AFTER DELETE ON {table} "
+            "FOR EACH ROW EXECUTE FUNCTION orgctx_bump_tenant_epoch();",
         ]
-    parts += [
+    parts.append(
         "CREATE TRIGGER pep_bump_del AFTER DELETE ON orgctx_financialyear "
-        "FOR EACH ROW EXECUTE FUNCTION bump_tenant_permission_epochs('tenant_id');",
-        "CREATE TRIGGER pep_bump_upd AFTER UPDATE OF outlets_enabled ON identity_tenant FOR EACH ROW "
-        "WHEN (OLD.outlets_enabled IS DISTINCT FROM NEW.outlets_enabled) "
-        "EXECUTE FUNCTION bump_tenant_permission_epochs('id');",
-    ]
+        "FOR EACH ROW EXECUTE FUNCTION orgctx_bump_tenant_epoch();"
+    )
     return "\n".join(parts)
 
 
 def _reverse() -> str:
-    triggers = [(t, n) for t in GRANT_TABLES for n in ("pep_bump_ins_del", "pep_bump_upd")]
+    triggers = [("orgctx_contextgrant", "pep_bump_ins_del"), ("orgctx_contextgrant", "pep_bump_upd")]
     triggers += [(t, n) for t in STRUCTURE for n in ("pep_bump_upd", "pep_bump_del")]
-    triggers += [("orgctx_financialyear", "pep_bump_del"), ("identity_tenant", "pep_bump_upd")]
+    triggers += [("orgctx_financialyear", "pep_bump_del")]
     parts = [f"DROP TRIGGER IF EXISTS {n} ON {t};" for t, n in triggers]
     parts += [
-        "DROP FUNCTION IF EXISTS bump_user_permission_epoch();",
-        "DROP FUNCTION IF EXISTS bump_tenant_permission_epochs();",
+        "DROP FUNCTION IF EXISTS orgctx_bump_tenant_epoch();",
+        "DROP FUNCTION IF EXISTS orgctx_bump_user_epoch();",
+        "DROP FUNCTION IF EXISTS orgctx_bump_epoch(uuid);",
+        "DROP TABLE IF EXISTS orgctx_userepoch;",
     ]
     return "\n".join(parts)
 

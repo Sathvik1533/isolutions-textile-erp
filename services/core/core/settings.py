@@ -13,6 +13,9 @@ AUTH_BASE_URL = _cfg.auth_base_url
 DEBUG = False  # never enabled by configuration; tracebacks go to the JSON log, not the browser
 ALLOWED_HOSTS = _cfg.allowed_hosts
 DATABASES = {"default": _cfg.database}
+# Tenant databases are added at run time by core.tenancy from the control-plane registry (T06.2, ADR-61).
+DATABASE_ROUTERS = ["core.tenancy.TenantRouter"]
+TENANT_ROUTING = _cfg.tenant_routing
 
 # Minimal on purpose: no admin, sessions or django.contrib.auth apps (less attack surface).
 INSTALLED_APPS = ["rest_framework", "core.identity", "core.orgctx"]

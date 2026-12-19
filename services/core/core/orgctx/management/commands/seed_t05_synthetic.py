@@ -58,14 +58,20 @@ class Command(BaseCommand):
         tenants = {t.site: t for t in Tenant.objects.filter(site__in={c[0] for c in COMPANIES})}
         if len(tenants) < 2:
             raise CommandError("run seed_t04_synthetic first: the synthetic tenants do not exist")
+        unprovisioned = sorted(site for site, t in tenants.items() if not t.db_name or t.routing_state != "active")
+        if unprovisioned:
+            raise CommandError(
+                f"no tenant database for {unprovisioned}: set db_name, run migrate_tenants, set routing_state=active"
+            )
         for site, tenant in sorted(tenants.items()):
-            # One tenant scope per organization: row-level security accepts only that tenant's rows (T06.3).
-            with repository.tenant_scope(tenant.pk):
-                self._seed_one(site, tenant, IdentityUser, service, Branch, Company, ContextGrant, Outlet)
+            # One tenant scope per organization: its own database (T06.2), and row-level security inside (T06.3).
+            with repository.tenant_scope(tenant.pk) as db:
+                self._seed_one(db, site, tenant, IdentityUser, service, Branch, Company, ContextGrant, Outlet)
         self.stdout.write(self.style.SUCCESS("Seeded T05 provisional synthetic organizations."))
 
     def _seed_one(
         self,
+        db: str,
         site: str,
         tenant: Any,
         IdentityUser: Any,
@@ -79,7 +85,7 @@ class Command(BaseCommand):
         for c_site, code, name, month in COMPANIES:
             if c_site != site:
                 continue
-            companies[code], _ = Company.objects.update_or_create(
+            companies[code], _ = Company.objects.using(db).update_or_create(
                 tenant=tenant,
                 code=code,
                 defaults={"id": _id(site, code), "name": name, "fy_start_month": month, "is_active": True},
@@ -90,13 +96,13 @@ class Command(BaseCommand):
         for b_site, ccode, bcode, bname, outs in BRANCHES:
             if b_site != site:
                 continue
-            branches[(ccode, bcode)], _ = Branch.objects.update_or_create(
+            branches[(ccode, bcode)], _ = Branch.objects.using(db).update_or_create(
                 company=companies[ccode],
                 code=bcode,
                 defaults={"id": _id(site, ccode, bcode), "tenant": tenant, "name": bname, "is_active": True},
             )
             for ocode, oname in outs:
-                outlets[(ccode, bcode, ocode)], _ = Outlet.objects.update_or_create(
+                outlets[(ccode, bcode, ocode)], _ = Outlet.objects.using(db).update_or_create(
                     branch=branches[(ccode, bcode)],
                     code=ocode,
                     defaults={"id": _id(site, ccode, bcode, ocode), "tenant": tenant, "name": oname, "is_active": True},
@@ -105,7 +111,7 @@ class Command(BaseCommand):
             if g_site != site:
                 continue
             user = IdentityUser.objects.get(site=g_site, erp_user_ref=g_ref)
-            ContextGrant.objects.get_or_create(
+            ContextGrant.objects.using(db).get_or_create(
                 tenant=tenant,
                 user=user,
                 company=companies[g_company],

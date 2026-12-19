@@ -18,15 +18,18 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from django.db import connection, transaction
+from django.db import connections, transaction
 
 from tests.conftest import problem
 
 
 def pep(user: Any) -> int:
-    from core.identity.models import IdentityUser
+    """The epoch the API reports: control-plane epoch plus the tenant database's epoch (DECISIONS #73)."""
+    from core.identity.models import IdentityUser, Tenant
+    from core.orgctx.service import permission_epoch
 
-    return int(IdentityUser.objects.values_list("permission_epoch", flat=True).get(pk=user.pk))
+    fresh = IdentityUser.objects.get(pk=user.pk)
+    return permission_epoch(fresh, Tenant.objects.get(site=fresh.site).pk)
 
 
 def selected(org: Any, user: Any, company: Any, branch: Any, outlet: Any, year: Any) -> str:
@@ -42,7 +45,7 @@ def test_d6_revoked_company_is_seen_on_home_refresh_then_context_is_revoked(org)
 
     t = selected(org, org.clerk, org.a1, org.b1, org.o1, org.y1[0])
     before = pep(org.clerk)
-    ContextGrant.objects.filter(user=org.clerk).delete()
+    ContextGrant.objects.using(org.db).filter(user=org.clerk).delete()
 
     me = org.call(t, "get", "/api/v1/me")  # Home refresh: identity still fine, but the epoch tells the client
     assert me.status_code == 200
@@ -57,7 +60,7 @@ def test_next_business_request_after_revocation_is_revoked(org):
 
     t = selected(org, org.clerk, org.a1, org.b1, org.o1, org.y1[0])
     assert org.call(t, "get", "/api/v1/test-context/").status_code == 200  # control
-    ContextGrant.objects.filter(user=org.clerk).delete()
+    ContextGrant.objects.using(org.db).filter(user=org.clerk).delete()
     problem(org.call(t, "get", "/api/v1/test-context/"), 403, "CONTEXT_REVOKED")
     problem(org.call(t, "get", "/api/v1/test-context/"), 403, "CONTEXT_REQUIRED")  # stays refused, no cache
 
@@ -68,7 +71,9 @@ def test_narrowing_a_grant_by_bulk_update_revokes_only_the_lost_branch(org):
     lost = selected(org, org.clerk, org.a1, org.b2, org.o3, org.y1[0])
     kept = selected(org, org.clerk, org.a1, org.b1, org.o1, org.y1[0])  # a second device session
     before = pep(org.clerk)
-    ContextGrant.objects.filter(user=org.clerk).update(branch=org.b1)  # queryset.update sends no Django signals
+    ContextGrant.objects.using(org.db).filter(user=org.clerk).update(
+        branch=org.b1
+    )  # queryset.update sends no Django signals
     assert pep(org.clerk) > before
     problem(org.call(lost, "get", "/api/v1/context"), 403, "CONTEXT_REVOKED")
     assert org.call(kept, "get", "/api/v1/context").json()["state"] == "selected"
@@ -86,7 +91,7 @@ def test_deactivating_an_organization_level_revokes_and_moves_tenant_epochs(org,
         "outlet": (Outlet, org.o1),
     }
     model, row = targets[level]
-    model.objects.filter(pk=row.pk).update(is_active=False)
+    model.objects.using(org.db).filter(pk=row.pk).update(is_active=False)
 
     assert pep(org.clerk) > clerk_before
     assert pep(org.multi) > multi_before  # every member of the tenant re-checks
@@ -98,7 +103,7 @@ def test_renaming_an_organization_level_does_not_move_epochs(org):
     from core.orgctx.models import Company
 
     before = pep(org.clerk)
-    Company.objects.filter(pk=org.a1.pk).update(name="Alpha Textiles Ltd")
+    Company.objects.using(org.db).filter(pk=org.a1.pk).update(name="Alpha Textiles Ltd")
     assert pep(org.clerk) == before  # only access-changing columns count, or every edit would storm the clients
 
 
@@ -119,7 +124,7 @@ def test_a_new_grant_moves_the_epoch_so_the_client_refreshes(org):
     t = org.token(org.nobody)
     assert org.call(t, "get", "/api/v1/context/options").json()["state"] == "no_access"
     before = pep(org.nobody)
-    ContextGrant.objects.create(tenant=org.ta, user=org.nobody, company=org.a2)
+    ContextGrant.objects.using(org.db).create(tenant=org.ta, user=org.nobody, company=org.a2)
     assert pep(org.nobody) > before
     assert org.call(t, "get", "/api/v1/context/options").json()["state"] == "ok"  # same token, new access
 
@@ -128,7 +133,7 @@ def test_one_users_grant_change_moves_only_that_users_epoch(org):
     from core.orgctx.models import ContextGrant
 
     multi_before, single_before = pep(org.multi), pep(org.single)
-    ContextGrant.objects.filter(user=org.clerk).delete()
+    ContextGrant.objects.using(org.db).filter(user=org.clerk).delete()
     assert (pep(org.multi), pep(org.single)) == (multi_before, single_before)
 
 
@@ -159,19 +164,20 @@ def test_require_permission_counts_only_grants_of_the_token_tenant(env):
 
 
 def test_raw_sql_from_a_low_privilege_role_still_moves_the_epoch(org):
-    """The bump must not depend on the writer: a role that may not write identity users still triggers it."""
+    """The bump must not depend on the writer: a role that may not write the epoch table still triggers it."""
     role = "erp_epoch_probe"
-    with connection.cursor() as c:
+    admin = connections[org.db]  # tenant A's database, as its owner
+    with admin.cursor() as c:
         c.execute(
             f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}') THEN "
             f"CREATE ROLE {role} NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$"
         )
         c.execute(f"GRANT USAGE ON SCHEMA public TO {role}")
         c.execute(f"GRANT SELECT, DELETE ON orgctx_contextgrant TO {role}")
-        c.execute(f"REVOKE ALL ON identity_identityuser, identity_membership FROM {role}")
+        c.execute(f"REVOKE ALL ON orgctx_userepoch FROM {role}")
 
     before = pep(org.clerk)
-    with transaction.atomic(), connection.cursor() as c:
+    with transaction.atomic(using=org.db), admin.cursor() as c:
         c.execute("SELECT set_config('app.tenant_id', %s, true)", [str(org.ta.pk)])
         c.execute(f"SET LOCAL ROLE {role}")
         c.execute("DELETE FROM orgctx_contextgrant WHERE user_id = %s", [org.clerk.pk])

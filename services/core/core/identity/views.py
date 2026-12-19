@@ -32,42 +32,57 @@ def _valid_ref(value: Any, *, max_len: int) -> str | None:
     return value
 
 
+def _reported_epoch(user: IdentityUser, tenant_id: Any) -> int:
+    from core.orgctx.service import permission_epoch
+
+    fresh = IdentityUser.objects.get(pk=user.pk)  # live control-plane value, not the copy loaded at authentication
+    return permission_epoch(fresh, tenant_id)
+
+
 class CoreAPIView(APIView):
-    """Base view for user-authenticated core APIs: attaches live X-Permission-Epoch header."""
+    """Base view for user-authenticated core APIs: attaches the live X-Permission-Epoch header (DECISIONS #73)."""
 
     def finalize_response(self, request: Request, response: Response, *args: Any, **kwargs: Any) -> HttpResponseBase:
+        from core.tenancy import TenantBusy, TenantUnavailable
+
         user = getattr(request, "user", None)
-        if isinstance(user, IdentityUser):
-            pep: int | None = None
+        tenant_id = getattr(request, "tenant_id", None)
+        if isinstance(user, IdentityUser) and tenant_id is not None and "X-Permission-Epoch" not in response:
             try:
-                pep = IdentityUser.objects.filter(pk=user.pk).values_list("permission_epoch", flat=True).first()
-            except AUTH_DB_ERRORS:
-                pep = user.permission_epoch
-            effective_pep = pep if pep is not None else user.permission_epoch
-            response["X-Permission-Epoch"] = str(effective_pep)
+                pep = _reported_epoch(user, tenant_id)
+            except (*AUTH_DB_ERRORS, IdentityUser.DoesNotExist, TenantBusy, TenantUnavailable):
+                pep = None  # never report a smaller, stale epoch; the client keeps its last value
             raw_request = getattr(request, "_request", None)
+            if pep is not None:
+                response["X-Permission-Epoch"] = str(pep)
             if raw_request is not None:
-                raw_request._identity_permission_epoch = effective_pep
+                raw_request._identity_permission_epoch = pep
         return super().finalize_response(request, response, *args, **kwargs)
 
 
 class MeView(CoreAPIView):
-    """Foreground activity endpoint returning the authenticated user and tenant context."""
+    """Foreground activity endpoint returning the authenticated user, tenant and live permission epoch."""
 
     def get(self, request: Request) -> Response:
         user = request.user
         if not isinstance(user, IdentityUser):
             raise Problem(401, "AUTH_REQUIRED")
         tenant_id = getattr(request, "tenant_id", None)
-        return Response(
+        try:
+            pep = _reported_epoch(user, tenant_id)
+        except AUTH_DB_ERRORS:
+            raise Problem(503, "AUTH_UNAVAILABLE") from None
+        response = Response(
             {
                 "user_id": str(user.pk),
                 "tenant_id": str(tenant_id),
                 "display_name": user.display_name,
-                "permission_epoch": user.permission_epoch,
+                "permission_epoch": pep,
             },
             headers=NO_STORE,
         )
+        response["X-Permission-Epoch"] = str(pep)  # the same number as the body
+        return response
 
 
 class SyncStatusView(CoreAPIView):
