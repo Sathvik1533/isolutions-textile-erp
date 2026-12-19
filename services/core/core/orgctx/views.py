@@ -87,9 +87,9 @@ class ContextView(CoreAPIView):
         return Response(_selection_body(sel), headers=NO_STORE)
 
     def delete(self, request: Request) -> Response:
-        user, _ = _who(request)
+        user, tenant_id = _who(request)
         try:
-            service.clear_context(user, service.session_of(request))
+            service.clear_context(user, tenant_id, service.session_of(request))
         except AUTH_DB_ERRORS:
             raise Problem(503, "AUTH_UNAVAILABLE") from None
         return Response({"state": "none"}, headers=NO_STORE)

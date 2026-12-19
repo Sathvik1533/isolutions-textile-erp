@@ -1,4 +1,8 @@
-# Execution board (18 Dec 2026, evening)
+# Execution board (19 Dec 2026, update on top of the 18 Dec evening board below)
+
+**19 Dec changes:** merged kit sections 9, 10, 11, 11.4 and the DG1 brief (#32 to #35, #37 to #39, #43). Open drafts: #36 T05.4 mobile (reviewed, waiting for Antigravity to push an update from `main`), #40 CX5 (CI red only on the pooler smoke step, needs Sathvik's approval of a small CI change), #41 CX2b, #42 CX6 (building). ERP: the Desktop ERP developer delivered steps 0, 1, 3 and 5 on proposed and built facts (business tables not yet built); Claude's review of the 18 contract points is next. Antigravity has no unblocked task after #36 and DG1 until Claude finishes T06.1 and writes the T07 brief. Details: HANDOFF.md checkpoint of 19 Dec.
+
+## (18 Dec 2026, evening) Execution board (18 Dec 2026, evening)
 
 Written for: Sathvik. One page of truth for "what is done, what is running, what can start, what is blocked". Authority order is unchanged: GitHub and CI first, then this board, then reports. [TASKS.md](TASKS.md) is the task list, [HANDOFF.md](../HANDOFF.md) the session checkpoint, and each agent keeps its own report ([ANTIGRAVITY.md](reports/ANTIGRAVITY.md), [CODEX.md](reports/CODEX.md)). Time figures are **lower bounds** for one focused session including a first review pass; a review that sends fixes back adds time. Nothing on this board is a production-readiness claim.
 
@@ -14,15 +18,21 @@ Written for: Sathvik. One page of truth for "what is done, what is running, what
 | CX2 cold-start measurements | #19, #26 | CI amd64; **partial**: readiness probes only (D11 open until CX2b) |
 | CX3 backup and restore drill | #23 (`01325ed`) | CI 14/14; the drill itself is development evidence only |
 | CX4 PostgreSQL baseline on the 1M seed | #25 (`7c0820b`) | CI 14/14; numbers are development evidence only, no target |
-| Docs: briefs, login spec, ADR-61, decisions #41 to #68 | #20, #21, #22, #24 | Hygiene and Gitleaks green |
+| **T03P login polish** (O06 palette, logo slot, field behaviour, platform adapter, haptics) | #28 (`6e0390c`) | CI 7/7; Claude's acceptance tests untouched; mobile jest 118/118 on clean runs; NOT RUN: release-build performance, iOS, 200% font at 320 dp |
+| **T05.1 to T05.3 organization context backend** (company, branch, outlet, financial year, grants, selection API) | #30 (`7b1a669`) | CI 14/14; core 282 passed; each safeguard broken on purpose and caught by a test |
+| **T06.3 and T06.4 row-level security** | #31 (`66f3320`) | CI 14/14; core 295 passed; 13 leak tests as a real non-superuser role |
+| Docs: briefs, login spec, ADR-61, decisions #41 to #70, ERP integration kit | #20, #21, #22, #24, #27 and this PR | Hygiene and Gitleaks green |
 
 ## 2. Running now
 | Item | Agent | State |
 |---|---|---|
-| **T03P login polish** | Antigravity | Branch `feat/T03P-login-polish` (`3cbdb3c`) holds Claude's failing tests (mobile 92 pass / 26 fail of 118 at the base; the failures are the spec). Waiting on Sathvik's approval of Antigravity's own draft task prompt, then about 45 to 70 min of build by its estimate; plan 2 to 3 h with review |
-| Codex queue (briefs on `main` with this PR) | Codex | Assigned, not started: **CX5** (priority 1), CX2b, CX6, then T13a slice 1 |
-| PR review queue | Claude | Empty now; reviews T03P, CX5, CX2b, CX6, T13a as they arrive |
-| T24 costed plan | Claude | Preparing; nothing billable is activated (DECISIONS #67) |
+| **CX5 tenancy routing and connection-budget spike** | Codex | In progress: worktree `cx5-tenancy-spike` has uncommitted files (routing, probe, run, tests); no PR yet. Finding already verified by Claude from Azure's own documentation: the burstable **B1ms tier in the cost plan allows 50 connections, 35 usable**, so connection budgeting is mandatory |
+| **T05.4 mobile** (organization setup, context selection, no-access and revoked states) | Antigravity | Prompt given by Sathvik; builds against the merged backend |
+| Codex queue after CX5 | Codex | CX2b, CX6, then T13a slice 1 (briefs on `main`) |
+| T06.1 permission epochs and grants enforcement | Claude | Next to build |
+| Device gate, Android release build | Claude and Antigravity | Approved to start (DECISIONS #69) |
+| ERP integration kit | Sathvik | Messages ready to send to the Desktop ERP developer and Mama ([ERP-INTEGRATION-KIT.md](ERP-INTEGRATION-KIT.md)) |
+| T24 costed plan | Claude | Prepared; discussed last (nothing billable) |
 
 ## 3. Ready to start
 | Item | Agent | Needs | Estimate (build + review) | Acceptance |
@@ -37,6 +47,7 @@ Written for: Sathvik. One page of truth for "what is done, what is running, what
 ## 4. Dependency-blocked
 | Item | Blocked by |
 |---|---|
+| Sync engine T13a and connector T13c | **Not built yet.** T13a is briefed and waits in Codex's queue (after CX5, CX2b, CX6); T13c (ours, runs next to the ERP) gets its brief after T13a slice 1. Real ERP data reaches the cloud only when the connector, the ERP's outbox or Change Tracking, and the mapping from the real schema all exist |
 | T05.4 mobile screens | T03P merged; D12 module can be built, locked only after Mama confirms |
 | T06.1 to T06.4 grants, per-tenant routing, RLS, leak tests | T05 and CX5 findings (Claude writes the RLS SQL and tests) |
 | T07 to T11 reports, search, grid, aggregation, favourites | T06 accepted |
