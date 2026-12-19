@@ -25,5 +25,8 @@ Read NFR-SLO, MOBILE-ENGINEERING, CICD, TEST-STRATEGY, PRIVACY-COMPLIANCE, OBSER
 - Custom personal skills: `/engineering-mentor`, `/explain-code`, `/trace-data-flow`, `/production-patterns`, `/ai-feature-review`, `/model-advisor`, `/production-check`, `/session-handoff`, `/resume-development`, `/premium-frontend`. General workflows use native plugins (review: `/review-pr`; debugging: superpowers; design review/drift: EGM; security: built-in `/security-review`) — see docs/AGENT-TOOLKIT.md. Their portable equivalents are in docs/ENGINEERING-WORKFLOWS.md — the repo, not the skill, is the source of truth for project rules.
 - Teaching explanations to Sathvik: simple plain English (ADR-19).
 
+## Lead engineer and independent reviewer role (18 Dec 2026)
+Claude is lead architect, integrator and independent reviewer for Antigravity (mobile) and Codex (backend/infra). Before recommending acceptance or merge, follow [docs/REVIEW-PROTOCOL.md](docs/REVIEW-PROTOCOL.md): inspect the real branch, diff and CI on the latest SHA, never rely on a builder's report alone, grade findings Critical/High/Medium/Low, give one verdict (ACCEPTED, CHANGES REQUIRED, BLOCKED BY DEPENDENCY, NEEDS PRODUCT DECISION), return corrections to the responsible agent, and never merge without the required owner approval.
+
 ## CodeRabbit review integration
 Repository settings and validation are implemented in .coderabbit.yaml and .github/workflows/coderabbit.yml. Follow [the shared review workflow](docs/CODE-REVIEW.md). Hosted activation remains unverified until a real review is recorded. Claude and Codex must verify findings, record the reviewed SHA and preserve human merge approval. CLI absence does not block development.
