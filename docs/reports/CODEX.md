@@ -2,6 +2,36 @@
 
 Owner: Codex only. Format and rules: [README.md](README.md). Newest section on top.
 
+## CX2b First and 100th workload requests — WORKING
+
+- Branch `feat/CX2b-workload-timing` from `b72ca6a`, [approved brief](../briefs/CX2B.md). Model GPT-6.2 Sol. Estimate 2–3 hours including 15–25 minutes of CI. [Draft PR #41](https://github.com/Sathvik1533/isolutions-textile-erp/pull/41), first head `e80b7d5`. [CI run](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50372882317) reported Auth benchmark HTTP_UNAVAILABLE; other configured checks passed. [Diagnostic rerun](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50374273982/job/155408963353) confirmed the first login fails with 503 AUTH_UNAVAILABLE. Compose provisions the auth owner and runtime roles but has no Auth migration step. Readiness checks SELECT 1 only. The benchmark now runs Auth’s packaged Alembic revision as the existing owner from a private disposable migration container with only the owner file mounted. See CI attempt [50375379218](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50375379218) on `f969942`. Runtime Compose acceptance passed on that head. The Python job on that head failed only on the type of a mock response header; corrected to Message in the follow-up.
+- Files `infra/compose/verify.py`, `services/ai-sync/tests/test_cold_start_metrics.py` and this report. No production service or client contract changes. The existing amd64 Compose job calls the verifier; full-stack development timings NOT RUN under the CI-first policy.
+- Rerun `python3.13 -m unittest discover -s services/ai-sync/tests -p test_cold_start_metrics.py`, `ruff check --config services/ai-sync/pyproject.toml --select B023 infra/compose/verify.py`, and the Compose CI workflow. Local 11 tests passed. Three tests failed against the missing implementation as the initial control. Ruff B023 and mypy passed. Full service-style lint for the legacy Compose file is outside this check.
+
+| Acceptance | Evidence |
+|---|---|
+| Auth, Core and ai-sync first/100th over 10 process restarts | PASS, CI amd64 on f969942. Uses T04 synthetic seed, same auth image in a private disposable container, real login and /me, and Celery mock enqueue-to-committed effect observed with 10 ms polling. |
+| Bounded failures and no latency thresholds | Explicit subprocess/health/effect deadlines, timing output validation and sanitized failures. CI fault controls for unhealthy service, failed seed and mid-sample kill remain NOT RUN. |
+| Production refusal before Docker/HTTP | Local test verifies no subprocess; script entry also validates APP_ENV. |
+| No secret, password or token in output | Credentials read only inside private Auth runner, token kept there across Core restart. Host command error test verifies discarded stdout and stderr. CI output inspected for the benchmark rows; exhaustive log fingerprint assertion is NOT RUN. |
+| B023 corrected | Local Ruff B023 passes; nine unittest checks pass. |
+| D11 wording | Readiness probes still measured separately. Once verified, request timings describe CI workloads only, with shared warm PostgreSQL/Valkey and no user-facing network or deployment target. |
+
+- Rate limiting remains active for synthetic CI traffic. The dedicated Auth process uses a one-second configured window at the usual request count, five calls per batch, then waits outside the timed span. The normal Compose Auth remains on its regular configuration. Auth issues the Core measurement token before the Core restart so the login identity lookup cannot warm Core. The series fails without printing data if the token expires. Mocked missing-seed (401), rate limit (429) and token expiration controls pass. Their live variants and a mid-sample kill remain NOT RUN. The CI mock-header type mismatch is corrected in this report commit.
+- Next: verify the test/report-only follow-up head, then hand it to Claude. CX6 has a separate worktree and no dependency on these timing results.
+
+CI amd64 evidence on `f96994247c8c75929d798415c534cc0673c6c822`. [Live Compose run](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50375379218/job/155412807681). Each row has ten process restart trials. Times in milliseconds, p95 nearest rank.
+
+| Service and request | Min | p50 | p95 | Max |
+|---|---:|---:|---:|---:|
+| Auth login first | 16.963 | 17.474 | 64.086 | 64.086 |
+| Auth login 100th | 4.794 | 5.125 | 5.671 | 5.671 |
+| Core /me first | 59.838 | 60.994 | 544.595 | 544.595 |
+| Core /me 100th | 3.801 | 4.231 | 4.885 | 4.885 |
+| ai-sync mock effect first | 520.514 | 527.976 | 583.668 | 583.668 |
+| ai-sync mock effect 100th | 10.671 | 10.748 | 10.765 | 10.765 |
+
+One-off Auth uses the stack's current local limiter configuration with a one-second benchmark window. Timing excludes pacing. No claim about session-Valkey limiter performance, production latency, true ERP verification, or mobile network cost. Dev full-stack timing remained NOT RUN.
 ## CX5 Tenancy routing and connection budget — BLOCKED
 
 - Branch `feat/CX5-tenancy-spike` from `b72ca6a`. Approved [CX5 brief](../briefs/CX5.md). [Draft PR #40](https://github.com/Sathvik1533/isolutions-textile-erp/pull/40), tested implementation head `e12cd6a180df835c561597f27bb47ebbabd02872`; report-only follow-up adds the CI handoff. Model GPT-6.2 Sol. Estimate 4–6 hours including 10–20 minutes of CI. Results below are development evidence only.
