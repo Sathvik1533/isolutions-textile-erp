@@ -1,6 +1,9 @@
-"""HTTP routes for the connector (site credentials only, never user tokens): GET /ingest/v1/checkpoint and
-POST /ingest/v1/batches. Size is checked before anything else, and the site is authenticated before the body is parsed.
+"""HTTP routes for the connector (site credentials only, never user tokens): GET /ingest/v1/checkpoint,
+POST /ingest/v1/batches, GET /ingest/v1/commands and POST /ingest/v1/commands/{id}/ack (T14).
+Size is checked before anything else, and the site is authenticated before the body is parsed.
 """
+
+import uuid
 
 import psycopg
 from fastapi import FastAPI, Query, Request
@@ -11,7 +14,7 @@ from pydantic import ValidationError
 from aisync.config import Config
 from aisync.jsonlog import request_id_var
 from aisync.problems import problem_response
-from aisync.sync import ingest
+from aisync.sync import commands, ingest
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -74,3 +77,29 @@ def register(app: FastAPI, config: Config) -> None:
         return JSONResponse(
             {"status": "received", "position": received.position, "duplicate": received.duplicate}, headers=NO_STORE
         )
+
+    @app.get("/ingest/v1/commands", include_in_schema=False)
+    async def get_commands(request: Request) -> Response:
+        site = await _site(config, request)
+        served = await run_in_threadpool(commands.pending, config.database_url, site)
+        return JSONResponse({"commands": served}, headers=NO_STORE)
+
+    @app.post("/ingest/v1/commands/{command_id}/ack", include_in_schema=False)
+    async def post_ack(request: Request, command_id: str) -> Response:
+        body = await _body(request)
+        site = await _site(config, request)
+        try:
+            parsed_id = uuid.UUID(command_id)
+        except ValueError:
+            raise _Problem(404, "NOT_FOUND") from None
+        try:
+            ack = commands.AckIn.model_validate_json(body)
+        except ValidationError:
+            raise _Problem(400, "VALIDATION_ERROR") from None
+        try:
+            duplicate = await run_in_threadpool(commands.acknowledge, config.database_url, site, parsed_id, ack)
+        except commands.CommandNotFound:
+            raise _Problem(404, "NOT_FOUND") from None
+        except commands.AckConflict:
+            raise _Problem(409, "E_ACK_CONFLICT") from None
+        return JSONResponse({"status": "acknowledged", "duplicate": duplicate}, headers=NO_STORE)

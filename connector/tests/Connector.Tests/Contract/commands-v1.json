@@ -1,0 +1,13 @@
+{
+  "poll_response": {
+    "commands": [
+      { "command_id": "6f1c2a7e-3b4d-4c5e-8f90-1a2b3c4d5e6f", "kind": "ping", "args": {} },
+      { "command_id": "0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b", "kind": "source.verify", "args": {} }
+    ]
+  },
+  "ack": {
+    "status": "rejected",
+    "detail": "source settings refused",
+    "result": { "ok": false, "problems": ["dbo.Party has no column City"] }
+  }
+}

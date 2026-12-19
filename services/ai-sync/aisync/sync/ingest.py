@@ -116,6 +116,13 @@ def receive(database_url: str, site: Site, batch: BatchIn, before_commit: Callab
             (site.site_id, batch.batch_id),
         ).fetchone()
         if duplicate is not None:
+            # Its events are already stored. If it starts exactly at the checkpoint (a rebuild cleared it, and batch
+            # ids are deterministic), move the checkpoint on; otherwise the connector would resend it forever.
+            conn.execute(
+                "UPDATE aisync.ingest_checkpoints SET position = %s, updated_at = now() "
+                "WHERE site_id = %s AND stream = %s AND source_epoch = %s AND position IS NOT DISTINCT FROM %s",
+                (duplicate[0], site.site_id, batch.stream, batch.source_epoch, batch.from_),
+            )
             return Received(duplicate[0], duplicate=True)
         conn.execute(
             "INSERT INTO aisync.ingest_checkpoints (site_id, stream, source_epoch, position) VALUES (%s, %s, %s, NULL) "

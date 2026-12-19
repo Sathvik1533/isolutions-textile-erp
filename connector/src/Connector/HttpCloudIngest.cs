@@ -13,12 +13,13 @@ public sealed class RetryOptions
 }
 
 /// <summary>
-/// The cloud's ingestion API over outbound HTTPS (contract section 13): GET /ingest/v1/checkpoint, POST /ingest/v1/batches.
+/// The cloud's ingestion API over outbound HTTPS (contract section 13): GET /ingest/v1/checkpoint, POST /ingest/v1/batches,
+/// and the T14 control inbox: GET /ingest/v1/commands, POST /ingest/v1/commands/{id}/ack.
 /// Transient failures (network, timeout, 408, 429, 5xx) are retried with full-jitter backoff, honouring Retry-After;
 /// any other refusal stops the stream with the cloud's error code. The site credential is set on the HttpClient (Program).
 /// </summary>
 public sealed class HttpCloudIngest(
-    HttpClient http, RetryOptions? options = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Random? random = null) : ICloudIngest
+    HttpClient http, RetryOptions? options = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Random? random = null) : ICloudIngest, ICloudControl
 {
     public static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly RetryOptions options = options ?? new RetryOptions();
@@ -42,6 +43,24 @@ public sealed class HttpCloudIngest(
         using var response = await SendWithRetriesAsync(
             () => new HttpRequestMessage(HttpMethod.Post, "ingest/v1/batches") { Content = JsonContent.Create(batch, options: SerializerOptions) }, ct);
         return new Ack(Text(await ReadObjectAsync(response, ct), "position"));
+    }
+
+    public async Task<IReadOnlyList<ControlCommand>> GetCommandsAsync(CancellationToken ct)
+    {
+        using var response = await SendWithRetriesAsync(() => new HttpRequestMessage(HttpMethod.Get, "ingest/v1/commands"), ct);
+        var commands = (await ReadObjectAsync(response, ct))["commands"] as JsonArray
+            ?? throw new CloudProtocolException("the cloud's response has no commands");
+        return [.. commands.Select(c => c as JsonObject ?? throw new CloudProtocolException("a command is not an object"))
+            .Select(c => new ControlCommand(Text(c, "command_id"), Text(c, "kind"), c["args"] as JsonObject))];
+    }
+
+    public async Task AckAsync(string commandId, CommandAck ack, CancellationToken ct)
+    {
+        using var response = await SendWithRetriesAsync(
+            () => new HttpRequestMessage(HttpMethod.Post, "ingest/v1/commands/" + Uri.EscapeDataString(commandId) + "/ack")
+            {
+                Content = JsonContent.Create(ack, options: SerializerOptions),
+            }, ct);
     }
 
     private async Task<HttpResponseMessage> SendWithRetriesAsync(Func<HttpRequestMessage> request, CancellationToken ct, bool notFoundIsAnswer = false)
