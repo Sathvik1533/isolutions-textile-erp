@@ -2,6 +2,38 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## DG1 follow-up on merged `main` (`933a175`, T06.2 epoch + D9/D12/idle-logout) — READY FOR REVIEW
+- **Branch / PR:** `feat/DG1-retest-main` (updated draft PR #54; synced with `origin/main` `933a175`; full table also appended to [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
+- **Model and tool:** Gemini Neon (Medium)
+- **Label:** **development evidence only, release build, one device.**
+- **Setup:** Local Docker PostgreSQL `17.11` (`dg1-pg`) + Valkey `9.2.2` (`dg1-valkey`) only (no Supabase). Per-tenant DBs `tenant_site_a` & `tenant_site_b` provisioned (`routing_state='active'`, `migrate_tenants`, `seed_t05_synthetic`). Vivo V60E (`V2513`, Android 16, `1080x2392`, `stay_on_while_plugged_in=15`, unlocked, `mDreamingLockscreen=false`, screen lock disabled). Reused installed `device-gate` APK (`3b0347de...`). USB `adb reverse tcp:18000 tcp:18000`. No screenshots (Decision #72).
+- **Results:**
+  - **(1) `orgctx_userepoch` before/after deactivating `SURAT-TEX` (`tenant_site_a`):** **PASS (explained)**
+    - **Before** `UPDATE orgctx_company SET is_active = false WHERE code = 'SURAT-TEX';`:
+      - Tenant-wide sentinel (`00000000-0000-0000-0000-000000000000`): **absent** (`0` rows)
+      - User `U4` (`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4`): **`epoch = 3`**
+    - **After** deactivating `SURAT-TEX` (`is_active = f`):
+      - Tenant-wide sentinel (`00000000-0000-0000-0000-000000000000`): **`epoch = 1`** (auto-created/bumped by trigger)
+      - User `U4` (`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4`): **`epoch = 3`** (unchanged)
+    - **After** restoring `SURAT-TEX` (`is_active = t`):
+      - Tenant-wide sentinel (`00000000-0000-0000-0000-000000000000`): **`epoch = 2`** (bumped again by trigger)
+      - User `U4` (`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4`): **`epoch = 3`** (unchanged)
+  - **(2) D9 (font scale first, then display size, with `uiautomator dump --compressed`):** **PARTIAL (Step A PASS / Step B blocked by Vivo Android 16 SystemUI crash)**
+    - **Step A (`font_scale=2.0` ONLY at native `1080x2392`):** **PASS** — stayed unlocked on `MainActivity` (`mDreamingLockscreen=false`), `uiautomator dump --compressed` succeeded (`ok`), all elements stayed within `x=[66..1014]` inside `org-setup-scroll` (`ScrollView`) with no horizontal overflow or vertical overlap (`iSolutions.aiii`, `Organization setup`, subtitle, `org-setup-empty-state`).
+    - **Step B (`font_scale=2.0` + `wm size 880x1950` for 320 dp width):** **NOT RUN (OS crash)** — overriding `wm size` crashed Vivo's `com.android.systemui` (`FATAL EXCEPTION: wmshell.main`, `ArrayIndexOutOfBoundsException: length=4; index=-1 at android.view.DisplayCutout.getSideOverride(DisplayCutout.java:1393)`), which restarted SystemUI onto `NotificationShade` (`mDreamingLockscreen=true`). Display restored cleanly (`1080x2392`, `font_scale=1.15`).
+  - **(2) D12 (10-cycle memory with `uiautomator dump --compressed`):** **NOT RUN (automation blocker confirmed)**
+    - Baseline on fresh launch: `TOTAL PSS=160,564 KB`, `TOTAL RSS=288,030 KB`, `SWAP PSS=283 KB`.
+    - Cycle 1 completed sign-in (`clerk`) → `2025-26` → `Home` → `More` (scrolled to locate `more-sign-out-button` at `[66,1764][1014,1918]`) → tapped `Sign out` (`auth` logged `POST /api/v1/auth/logout HTTP/1.1 204 No Content`).
+    - Immediately after `Sign out`, `uiautomator dump --compressed` returned **`ERROR: could not get idle state.`**. No partial/fake cycle numbers recorded.
+  - **(3) Idle logout screen capture (simulated `-16m` `last_activity_at` + Valkey `FLUSHALL` + Home `Refresh`):** **PARTIAL (server + client `401` verified; UI tree not idle)**
+    - `admin` signed in → selected `SURAT-TEX` → `Home` → backdated `auth.device_session.last_activity_at` by `-16m` + flushed Valkey → tapped Home `Refresh` (`[451,1942][629,2018]`).
+    - Backend/DB confirmed: `GET /api/v1/context -> 401`, `POST /api/v1/auth/refresh -> 401 Unauthorized`, `auth.device_session`: `revoked = t`, `revoke_reason = 'idle'`, zero further HTTP calls.
+    - On phone: `mCurrentFocus=com.isolutionsaiii.erp/.MainActivity`, `mDreamingLockscreen=false`, **but** `uiautomator dump --compressed` returned **`ERROR: could not get idle state.`**.
+    - **`dumpsys activity top` evidence (why `uiautomator` never idles after logout / idle-logout):** `MainActivity`'s React Native root (`0,0-1080,2392`) showed no mounted static child views in `View Hierarchy` while `Looper (main)` continuously queued `com.facebook.react.bridge.queue.MessageQueueThreadHandler` callbacks + `SendWindowContentChangedAccessibilityEvent`. Reported only (no app code edited).
+  - **D13 (`logcat` secrets):** **PASS** — `32,845` lines scanned: `0` JWT / Bearer / `refresh_token` leaks.
+  - **D14 (Cleanup):** **PASS** — `adb reverse --remove-all` (empty), `/sdcard/ui.xml` removed, `core`/`auth`/`loopback_gateway` stopped, `dg1-pg` & `dg1-valkey` removed (`claude-t13c-mssql`, `claude-t05-pg`, `t04-*` untouched), `~/.dg1-scratch` deleted, display verified restored (`1080x2392`, `font_scale=1.15`).
+- **Guardrails:** zero app code edits, zero `services/` edits, zero test edits, zero Supabase use, zero screenshots.
+
 ## DG1 functional re-run on merged `main` (`6e1299a`, T06.1 + T06.2) — READY FOR REVIEW
 - **Branch / PR:** `feat/DG1-retest-main` (updated draft PR #54; merged `origin/main` `6e1299a` with `#51` T06.1 & `#53` T06.2; full table also appended to [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
 - **Model and tool:** Gemini Neon (Medium)

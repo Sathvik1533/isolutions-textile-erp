@@ -95,3 +95,22 @@ Label: **development evidence only, release build, one device.**
 | **D12** | 10-cycle memory check | **NOT RUN (automation blocker)** | Blocked by the same post-logout `uiautomator dump` idle-state failure (`ERROR: could not get idle state` on `MainActivity` after logout until `am force-stop`), preventing verified multi-cycle UI automation without coordinate guessing. |
 | **D13** | No secrets in `logcat` | **PASS** | Inspected **`8,910` `logcat` lines** across D5/D6a/D6b/idle: **`0`** matches for `Bearer `, `Authorization:`, `eyJ` (JWT), synthetic password, and `SURAT-TEX`. |
 | **D14** | Cleanup | **PASS** | `adb reverse --remove-all` (empty), `/sdcard/ui.xml` removed, `core`/`auth`/`loopback_gateway` stopped, `dg1-pg` & `dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), `~/.dg1-scratch` deleted, display verified restored (`1080x2392`, `440 dpi`, `font=1.15`). |
+
+---
+
+## Follow-up phone run on merged `main` (`933a175`, T06.2 epoch + D9/D12/idle-logout)
+
+- **Label:** **development evidence only, release build, one device.**
+- **Device:** Vivo V60E (`vivo V2513`, Android 16 / API 36, `1080x2392`, `stay_on_while_plugged_in=15`, unlocked, screen lock disabled).
+- **APK:** Reused installed `device-gate` APK (SHA-256 `3b0347ded7d2f2eb93f4213bb0828965ec2d67b3d14905939d0713c269b83a8d`). No screenshots (Decision #72).
+- **Backend:** Local Docker `dg1-pg` (`postgres:17.11`) + `dg1-valkey` (`valkey:9.2.2`), per-tenant DBs `tenant_site_a` & `tenant_site_b`, USB `adb reverse tcp:18000 tcp:18000` (no Supabase).
+
+| Check | Result | Measured value / evidence |
+|---|---|---|
+| **Epoch (`orgctx_userepoch` on `SURAT-TEX` deactivation)** | **PASS** | In `tenant_site_a`: **Before** deactivation: sentinel `00000000-0000-0000-0000-000000000000` absent (`0` rows), `U4` (`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4`) `epoch = 3`. **After** `is_active = false`: sentinel **`epoch = 1`** (auto-bumped by trigger), `U4` **`epoch = 3`** (unchanged). **After** restoring `is_active = true`: sentinel **`epoch = 2`**, `U4` **`epoch = 3`**. |
+| **D9 Step A (`font_scale=2.0` ONLY, native `1080x2392`)** | **PASS** | Unlocked on `MainActivity` (`mDreamingLockscreen=false`); `uiautomator dump --compressed` succeeded (`ok`); all visible nodes inside `org-setup-scroll` (`x=[66..1014]`) with no horizontal clipping or vertical overlap. |
+| **D9 Step B (`font_scale=2.0` + `wm size 880x1950`)** | **NOT RUN (OS crash)** | Overriding `wm size` crashed Vivo `com.android.systemui` (`ArrayIndexOutOfBoundsException: length=4; index=-1 at android.view.DisplayCutout.getSideOverride(DisplayCutout.java:1393)`), restarting SystemUI onto `NotificationShade` (`mDreamingLockscreen=true`). Restored cleanly (`1080x2392`, `font_scale=1.15`). |
+| **D12 (10-cycle memory with `uiautomator dump --compressed`)** | **NOT RUN (automation blocker)** | Baseline: `PSS=160,564 KB`, `RSS=288,030 KB`, `SWAP_PSS=283 KB`. Cycle 1 reached `More` → scrolled to `more-sign-out-button` (`[66,1764][1014,1918]`) → `POST /api/v1/auth/logout 204 No Content`. Immediately after logout, `uiautomator dump --compressed` returned `ERROR: could not get idle state.`. |
+| **Idle logout screen capture (`-16m` + Valkey flush + Home `Refresh`)** | **PARTIAL** | `GET /api/v1/context -> 401`, `POST /api/v1/auth/refresh -> 401`, DB `revoked = t`, `revoke_reason = 'idle'`, zero further HTTP calls. Window stayed on `MainActivity` (`mDreamingLockscreen=false`), `uiautomator dump --compressed` returned `ERROR: could not get idle state.`. `dumpsys activity top` showed `Looper (main)` continuously queuing `MessageQueueThreadHandler` callbacks + `SendWindowContentChangedAccessibilityEvent`. |
+| **D13 (`logcat` secrets)** | **PASS** | `32,845` lines scanned: `0` JWT / Bearer / `refresh_token` leaks. |
+| **D14 (Cleanup)** | **PASS** | `adb reverse --remove-all` (empty), `/sdcard/ui.xml` removed, `core`/`auth`/`loopback_gateway` stopped, `dg1-pg` & `dg1-valkey` removed (`claude-t13c-mssql`, `claude-t05-pg`, `t04-*` untouched), `~/.dg1-scratch` deleted, display verified restored (`1080x2392`, `font_scale=1.15`). |
