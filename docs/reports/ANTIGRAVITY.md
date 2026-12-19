@@ -2,6 +2,41 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## T05.4 mobile organization setup and context selection — READY FOR REVIEW
+- **Branch / PR:** `feat/T05-mobile` (draft PR to be opened immediately on push; code head SHA `0795664fc8f3d8d1a6ae9682ca3b3a6983ddf401`, base `origin/main` `6e0390c`; this report commit sits immediately on top on the same branch)
+- **Model and tool:** Gemini (Teamwork multi-agent orchestration; applying `agency-mobile-app-builder` and `agency-code-reviewer` skills)
+- **Estimate vs actual:** estimated `~50–65m` (CI wait `~3–6m`); actual `~43m` local build + gates (draft PR CI pending on push)
+- **Files changed (24 code/test files from `git diff --stat origin/main..0795664`, plus `docs/reports/ANTIGRAVITY.md`):**
+  - Tests-first & regression suites: `apps/mobile/__tests__/orgSetup.test.ts`, `apps/mobile/__tests__/contextFlow.test.ts`, `apps/mobile/__tests__/contextScreens.test.tsx` (0 edits to existing user tests)
+  - Isolated org setup (`apps/mobile/src/auth/orgSetup/`): `types.ts`, `orgSetupStorage.ts`, `mockOrgResolver.ts`, `orgSetupService.ts`, `OrgSetupContext.tsx`, `index.ts`
+  - In-memory context (`apps/mobile/src/context/`): `types.ts`, `contextApi.ts`, `contextManager.ts`, `OrgContextProvider.tsx`, `index.ts`
+  - UI components & screens (`apps/mobile/`): `src/components/SkeletonGate.tsx`, `src/components/ContextHeaderBar.tsx`, `app/org-setup.tsx`, `app/context.tsx`, `app/no-access.tsx`, `app/_layout.tsx`, `app/index.tsx`, `app/(tabs)/_layout.tsx`, `app/(tabs)/index.tsx`, `app/(tabs)/more.tsx`
+- **Re-run these (Claude will):**
+  - `cd packages/design-tokens && bun install --frozen-lockfile && bun run lint && bun run typecheck && bun run test -- --ci && bun audit --audit-level=high`
+  - `cd apps/mobile && bun install --frozen-lockfile && bun run lint && bun run typecheck && bun run test -- --ci && bun audit --audit-level=high`
+  - `python3 -m unittest discover -s scripts -v && python3 scripts/check_repo.py .`
+  - `docker run --rm -v "$PWD":/repo -w /repo zricethezav/gitleaks:latest detect --source=/repo --log-opts="origin/main..HEAD" --redact -v`
+
+| Acceptance row (copied from the brief) | Result | Evidence |
+|---|---|---|
+| `packages/design-tokens` lint/typecheck/tests/audit | PASS | **Development evidence only (`0795664`):** `2/2` suites, `21 passed, 1 todo`; `lint`, `typecheck`, `bun audit --audit-level=high` (0 high) |
+| `apps/mobile` lint/typecheck/tests/audit | PASS | **Development evidence only (`0795664`):** `10/10` suites, `186/186` tests passed; repeat T05.4 run `3/3` suites `68/68` passed; `lint`, `typecheck`, `bun audit --audit-level=high` (0 high) |
+| Root Python checks & Gitleaks | PASS | **Development evidence only (`0795664`):** `python3 -m unittest discover -s scripts -v` (`22/22` OK), `python3 scripts/check_repo.py .` (`5/5` PASS), Docker `gitleaks` (`3` commits scanned, `0` leaks) |
+| Guardrails (zero edits to existing tests, PR #28, Google sign-in, `DECISIONS.md`, CI, `services/*`, or `package.json`/`bun.lock`) | PASS | Verified on `origin/main..0795664`: 0 changes outside `apps/mobile/{__tests__,src/auth/orgSetup,src/context,src/components,app}` and `docs/reports/ANTIGRAVITY.md` |
+| Release-build Android / iOS device performance & visual verification | NOT RUN | No release build, Android SDK, or Xcode run in this environment |
+
+- **Real-world tests & failing controls:**
+  - `orgSetup.test.ts`: regional digits, pasted whitespace/newlines, >64-char workspace codes, generic non-enumerating `"We couldn't find that workspace code..."` errors, `SecureStore` isolation (`isolutions.org.setup.v1`), and login payload boundary control verifying `sessionManager.login` stays tenant-free.
+  - `contextFlow.test.ts`: strict non-normalized UUID negative test + control (rejects client-side uppercasing/trimming), `403 CONTEXT_REVOKED` clearing selection and restarting `options({})`, `404 NOT_FOUND` parent-prefix restart + max-1 loop guard, `503`/`400`/`500`/network error matrix, `state: "no_access"`, stale `generation`/`activeSid` isolation, and double-tap in-flight dedup.
+  - `contextScreens.test.tsx`: 200 ms `SkeletonGate` timer delay tests, `org-setup` authenticated org-change logout + context reset vs same-code keep, `FlatList` level walk + `auto_selected`/`skipped` summary, `no-access` loading/empty/error + logout, `TabsLayout`/`HomeTabScreen` silent reset on `403 CONTEXT_REVOKED`, and static scanner enforcing `platform.ts`, Reanimated `opacity`-only + `reduceMotion`, and zero new dependencies.
+- **NOT verified (and why):**
+  - Release-build Android & iOS runtime performance / dropped frames / visual screenshots (`NOT RUN` — no release build, Android SDK, or Xcode on this host).
+  - Live end-to-end backend HTTP calls against Django Core (`NOT RUN` — verified via contract-exact `fetch` mocks matching `docs/API-SCHEMA-CONTRACT.md` and `services/core/core/orgctx/`).
+- **Questions for Claude (blocking / design review):**
+  1. **Missing workspace-code lookup endpoint (R4 / DECISIONS #65):** Neither `services/core` nor `services/auth` currently exposes a public endpoint to resolve a workspace code to an organization (`Tenant` / `site`). `src/auth/orgSetup/` implements `MockOrganizationResolver` (`site-a`, `site-b`) behind the `OrganizationResolver` interface (`isolutions.org.setup.v1` in `SecureStore`), leaving `sessionManager.login` unchanged. Please confirm the target backend endpoint contract (request/response schema, generic error codes, and whether tenant routing header/endpoint changes on `POST /api/v1/auth/login` once Mama confirms DECISIONS #65).
+  2. **Cold-start / auto-selected display labels (informational):** `GET /api/v1/context` returns UUID strings only (`company`, `branch`, `outlet`, `financial_year`) without `{ code, name }` / `{ label }`, and `GET /api/v1/context/options` does not return labels for levels in `auto_selected`. The mobile header displays a clean non-UUID fallback (`"Context active"` / `"Auto-selected"`) when labels aren't in memory from an interactive walk; should a follow-up slice enrich `GET /api/v1/context` with display labels?
+- **R2 / spend / real data:** none needed
+
 ## T03P login visual polish — READY FOR REVIEW
 - **Branch / PR:** `feat/T03P-login-polish`, PR #28 (DRAFT): https://github.com/Sathvik1533/isolutions-textile-erp/pull/28, code head SHA `9e13c37c4d1fc6fa80c8192af43a99a2bddbe8b0` (merged `origin/main` `94bd532` at `20771aa`; this report commit sits immediately on top on the same branch)
 - **Model and tool:** Gemini (Teamwork multi-agent orchestration)

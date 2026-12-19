@@ -1,14 +1,39 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Tabs, useRouter } from 'expo-router';
 import { Bot, FileBarChart2, Home, Menu } from 'lucide-react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthContext';
+import { useOrgSetup } from '@/auth/orgSetup';
+import { Button } from '@/components/Button';
+import { ContextHeaderBar } from '@/components/ContextHeaderBar';
+import { SkeletonGate } from '@/components/SkeletonGate';
+import { StateBanner } from '@/components/StateBanner';
+import { useOrgContext } from '@/context';
 import { useTheme } from '@/theme/ThemeContext';
 
 export default function TabsLayout() {
-  const { status } = useAuth();
+  const router = useRouter();
+  const { status, logout } = useAuth();
+  const orgSetup = useOrgSetup();
+  const orgContext = useOrgContext();
   const { palette, tokens } = useTheme();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (signingOut) {
+      return;
+    }
+    setSigningOut(true);
+    try {
+      orgContext.resetContextState();
+      await logout();
+      router.replace('/');
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   if (status === 'loading') {
     return (
@@ -43,7 +68,64 @@ export default function TabsLayout() {
     return <Redirect href="/" />;
   }
 
-  return (
+  if (orgContext.managed) {
+    if (orgContext.status === 'loading' || orgContext.status === 'idle') {
+      return <SkeletonGate loading={true} testID="tabs-context-skeleton" variant="screen" />;
+    }
+
+    if (orgContext.status === 'no_access') {
+      return <Redirect href="/no-access" />;
+    }
+
+    if (orgContext.status === 'needs_selection') {
+      return <Redirect href="/context" />;
+    }
+
+    if (orgContext.status === 'error') {
+      const canRetry = orgContext.error?.retryable !== false;
+      return (
+        <SafeAreaView style={[styles.shell, { backgroundColor: palette.bg }]}>
+          <View
+            style={[
+              styles.errorContainer,
+              {
+                padding: tokens.spacing.lg,
+                gap: tokens.spacing.base,
+              },
+            ]}
+          >
+            <StateBanner
+              testID="tabs-context-error-banner"
+              tone="error"
+              title={orgContext.error?.title ?? 'Unable to load context'}
+              message={orgContext.error?.message ?? 'Unable to verify your company context.'}
+              supportCode={orgContext.error?.requestId}
+              actionLabel={canRetry ? 'Retry' : undefined}
+              onAction={
+                canRetry
+                  ? () => {
+                      void orgContext.retry();
+                    }
+                  : undefined
+              }
+            />
+            <Button
+              testID="tabs-context-sign-out-button"
+              variant="secondary"
+              label={signingOut ? 'Signing out...' : 'Sign out'}
+              loading={signingOut}
+              disabled={signingOut}
+              onPress={() => {
+                void handleSignOut();
+              }}
+            />
+          </View>
+        </SafeAreaView>
+      );
+    }
+  }
+
+  const tabsNode = (
     <Tabs
       screenOptions={{
         headerStyle: {
@@ -103,12 +185,40 @@ export default function TabsLayout() {
       />
     </Tabs>
   );
+
+  if (!orgContext.managed) {
+    return tabsNode;
+  }
+
+  return (
+    <View style={[styles.shell, { backgroundColor: palette.bg }]}>
+      <SafeAreaView edges={['top']} style={{ backgroundColor: palette.surface }}>
+        <ContextHeaderBar
+          organizationName={orgSetup.organization?.displayName}
+          labels={orgContext.labels}
+          selection={orgContext.selection}
+          switching={orgContext.status === 'loading'}
+          onSwitch={() => {
+            void orgContext.switchContext();
+          }}
+        />
+      </SafeAreaView>
+      <View style={styles.shell}>{tabsNode}</View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  shell: {
+    flex: 1,
+  },
   loadingContainer: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorContainer: {
+    flex: 1,
     justifyContent: 'center',
   },
 });
