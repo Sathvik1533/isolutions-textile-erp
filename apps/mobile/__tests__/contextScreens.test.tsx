@@ -504,6 +504,81 @@ describe('T05.4 screens & integrations', () => {
       });
       expect(mockSecureStoreBacking.has(SESSION_STORAGE_KEY)).toBe(false);
     });
+
+    it('D5: no-access empty state provides Retry that re-fetches context, shows 200 ms skeleton, and shows error banner on failure', async () => {
+      seedStoredOrg();
+      seedStoredSession('sid-no-access-d5-retry');
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(200, { state: 'none' })).mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'no_access',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [],
+        }),
+      );
+
+      await renderWithAllProviders(<NoAccessScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('no-access-empty-state')).toBeTruthy();
+      });
+
+      // Must expose a dedicated Retry button even in the no_access empty state.
+      const retryButton = screen.getByTestId('no-access-retry-button');
+      expect(retryButton).toBeTruthy();
+
+      let resolveRetryCtx!: (res: Response) => void;
+      mockFetch.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveRetryCtx = resolve;
+          }),
+      );
+
+      await act(async () => {
+        await fireEvent.press(retryButton);
+      });
+
+      // Skeleton must wait 200 ms before appearing.
+      expect(screen.queryByTestId('no-access-skeleton')).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(screen.getByTestId('no-access-skeleton')).toBeTruthy();
+
+      // Failing retry shows the error banner.
+      await act(async () => {
+        resolveRetryCtx(problemResponse(503, 'AUTH_UNAVAILABLE', 'req-d5-retry-503'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('no-access-error-banner')).toBeTruthy();
+      });
+
+      // Subsequent retry once access is granted navigates to /context.
+      mockFetch.mockResolvedValueOnce(jsonResponse(200, { state: 'none' })).mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'ok',
+          level: 'company',
+          selected: { company: null, branch: null, outlet: null, financial_year: null },
+          auto_selected: [],
+          skipped: [],
+          options: [{ id: UUID_COMPANY_A, code: 'C01', name: 'Surat Mills' }],
+        }),
+      );
+
+      await act(async () => {
+        await fireEvent.press(screen.getByLabelText('Retry'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('redirect').props.accessibilityLabel).toBe('/context');
+      });
+    });
   });
 
   describe('TabsLayout, ContextHeaderBar, HomeTabScreen, and MoreTabScreen', () => {

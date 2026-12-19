@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Building2, UserCheck } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { brand } from '@isolutions/design-tokens';
 
@@ -184,30 +185,48 @@ export default function HomeTabScreen() {
               backgroundColor: palette.surface,
               borderColor: palette.border,
               borderWidth: tokens.layout.borderWidth,
-              borderRadius: tokens.radius.md,
+              borderRadius: tokens.radius.lg,
               padding: tokens.spacing.base,
-              gap: tokens.spacing.xs,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: tokens.spacing.md,
             }}
           >
-            <Text
+            <View
               style={{
-                color: palette.textMuted,
-                fontSize: tokens.typography.caption.fontSize,
-                lineHeight: tokens.typography.caption.lineHeight,
+                width: tokens.spacing.xl + tokens.spacing.base,
+                height: tokens.spacing.xl + tokens.spacing.base,
+                borderRadius: tokens.radius.md,
+                backgroundColor: palette.surfaceRaised,
+                borderColor: palette.border,
+                borderWidth: tokens.layout.borderWidth,
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
             >
-              Active company context
-            </Text>
-            <Text
-              style={{
-                color: palette.text,
-                fontSize: tokens.typography.bodyStrong.fontSize,
-                lineHeight: tokens.typography.bodyStrong.lineHeight,
-                fontWeight: tokens.typography.bodyStrong.fontWeight,
-              }}
-            >
-              {formatActiveContextSummary(orgContext.labels, orgContext.selection)}
-            </Text>
+              <Building2 size={tokens.layout.iconSizeMd} color={palette.accent} />
+            </View>
+            <View style={{ flex: 1, gap: tokens.spacing.xs }}>
+              <Text
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                }}
+              >
+                Active company context
+              </Text>
+              <Text
+                style={{
+                  color: palette.text,
+                  fontSize: tokens.typography.bodyStrong.fontSize,
+                  lineHeight: tokens.typography.bodyStrong.lineHeight,
+                  fontWeight: tokens.typography.bodyStrong.fontWeight,
+                }}
+              >
+                {formatActiveContextSummary(orgContext.labels, orgContext.selection)}
+              </Text>
+            </View>
           </View>
         ) : null}
 
@@ -267,31 +286,47 @@ export default function HomeTabScreen() {
               backgroundColor: palette.surface,
               borderColor: palette.border,
               borderWidth: tokens.layout.borderWidth,
-              borderRadius: tokens.radius.md,
+              borderRadius: tokens.radius.lg,
               padding: tokens.spacing.base,
               gap: tokens.spacing.md,
             }}
           >
-            <View style={{ gap: tokens.spacing.xs }}>
-              <Text
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.spacing.md }}>
+              <View
                 style={{
-                  color: palette.textMuted,
-                  fontSize: tokens.typography.caption.fontSize,
-                  lineHeight: tokens.typography.caption.lineHeight,
+                  width: tokens.spacing.xl + tokens.spacing.base,
+                  height: tokens.spacing.xl + tokens.spacing.base,
+                  borderRadius: tokens.radius.pill,
+                  backgroundColor: palette.surfaceRaised,
+                  borderColor: palette.border,
+                  borderWidth: tokens.layout.borderWidth,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                Signed in as
-              </Text>
-              <Text
-                style={{
-                  color: palette.text,
-                  fontSize: tokens.typography.heading.fontSize,
-                  lineHeight: tokens.typography.heading.lineHeight,
-                  fontWeight: tokens.typography.heading.fontWeight,
-                }}
-              >
-                {state.profile.display_name}
-              </Text>
+                <UserCheck size={tokens.layout.iconSizeMd} color={palette.info} />
+              </View>
+              <View style={{ flex: 1, gap: tokens.spacing.xs }}>
+                <Text
+                  style={{
+                    color: palette.textMuted,
+                    fontSize: tokens.typography.caption.fontSize,
+                    lineHeight: tokens.typography.caption.lineHeight,
+                  }}
+                >
+                  Signed in as
+                </Text>
+                <Text
+                  style={{
+                    color: palette.text,
+                    fontSize: tokens.typography.heading.fontSize,
+                    lineHeight: tokens.typography.heading.lineHeight,
+                    fontWeight: tokens.typography.heading.fontWeight,
+                  }}
+                >
+                  {state.profile.display_name}
+                </Text>
+              </View>
             </View>
 
             <View style={{ gap: tokens.spacing.xs }}>

@@ -2,6 +2,30 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## T05P D5 Retry fix and visual polish — READY FOR REVIEW
+- **Branch / PR:** `feat/T05P-polish` (draft PR to be opened immediately on push; base `origin/main` `3eab407`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Files changed (7 files):**
+  - `apps/mobile/__tests__/contextScreens.test.tsx` (added failing-first D5 test verifying `no-access-retry-button`, 200 ms skeleton delay, error banner on 503 failure, and recovery to `/context`)
+  - `apps/mobile/app/no-access.tsx` (**D5 fix** + `ShieldAlert` icon badge + `no-access-retry-button` calling `orgContext.retry()`)
+  - `apps/mobile/app/context.tsx` (4-step progress indicator bar, level icons `Building2`/`GitBranch`/`Store`/`Calendar`, leading icon tile + trailing `ChevronRight` on every option card)
+  - `apps/mobile/app/org-setup.tsx` (changed workspace-code leading icon from `Lock` to `Building2` so it no longer resembles a password input)
+  - `apps/mobile/src/components/ContextHeaderBar.tsx` (added `ArrowLeftRight` icon inside `Switch` pill while keeping `48 dp` target)
+  - `apps/mobile/app/(tabs)/index.tsx` (added `Building2` and `UserCheck` icon tiles and `tokens.radius.lg` card polish)
+  - `apps/mobile/jest.setup.ts` (added mocks for the 8 existing `lucide-react-native` icons used above)
+  - `docs/reports/ANTIGRAVITY.md` (this report)
+- **Guardrails checked:** 0 new dependencies (`package.json` / `bun.lock` untouched), 0 changes under `src/auth/`, 0 changes under `services/`, 0 edits to `DECISIONS.md`, `HANDOFF.md`, `.github/`, or `AGENTS.md`. O06 palette tokens only, logo slot stays empty (`#59`), Reanimated transform/opacity only.
+- **TDD proof (D5 Retry):**
+  - **RED:** `bun run test -- --ci --maxWorkers=1 __tests__/contextScreens.test.tsx -t "D5:"` failed with `Unable to find an element with testID: no-access-retry-button`.
+  - **GREEN:** `bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high` → **10/10 suites, 187/187 tests passed** in `3.029 s`, lint/prettier/tsc/audit clean.
+- **NOT verified (and why):**
+  - Release-APK device screenshots of the updated `feat/T05P-polish` screens (`NOT RUN` — existing EAS APK on the phone is from `feat/DG1-android-gate` without this polish commit; will rebuild once Claude reviews this PR and PR #48).
+  - 200% font @ 320 dp on device (`NOT RUN` — same reason; earlier `wm size` locked Vivo keyguard during DG1).
+- **Re-run these (Claude will):**
+  - `cd apps/mobile && bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high`
+  - `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner`
+- **R2 / spend / real data:** none needed
+
 ## T05.4 mobile organization setup and context selection — READY FOR REVIEW
 - **Branch / PR:** `feat/T05-mobile` (draft PR to be opened immediately on push; code head SHA `0795664fc8f3d8d1a6ae9682ca3b3a6983ddf401`, base `origin/main` `6e0390c`; this report commit sits immediately on top on the same branch)
 - **Model and tool:** Gemini (Teamwork multi-agent orchestration; applying `agency-mobile-app-builder` and `agency-code-reviewer` skills)
