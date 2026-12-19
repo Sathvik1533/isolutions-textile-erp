@@ -44,6 +44,7 @@ web-build/
 *.tsbuildinfo
 coverage/
 ios/Pods/
+android/
 
 # --- .NET connector ---
 bin/

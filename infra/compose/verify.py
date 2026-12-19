@@ -5,6 +5,7 @@ import math
 import os
 import platform
 import re
+import selectors
 import statistics
 import subprocess
 import time
@@ -620,8 +621,7 @@ def measure_cold_starts():
         "PostgreSQL/Valkey/OS caches retained; first request below is a readiness probe."
     )
     print(
-        "Workload request latency NOT MEASURED: this step measures readiness probes; "
-        "representative workload scenarios remain pending."
+        "This table measures readiness probes. The CI workload table is reported separately."
     )
     print("| service | metric | n | min | p50 | p95 nearest rank | max |")
     for service, port in (("core", 18000), ("auth", 18001), ("ai-sync", 18002)):
@@ -664,7 +664,7 @@ def measure_cold_starts():
                 ("/readyz", "first readyz"),
             ):
 
-                def check():
+                def check(port=port, path=path):
                     try:
                         with urlopen(
                             f"http://127.0.0.1:{port}{path}", timeout=1
@@ -706,7 +706,414 @@ def measure_cold_starts():
             )
 
 
+def parse_workload_result(raw: bytes) -> tuple[float, float]:
+    try:
+        result = json.loads(raw)
+    except (ValueError, UnicodeError):
+        raise RuntimeError("Invalid workload timing output") from None
+    if (
+        not isinstance(result, list)
+        or len(result) != 2
+        or any(
+            type(value) not in {int, float}
+            or value < 0
+            or value > 10**12
+            or not math.isfinite(value)
+            for value in result
+        )
+    ):
+        raise RuntimeError("Invalid workload timing output")
+    return float(result[0]), float(result[1])
+
+
+def run_workload_command(
+    label: str, args: list[str], *, timeout: int, script: str | None = None
+) -> bytes:
+    try:
+        result = subprocess.run(
+            args,
+            input=script.encode() if script is not None else None,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{label} workload benchmark timed out") from None
+    if result.returncode:
+        safe = re.fullmatch(
+            rb"CX2B_(LOGIN_401|LOGIN_429|CORE_401|HTTP_UNAVAILABLE|EFFECT_TIMEOUT|TOKEN_EXPIRED|(?:LOGIN|CORE)_[45][0-9]{2}_(?:AUTH_UNAVAILABLE|AUTH_VERIFIER_UNAVAILABLE|VALIDATION_ERROR|INTERNAL_ERROR|UNKNOWN)_N[0-9]{1,3})\s*",
+            result.stderr,
+        )
+        suffix = f" ({safe.group(1).decode()})" if safe else ""
+        raise RuntimeError(f"{label} workload benchmark failed{suffix}")
+    return result.stdout
+
+
+# Executed via stdin inside Auth. Passwords and tokens stay in that Python process.
+_AUTH_WORKLOAD = """
+import json
+import sys
+from time import monotonic, perf_counter, sleep
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from authsvc.verifier import DEFAULT_SYNTHETIC_USERS
+
+mode = sys.argv[1]
+body = json.dumps({
+    'username': 'clerk', 'password': DEFAULT_SYNTHETIC_USERS['clerk'][0],
+    'device_label': 'CI benchmark'
+}).encode()
+
+def request(url, *, body=None, headers=None, label):
+    try:
+        with urlopen(Request(url, data=body, headers=headers or {}), timeout=5) as response:
+            return json.load(response)
+    except HTTPError as error:
+        if label == 'LOGIN' and error.code in (401, 429):
+            raise SystemExit(f'CX2B_LOGIN_{error.code}') from None
+        if label == 'CORE' and error.code == 401:
+            raise SystemExit('CX2B_CORE_401') from None
+        try:
+            code = json.loads(error.read(4096)).get('code')
+        except (ValueError, AttributeError, OSError):
+            code = None
+        allowed = ('AUTH_UNAVAILABLE', 'AUTH_VERIFIER_UNAVAILABLE', 'VALIDATION_ERROR', 'INTERNAL_ERROR')
+        code = code if code in allowed else 'UNKNOWN'
+        raise SystemExit(f'CX2B_{label}_{error.code}_{code}_N{sample_number}') from None
+    except (URLError, TimeoutError, ValueError):
+        raise SystemExit('CX2B_HTTP_UNAVAILABLE') from None
+
+def login():
+    token = request('http://127.0.0.1:8000/api/v1/auth/login', body=body,
+                    headers={'Content-Type': 'application/json'}, label='LOGIN')
+    if not isinstance(token, dict) or not isinstance(token.get('access'), str):
+        raise SystemExit('CX2B_HTTP_UNAVAILABLE')
+    return token
+
+sample_number = 0
+if mode == 'core':
+    sleep(1.10)
+    token = login()
+    expires = monotonic() + token['expires_in']
+    print('CX2B_READY', flush=True)
+    if sys.stdin.readline() != 'go\\n':
+        raise SystemExit('CX2B_HTTP_UNAVAILABLE')
+samples = []
+for index in range(100):
+    sample_number = index + 1
+    # Private one-off Auth has the real limiter, five calls per one-second window.
+    # Wait outside timers. Measure the same successful synthetic user throughout.
+    if mode == 'auth' and index and index % 5 == 0:
+        sleep(1.10)
+    start = perf_counter()
+    if mode == 'auth':
+        login()
+    else:
+        if monotonic() >= expires - 5:
+            raise SystemExit('CX2B_TOKEN_EXPIRED')
+        request('http://core:8000/api/v1/me',
+                headers={'Authorization': 'Bearer ' + token['access']}, label='CORE')
+    if index in (0, 99):
+        samples.append((perf_counter() - start) * 1000)
+print(json.dumps(samples))
+"""
+
+_AI_WORKLOAD = """
+import json
+import os
+from time import monotonic, perf_counter, sleep
+from uuid import uuid4
+
+import psycopg
+from aisync.tasks import mock_ai
+from aisync.worker import app
+
+app.set_current()
+samples = []
+with psycopg.connect(os.environ['DATABASE_URL'], autocommit=True, connect_timeout=5,
+                     options='-c statement_timeout=3000') as conn:
+    for index in range(100):
+        key = 'cx2b-' + uuid4().hex
+        start = perf_counter()
+        mock_ai.delay(key, 'timing', tenant_id='cx2b')
+        deadline = monotonic() + 8
+        while not conn.execute(
+            'SELECT 1 FROM aisync.mock_effects WHERE tenant_id=%s AND idempotency_key=%s',
+            ('cx2b', key)
+        ).fetchone():
+            if monotonic() >= deadline:
+                raise SystemExit('CX2B_EFFECT_TIMEOUT')
+            sleep(0.01)
+        if index in (0, 99):
+            samples.append((perf_counter() - start) * 1000)
+print(json.dumps(samples))
+"""
+
+
+def wait_for_workload_container(name: str) -> None:
+    def healthy() -> bool:
+        status = run_workload_command(
+            "Auth readiness",
+            ["docker", "inspect", "--format", "{{.State.Health.Status}}", name],
+            timeout=5,
+        )
+        return status.strip() == b"healthy"
+
+    wait_for_health("Auth workload container", healthy, timeout=45)
+
+
+def measure_core_after_token(name: str) -> tuple[float, float]:
+    # The token must be issued before restarting Core, otherwise login's identity
+    # lookup warms Core's database connection before the first /me measurement.
+    args = ["docker", "exec", "-i", name, "python", "-c", _AUTH_WORKLOAD, "core"]
+    with subprocess.Popen(
+        args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ) as process:
+        assert process.stdout is not None
+        try:
+            with selectors.DefaultSelector() as ready:
+                ready.register(process.stdout, selectors.EVENT_READ)
+                if (
+                    not ready.select(timeout=12)
+                    or os.read(process.stdout.fileno(), 64) != b"CX2B_READY\n"
+                ):
+                    raise RuntimeError(
+                        "Core workload could not acquire its synthetic token"
+                    )
+            run_workload_command(
+                "Core restart",
+                [
+                    *COMPOSE,
+                    "up",
+                    "--no-deps",
+                    "--no-build",
+                    "--force-recreate",
+                    "--wait",
+                    "--wait-timeout",
+                    "35",
+                    "core",
+                ],
+                timeout=45,
+            )
+            output_bytes, stderr = process.communicate(input=b"go\n", timeout=45)
+            if process.returncode:
+                if stderr.strip() == b"CX2B_TOKEN_EXPIRED":
+                    raise RuntimeError("Core workload token expired during the sample")
+                raise RuntimeError("Core workload benchmark failed")
+            return parse_workload_result(output_bytes)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Core workload benchmark timed out") from None
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+
+
+_AUTH_MIGRATE = """
+import os
+from pathlib import Path
+from urllib.parse import quote
+
+from alembic import command
+from alembic.config import Config
+
+password = Path('/run/secrets/auth_migrator').read_text().rstrip('\\n')
+database = quote(os.environ['CX2B_POSTGRES_DB'], safe='')
+os.environ['DATABASE_URL'] = (
+    'postgresql://auth_migrator:' + quote(password, safe='') + '@postgres:5432/' + database
+)
+command.upgrade(Config('/app/alembic.ini'), 'head')
+"""
+
+
+def prepare_auth_timing_schema() -> None:
+    # Existing Compose bootstrap owns role provisioning. The benchmark alone
+    # uses its auth owner file and Auth's packaged migration on the internal net.
+    image = (
+        run_workload_command(
+            "Auth migration image", [*COMPOSE, "images", "-q", "auth"], timeout=10
+        )
+        .decode()
+        .strip()
+    )
+    if not re.fullmatch(r"(?:sha256:)?[0-9a-f]{12,64}", image):
+        raise RuntimeError("Expected one locally built Auth image")
+    database = run_workload_command(
+        "Auth migration database",
+        [*COMPOSE, "exec", "-T", "postgres", "sh", "-ec", 'printf %s "$POSTGRES_DB"'],
+        timeout=10,
+    ).decode()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", database):
+        raise RuntimeError("Expected a disposable PostgreSQL fixture database")
+    network = run_workload_command(
+        "Auth migration network",
+        [
+            "docker",
+            "network",
+            "inspect",
+            "--format",
+            '{{.Internal}} {{index .Labels "com.docker.compose.project"}}',
+            "isolutions_default",
+        ],
+        timeout=10,
+    )
+    if network.strip() != b"true isolutions":
+        raise RuntimeError("Auth migration requires the private Compose network")
+    secret_file = ROOT / "secrets" / "auth_migrator"
+    if not secret_file.is_file():
+        raise RuntimeError("Auth migration owner file missing")
+    run_workload_command(
+        "Auth schema migration",
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            "isolutions_default",
+            "--memory",
+            "192m",
+            "--cpus",
+            "0.5",
+            "--pids-limit",
+            "64",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "-e",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "-e",
+            f"CX2B_POSTGRES_DB={database}",
+            "-v",
+            f"{secret_file}:/run/secrets/auth_migrator:ro",
+            "--entrypoint",
+            "python",
+            image,
+            "-",
+        ],
+        timeout=30,
+        script=_AUTH_MIGRATE,
+    )
+
+
+def measure_workloads() -> None:
+    if os.environ.get("APP_ENV") not in {"local", "ci"}:
+        raise RuntimeError("Workload measurement requires a local or ci environment")
+    prepare_auth_timing_schema()
+    run_workload_command(
+        "Synthetic identity seed",
+        [
+            *COMPOSE,
+            "exec",
+            "-T",
+            "core",
+            "python",
+            "/opt/launch.py",
+            "python",
+            "manage.py",
+            "seed_t04_synthetic",
+        ],
+        timeout=20,
+    )
+    samples: dict[str, list[tuple[float, float]]] = {
+        "auth": [],
+        "core": [],
+        "ai-sync": [],
+    }
+    for _ in range(10):
+        name = "isolutions-cx2b-" + uuid4().hex
+        try:
+            # Same image, dependencies, DB and private network. No ports are published.
+            run_workload_command(
+                "Auth startup",
+                [
+                    *COMPOSE,
+                    "run",
+                    "-d",
+                    "--no-deps",
+                    "--name",
+                    name,
+                    "-e",
+                    "AUTH_LOGIN_WINDOW_SECONDS=1",
+                    "auth",
+                ],
+                timeout=25,
+            )
+            wait_for_workload_container(name)
+            args = ["docker", "exec", "-i", name, "python", "-"]
+            raw = run_workload_command(
+                "Auth", [*args, "auth"], timeout=75, script=_AUTH_WORKLOAD
+            )
+            samples["auth"].append(parse_workload_result(raw))
+            samples["core"].append(measure_core_after_token(name))
+        finally:
+            subprocess.run(
+                ["docker", "rm", "-f", "-v", name],
+                capture_output=True,
+                check=False,
+                timeout=15,
+            )
+        run_workload_command(
+            "Worker restart",
+            [
+                *COMPOSE,
+                "up",
+                "--no-deps",
+                "--no-build",
+                "--force-recreate",
+                "--wait",
+                "--wait-timeout",
+                "35",
+                "worker",
+            ],
+            timeout=45,
+        )
+        raw = run_workload_command(
+            "AI mock enqueue-to-effect",
+            [
+                *COMPOSE,
+                "exec",
+                "-T",
+                "ai-sync",
+                "python",
+                "/opt/launch.py",
+                "python",
+                "-",
+            ],
+            timeout=45,
+            script=_AI_WORKLOAD,
+        )
+        samples["ai-sync"].append(parse_workload_result(raw))
+
+    label = (
+        "CI amd64 evidence"
+        if os.environ.get("CI") == "true" and platform.machine() == "x86_64"
+        else "development evidence only"
+    )
+    print(f"=== CX2b workload timing (milliseconds), {label} ===")
+    print(
+        "Auth uses its real limiter with a one-second window in a private, disposable container; pacing is excluded."
+    )
+    print(
+        "Core uses /api/v1/me. AI uses mock-task enqueue through observation of the committed effect (10 ms polling)."
+    )
+    print("| service | request | n | min | p50 | p95 nearest rank | max |")
+    for service, pairs in samples.items():
+        for ordinal, index in (("first", 0), ("100th", 1)):
+            minimum, p50, p95, maximum = latency_summary(
+                [pair[index] for pair in pairs]
+            )
+            print(
+                f"| {service} | {ordinal} | {len(pairs)} | {minimum:.3f} | {p50:.3f} | {p95:.3f} | {maximum:.3f} |"
+            )
+
+
 if __name__ == "__main__":
+    if os.environ.get("APP_ENV") not in {"local", "ci"}:
+        raise SystemExit("Compose verification requires a local or ci environment")
     check_stack()
     measure_memory("idle")
     check_routes()
@@ -722,5 +1129,7 @@ if __name__ == "__main__":
     )
     print("Proxy peak bytes:", execute("proxy", "cat", "/sys/fs/cgroup/memory.peak"))
     measure_cold_starts()
+    if os.environ.get("CI") == "true":
+        measure_workloads()
     check_proxy_outage()
     print("Compose readiness, isolation, role grants and Valkey policies passed.")

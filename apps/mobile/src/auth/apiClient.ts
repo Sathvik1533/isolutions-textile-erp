@@ -101,7 +101,13 @@ export function resolveApiBaseUrl(): string {
   }
 
   const protocol = parsed.protocol.toLowerCase();
-  if (!isDev && protocol !== 'https:') {
+  const hostname = parsed.hostname.toLowerCase();
+  const isDeviceGateLoopback =
+    process.env.EXPO_PUBLIC_DEVICE_GATE === '1' &&
+    protocol === 'http:' &&
+    (hostname === '127.0.0.1' || hostname === 'localhost');
+
+  if (!isDev && protocol !== 'https:' && !isDeviceGateLoopback) {
     throw new ApiClientError({
       status: 0,
       code: 'CONFIG_ERROR',
