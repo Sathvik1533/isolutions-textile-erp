@@ -2,28 +2,26 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
-## T05P D5 Retry fix and visual polish — READY FOR REVIEW
-- **Branch / PR:** `feat/T05P-polish` (draft PR to be opened immediately on push; base `origin/main` `3eab407`)
+## T05P D5 Retry fix, D6 context re-check, and visual polish — READY FOR REVIEW
+- **Branch / PR:** `feat/T05P-polish`, PR #49 (draft, `review-requested`): https://github.com/Sathvik1533/isolutions-textile-erp/pull/49 (base `origin/main` `3eab407`)
 - **Model and tool:** Gemini Helium (Medium)
-- **Files changed (7 files):**
-  - `apps/mobile/__tests__/contextScreens.test.tsx` (added failing-first D5 test verifying `no-access-retry-button`, 200 ms skeleton delay, error banner on 503 failure, and recovery to `/context`)
-  - `apps/mobile/app/no-access.tsx` (**D5 fix** + `ShieldAlert` icon badge + `no-access-retry-button` calling `orgContext.retry()`)
-  - `apps/mobile/app/context.tsx` (4-step progress indicator bar, level icons `Building2`/`GitBranch`/`Store`/`Calendar`, leading icon tile + trailing `ChevronRight` on every option card)
-  - `apps/mobile/app/org-setup.tsx` (changed workspace-code leading icon from `Lock` to `Building2` so it no longer resembles a password input)
-  - `apps/mobile/src/components/ContextHeaderBar.tsx` (added `ArrowLeftRight` icon inside `Switch` pill while keeping `48 dp` target)
-  - `apps/mobile/app/(tabs)/index.tsx` (added `Building2` and `UserCheck` icon tiles and `tokens.radius.lg` card polish)
-  - `apps/mobile/jest.setup.ts` (added mocks for the 8 existing `lucide-react-native` icons used above)
-  - `docs/reports/ANTIGRAVITY.md` (this report)
-- **Guardrails checked:** 0 new dependencies (`package.json` / `bun.lock` untouched), 0 changes under `src/auth/`, 0 changes under `services/`, 0 edits to `DECISIONS.md`, `HANDOFF.md`, `.github/`, or `AGENTS.md`. O06 palette tokens only, logo slot stays empty (`#59`), Reanimated transform/opacity only.
-- **TDD proof (D5 Retry):**
-  - **RED:** `bun run test -- --ci --maxWorkers=1 __tests__/contextScreens.test.tsx -t "D5:"` failed with `Unable to find an element with testID: no-access-retry-button`.
-  - **GREEN:** `bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high` → **10/10 suites, 187/187 tests passed** in `3.029 s`, lint/prettier/tsc/audit clean.
-- **NOT verified (and why):**
-  - Release-APK device screenshots of the updated `feat/T05P-polish` screens (`NOT RUN` — existing EAS APK on the phone is from `feat/DG1-android-gate` without this polish commit; will rebuild once Claude reviews this PR and PR #48).
-  - 200% font @ 320 dp on device (`NOT RUN` — same reason; earlier `wm size` locked Vivo keyguard during DG1).
+- **Commits:**
+  - `52ea714`: D5 Retry fix (TDD RED→GREEN) + O06 visual polish across `no-access.tsx`, `context.tsx`, `org-setup.tsx`, `ContextHeaderBar.tsx`, `(tabs)/index.tsx`, `jest.setup.ts`
+  - `f2e33e9`: **D6 fix** (TDD RED→GREEN) — `HomeTabScreen` Refresh calls `orgContext.loadInitialContext()` before `/api/v1/me`; `OrgContextProvider` listens to `AppState` `background`/`inactive` → `active` and re-checks `GET /api/v1/context` when selection is active; `contextManager` preserves cached display labels when returned UUIDs match existing selection
+- **Guardrails checked:** 0 new dependencies (`package.json` / `bun.lock` untouched), 0 changes under `src/auth/` or `services/`, 0 edits to `DECISIONS.md`, `HANDOFF.md`, `.github/`, or `AGENTS.md`. Logo slot stays empty (`#59`).
+- **TDD proof:**
+  - **D5 RED:** `bun run test -- --ci --maxWorkers=1 __tests__/contextScreens.test.tsx -t "D5:"` failed (`Unable to find an element with testID: no-access-retry-button`).
+  - **D6 RED:** `bun run test -- --ci --maxWorkers=1 __tests__/contextScreens.test.tsx -t "D6:"` — all 4 tests failed (`revoked on Home Refresh`, `revoked on foreground`, `503 on Home Refresh`, `401 on Home Refresh`).
+  - **GREEN:** `bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high` → **10/10 suites, 191/191 tests passed** in `1.86 s`, lint/prettier/tsc/audit clean.
+  - **Gitleaks:** `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner` → `2 commits scanned, no leaks found`.
+  - **CI amd64 (`f2e33e9`):** **7/7 checks passed** (PR #49).
+- **NOT RUN (Part 2 blocked — honest status):**
+  - EAS `device-gate` APK build from `feat/T05P-polish`: **NOT RUN** — `eas.json`, `app.config.js`, `withDeviceGateNetworkSecurity.js`, and the `EXPO_PUBLIC_DEVICE_GATE === '1'` loopback guard in `src/auth/apiClient.ts` still live on **unmerged draft PR #48** (and this task forbids editing `src/auth/` on `feat/T05P-polish`).
+  - Vivo V60E live checks (`D5` Retry, `D6` Home Refresh revoke, `D9` native-width `font_scale 2.0`, `D12` 10-cycle memory, polished screenshots): **NOT RUN** — `adb devices -l` is currently empty (Vivo V60E unplugged).
 - **Re-run these (Claude will):**
   - `cd apps/mobile && bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2 && bun audit --audit-level=high`
-  - `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner`
+  - `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner`
+- **Next step:** Once PR #48 merges (or Sathvik authorizes a throwaway build config) and the Vivo V60E is reconnected via USB with Stay awake enabled, rebuild `device-gate` APK from `feat/T05P-polish` and run `D5`, `D6`, `D9` (native width), `D12` (10 cycles), screenshots, and `D14` teardown. Do NOT start T07 until Claude's T07 tests are on `main`.
 - **R2 / spend / real data:** none needed
 
 ## T05.4 mobile organization setup and context selection — READY FOR REVIEW
