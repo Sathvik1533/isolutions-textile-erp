@@ -105,9 +105,7 @@ def checkpoint(database_url: str, site: Site, stream: str) -> tuple[str, str] | 
     return None if row is None else (row[0], row[1])
 
 
-def receive(
-    database_url: str, site: Site, batch: BatchIn, before_commit: Callable[[], None] | None = None
-) -> Received:
+def receive(database_url: str, site: Site, batch: BatchIn, before_commit: Callable[[], None] | None = None) -> Received:
     with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as conn, conn.transaction():
         conn.execute("SET LOCAL statement_timeout = '30s'")
         # One writer per tenant at a time, so ingest_events.seq becomes visible in increasing order. Without it, a
