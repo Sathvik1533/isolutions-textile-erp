@@ -274,3 +274,16 @@ PRs #6, #7 and #8 merged into `main` by merge commit (`29aec67`, `591fba4`, `9be
 - Login polish tests (local branch `test/login-polish-spec`, not pushed): 31 login, 10 hygiene, 13 platform, 6 token tests added on top of PR #17 head; existing suites 64/64; the new failures are expected spec gaps. Observation: one run of the existing suites showed 5 failures while another Jest process ran; two clean reruns passed 64/64 (cause not proven).
 - Decision #59: logo deferred; the login keeps a placeholder slot.
 
+
+## T06.1 permission epochs and grants enforcement (Claude, 19 Dec 2026)
+| Field | Value |
+|---|---|
+| Task | T06.1, including the DG1 row D6 phone finding (Home refresh did not notice a revoked company) |
+| Status | Built on `feat/T06.1-permission-epochs`, PR open; not merged |
+| Files changed | `core/orgctx/migrations/0003_permission_epoch_triggers.py` (new), `core/identity/permissions.py` (new, `require_permission`), `tests/test_permission_epochs.py` (new, 14 tests), `tests/urls_auth.py` (uses the production helper), `tests/test_permissions.py`, `tests/test_context.py`, `tests/test_tokens.py` (manual epoch bumps removed, epochs relative), docs |
+| Root cause of D6 | Nothing in production moved `permission_epoch` when a grant changed; the older tests bumped it by hand, so they passed while the phone saw no signal |
+| Commands actually run | Baseline core 295 passed, 1 skipped; new tests red first (10 failed for the right reasons: epoch not moved, helper missing); after: core 309 passed, 1 skipped, coverage 95 %; ruff format and lint, mypy clean; `makemigrations --check` no changes; migrate forward, back to `orgctx 0002` (0 triggers, 0 functions), forward (12 triggers, 2 SECURITY DEFINER functions with pinned search_path). Local PostgreSQL 17.11, development evidence only |
+| Mutation proofs | M1 no SECURITY DEFINER, M2 grant UPDATE trigger off, M3 outlets trigger off, M4 renames move epochs, M5 permission check ignores tenant, M6 tenant bump drops the tenant filter, M7 report Grant not covered: each caught by its named test (M2 first attempt was a no-op mutation and was redone) |
+| NOT RUN | CI on the PR head (pending); phone re-run of D6 (Antigravity's mobile fix on #49 re-checks `GET /api/v1/context`); hard delete of a company or year cascades the stored selection away, so the next read says `none`, not `CONTEXT_REVOKED` (soft delete is the rule; noted, not changed) |
+| Next | T06.2 per-tenant routing with the CX5 numbers |
+| Model + ponytail | Opus 5.5, full. Tokens NOT MEASURED |

@@ -91,7 +91,7 @@ The consolidated board (completed, running, ready, blocked, estimates, critical 
 | T03P | M2 | Login polish per docs/DESIGN-SYSTEM.md login spec, platform adapter, O06 palette, expo-haptics | Claude's failing tests pass, no test edited, release-build performance numbers or NOT RUN | Running (Antigravity, branch feat/T03P-login-polish) |
 | T04G | M2 | Google sign-in (Microsoft under consideration) per docs/briefs/GOOGLE-AUTH-AND-LOGIN-POLISH.md | Tests G1 to G10 | Blocked: open questions and T05 |
 | T05.1 to T05.4 | M2 | Slices of T05 (docs/briefs/T05.md section 10) | 20-row acceptance matrix | Ready: needs Sathvik's "approved: T05" |
-| T06.1 to T06.4 | M2 | Grants and epochs enforcement; per-tenant credentials and routing (uses CX5 findings); row-level security inside tenant databases (Claude writes the SQL); cross-tenant leak tests | Zero cross-tenant leaks | Blocked: T05 and CX5 |
+| T06.1 to T06.4 | M2 | Grants and epochs enforcement; per-tenant credentials and routing (uses CX5 findings); row-level security inside tenant databases (Claude writes the SQL); cross-tenant leak tests | Zero cross-tenant leaks | T06.1 built (PR pending, 19 Dec); T06.3 and T06.4 merged (#31); T06.2 next (CX5 merged) |
 | CX2b | M1 follow-up | First workload request versus the 100th on the real T04 endpoints (closes D11) | docs/briefs/CX2B.md | Assigned (Codex), not started |
 | CX5 | M2 pre-work | Tenancy routing and connection-budget spike (15 tenants, pooler decision input) | docs/briefs/CX5.md | Assigned (Codex), priority 1, not started |
 | CX6 | M3–M4 pre-work | Workload-control building blocks in ai-sync | docs/briefs/CX6.md | Assigned (Codex), not started |

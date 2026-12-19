@@ -120,22 +120,23 @@ def _make_bad_token(env: Any, case: str) -> str:
 
 def test_django_accepts_valid_token_on_me_and_sync_status(env):
     t = env.tokens()
+    epoch = env.people["clerk"].permission_epoch  # tokens() refreshed it; the fixture's grant already moved it
     me = env.api(t["access"], "/api/v1/me")
     assert me.status_code == 200
     assert me.json() == {
         "user_id": str(env.people["clerk"].pk),
         "tenant_id": str(env.ta.pk),
         "display_name": "clerk",
-        "permission_epoch": 1,
+        "permission_epoch": epoch,
     }
-    assert me.headers["X-Permission-Epoch"] == "1"
+    assert me.headers["X-Permission-Epoch"] == str(epoch)
     assert me.headers["X-Request-ID"]
     assert "no-store" in me.headers["Cache-Control"]
 
     sync = env.api(t["access"], "/api/v1/sync-status/")
     assert sync.status_code == 200
     assert sync.json() == {"status": "ok"}
-    assert sync.headers["X-Permission-Epoch"] == "1"
+    assert sync.headers["X-Permission-Epoch"] == str(epoch)
     assert "no-store" in sync.headers["Cache-Control"]
 
 
