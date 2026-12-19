@@ -37,7 +37,7 @@ async def test_revoked_while_valkey_down_is_not_resurrected_and_replays_on_recov
 
     await auth_harness.valkey_down()
     assert (await auth_harness.client.post("/api/v1/auth/logout", json={"refresh": t["refresh"]})).status_code == 204
-    assert auth_harness.pg("SELECT count(*) FROM auth.pending_cache_invalidation") == [(1,)]
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.pending_cache_invalidation") == [(1,)]
     assert await auth_harness.valkey.exists(f"auth:sess:{sid}")
 
     assert_problem(await auth_harness.refresh(t["refresh"]), 401, "AUTH_SESSION_ENDED")
@@ -46,7 +46,7 @@ async def test_revoked_while_valkey_down_is_not_resurrected_and_replays_on_recov
     await auth_harness.valkey_up()
     assert (await auth_harness.introspect(t["access"])).json() == {"active": False}
     assert await auth_harness.app.state.store.replay_invalidations() == 1
-    assert auth_harness.pg("SELECT count(*) FROM auth.pending_cache_invalidation") == [(0,)]
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.pending_cache_invalidation") == [(0,)]
     assert not await auth_harness.valkey.exists(f"auth:sess:{sid}")
 
 
@@ -58,7 +58,7 @@ async def test_warm_cache_cannot_override_pg_revocation_idle_or_absolute_expiry(
     assert await auth_harness.valkey.exists(f"auth:sess:{sid}")
 
     # 12h absolute limit reached in PG even while Valkey key is warm
-    auth_harness.pg("UPDATE auth.device_session SET created_at = now() - interval '12 hours'")
+    auth_harness.pg("UPDATE authsvc.device_session SET created_at = now() - interval '12 hours'")
     assert (await auth_harness.introspect(t["access"])).json() == {"active": False}
 
     # 15m idle limit reached in PG even while Valkey key is warm
@@ -66,7 +66,7 @@ async def test_warm_cache_cannot_override_pg_revocation_idle_or_absolute_expiry(
     sid2 = jwt.decode(t2["access"], options={"verify_signature": False})["sid"]
     assert await auth_harness.valkey.exists(f"auth:sess:{sid2}")
     auth_harness.pg(
-        "UPDATE auth.device_session SET last_activity_at = now() - interval '15 minutes' WHERE sid = %s", (sid2,)
+        "UPDATE authsvc.device_session SET last_activity_at = now() - interval '15 minutes' WHERE sid = %s", (sid2,)
     )
     assert (await auth_harness.introspect(t2["access"])).json() == {"active": False}
 
@@ -114,7 +114,7 @@ async def test_known_refresh_replay_still_revokes_even_when_core_is_down(auth_ha
     # t1 was already used (used_at IS NOT NULL), so replay revokes family without needing Core!
     assert_problem(await auth_harness.refresh(t1["refresh"]), 401, "AUTH_SESSION_ENDED")
     assert (await auth_harness.introspect(t2["access"])).json() == {"active": False}
-    assert auth_harness.pg("SELECT count(*) FROM auth.audit_event WHERE event = 'refresh_reuse_detected'") == [(1,)]
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.audit_event WHERE event = 'refresh_reuse_detected'") == [(1,)]
 
 
 async def test_database_unavailable_or_timeout_maps_to_503_never_500(auth_harness: AuthHarness) -> None:
@@ -152,7 +152,7 @@ async def test_request_id_propagates_to_core_and_audit_log(auth_harness: AuthHar
     )
     assert r.status_code == 200
     assert r.headers["X-Request-ID"] == "trace12345abc"
-    assert auth_harness.pg("SELECT request_id FROM auth.audit_event WHERE event = 'login'") == [("trace12345abc",)]
+    assert auth_harness.pg("SELECT request_id FROM authsvc.audit_event WHERE event = 'login'") == [("trace12345abc",)]
 
 
 async def test_unexpected_exception_returns_sanitized_500_without_secrets(auth_harness: AuthHarness) -> None:

@@ -243,7 +243,7 @@ def fingerprint(snapshot):
     tables = snapshot.query("""
         SELECT coalesce(json_agg(json_build_array(table_schema,table_name) ORDER BY table_schema,table_name),'[]')
         FROM information_schema.tables
-        WHERE table_type='BASE TABLE' AND table_schema IN ('core','auth','aisync','temp_synthetic')
+        WHERE table_type='BASE TABLE' AND table_schema IN ('core','authsvc','aisync','temp_synthetic')
     """)
     result: dict[str, Any] = {"tables": {}}
     for schema, table in tables:
@@ -273,12 +273,12 @@ def fingerprint(snapshot):
     result["columns"] = snapshot.query("""
         SELECT coalesce(json_agg(x ORDER BY table_schema,table_name,ordinal_position),'[]')
         FROM (SELECT table_schema,table_name,column_name,ordinal_position,data_type,is_nullable,column_default
-              FROM information_schema.columns WHERE table_schema IN ('core','auth','aisync','temp_synthetic')) x
+              FROM information_schema.columns WHERE table_schema IN ('core','authsvc','aisync','temp_synthetic')) x
     """)
     result["grants"] = snapshot.query("""
         SELECT coalesce(json_agg(x ORDER BY table_schema,table_name,grantee,privilege_type),'[]')
         FROM (SELECT table_schema,table_name,grantee,privilege_type FROM information_schema.role_table_grants
-              WHERE table_schema IN ('core','auth','aisync','temp_synthetic')) x
+              WHERE table_schema IN ('core','authsvc','aisync','temp_synthetic')) x
     """)
     result["roles"] = snapshot.query("""
         SELECT coalesce(json_agg(x ORDER BY rolname),'[]') FROM (
@@ -307,7 +307,7 @@ def fingerprint(snapshot):
     result["sequences"] = snapshot.query("""
         SELECT coalesce(json_agg(x ORDER BY schemaname,sequencename),'[]') FROM (
           SELECT schemaname,sequencename,start_value,min_value,max_value,increment_by,cycle,cache_size,last_value
-          FROM pg_sequences WHERE schemaname IN ('core','auth','aisync','temp_synthetic')
+          FROM pg_sequences WHERE schemaname IN ('core','authsvc','aisync','temp_synthetic')
         ) x
     """)
     result["claim_permissions"] = snapshot.query("""

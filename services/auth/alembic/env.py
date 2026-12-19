@@ -1,7 +1,7 @@
-"""Alembic environment for the PostgreSQL `auth` schema.
+"""Alembic environment for the PostgreSQL `authsvc` schema.
 
 Reads DATABASE_URL directly so the migrator container never needs signing keys, Valkey, or service tokens.
-Creates schema `auth` only when absent (compatible with both Compose `auth_migrator` and CI `erp_ci`).
+Creates schema `authsvc` only when absent (compatible with both Compose `auth_migrator` and CI `erp_ci`).
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def _include_object(
 ) -> bool:
     if type_ == "table":
         schema = getattr(_obj, "schema", None)
-        return schema == "auth"
+        return schema == "authsvc"
     return True
 
 
@@ -51,7 +51,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        version_table_schema="auth",
+        version_table_schema="authsvc",
         include_schemas=True,
         include_object=_include_object,
     )
@@ -64,17 +64,17 @@ def run_migrations_online() -> None:
     try:
         with connectable.connect() as connection:
             exists = connection.execute(
-                text("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'auth'")
+                text("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'authsvc'")
             ).scalar()
             if not exists:
-                connection.execute(text("CREATE SCHEMA auth"))
+                connection.execute(text("CREATE SCHEMA authsvc"))
             if connection.in_transaction():
                 connection.commit()
 
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
-                version_table_schema="auth",
+                version_table_schema="authsvc",
                 include_schemas=True,
                 include_object=_include_object,
             )
