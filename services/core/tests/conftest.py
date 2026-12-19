@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 from django.test import override_settings
 from django.test.client import Client
@@ -32,8 +33,88 @@ def problem(response: Any, status: int, code: str) -> dict[str, Any]:
     return dict(body)
 
 
+TENANT_SITES = ("site-a", "site-b")
+ORGCTX_TABLES = (
+    "orgctx_contextselection",
+    "orgctx_contextgrant",
+    "orgctx_financialyear",
+    "orgctx_outlet",
+    "orgctx_branch",
+    "orgctx_company",
+    "orgctx_userepoch",
+)
+
+
+def tenant_db_name(site: str) -> str:
+    from django.conf import settings
+
+    return f"{settings.DATABASES['default']['NAME']}_{site.replace('-', '_')}"[:63]
+
+
+def tenant_role(site: str) -> str:
+    return f"erp_tenant_{site.replace('-', '_')}"
+
+
+def _admin_connect(dbname: str) -> psycopg.Connection[Any]:
+    from django.conf import settings
+
+    d = settings.DATABASES["default"]
+    return psycopg.connect(
+        dbname=dbname, user=d["USER"], password=d["PASSWORD"], host=d["HOST"], port=d["PORT"], autocommit=True
+    )
+
+
+@pytest.fixture(scope="session")
+def tenant_databases(
+    django_db_setup: Any, django_db_blocker: Any, tmp_path_factory: Any
+) -> Iterator[dict[str, dict[str, str]]]:
+    """Two real tenant databases on the test server (ADR-61), each with its own non-superuser role (T06.2).
+
+    The role may CONNECT only to its own database; the test user (superuser) owns the tables and runs migrations.
+    Credentials live in one file per database under the secrets directory, as in production.
+    """
+    from django.conf import settings
+
+    from core import tenancy
+
+    secrets_dir = tmp_path_factory.mktemp("tenant-secrets")
+    info: dict[str, dict[str, str]] = {}
+    with django_db_blocker.unblock():
+        with _admin_connect(settings.DATABASES["default"]["NAME"]) as admin:
+            for site in TENANT_SITES:
+                db, role, password = tenant_db_name(site), tenant_role(site), secrets.token_urlsafe(24)
+                admin.execute(f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
+                admin.execute(f'CREATE DATABASE "{db}"')
+                exists = admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role]).fetchone()
+                verb = "ALTER" if exists else "CREATE"
+                admin.execute(
+                    psycopg.sql.SQL(
+                        verb + " ROLE {} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD {}"
+                    ).format(psycopg.sql.Identifier(role), psycopg.sql.Literal(password))
+                )
+                admin.execute(f'REVOKE CONNECT ON DATABASE "{db}" FROM PUBLIC')
+                admin.execute(f'GRANT CONNECT ON DATABASE "{db}" TO "{role}"')
+                (secrets_dir / f"{db}.json").write_text(json.dumps({"user": role, "password": password}))
+                info[site] = {"db": db, "role": role, "password": password}
+        settings.TENANT_ROUTING = {**settings.TENANT_ROUTING, "SECRETS_DIR": str(secrets_dir)}
+        for site in TENANT_SITES:
+            tenancy.migrate_tenant(info[site]["db"])
+    yield info
+    with django_db_blocker.unblock():
+        tenancy.reset_for_tests()
+        with _admin_connect(settings.DATABASES["default"]["NAME"]) as admin:
+            for site in TENANT_SITES:
+                admin.execute(f'DROP DATABASE IF EXISTS "{info[site]["db"]}" WITH (FORCE)')
+
+
+def _truncate_tenant_tables(info: dict[str, dict[str, str]]) -> None:
+    for site in TENANT_SITES:
+        with _admin_connect(info[site]["db"]) as admin:
+            admin.execute("TRUNCATE " + ", ".join(ORGCTX_TABLES))
+
+
 @pytest.fixture
-def env(transactional_db: Any, settings: Any) -> Iterator[SimpleNamespace]:
+def env(transactional_db: Any, settings: Any, tenant_databases: Any) -> Iterator[SimpleNamespace]:
     from core.identity import runtime
     from core.identity.models import Grant, IdentityUser, Membership, Tenant
 
@@ -45,8 +126,16 @@ def env(transactional_db: Any, settings: Any) -> Iterator[SimpleNamespace]:
     fake_auth = FakeAuthServer(service_token=core_to_auth_token)
     runtime.reset_runtime_for_tests(client=fake_auth.client())
 
-    ta = Tenant.objects.create(site="site-a", name="Tenant A")
-    tb = Tenant.objects.create(site="site-b", name="Tenant B")
+    from core import tenancy
+
+    tenancy.reset_for_tests()
+    _truncate_tenant_tables(tenant_databases)
+    ta = Tenant.objects.create(
+        site="site-a", name="Tenant A", db_name=tenant_databases["site-a"]["db"], routing_state="active"
+    )
+    tb = Tenant.objects.create(
+        site="site-b", name="Tenant B", db_name=tenant_databases["site-b"]["db"], routing_state="active"
+    )
 
     people: dict[str, IdentityUser] = {}
     for username, ref, tenant, grant in [
@@ -109,11 +198,15 @@ def env(transactional_db: Any, settings: Any) -> Iterator[SimpleNamespace]:
             people=people,
             ta=ta,
             tb=tb,
+            tenant_dbs=tenant_databases,
+            db_a=tenancy.admin_alias(tenant_databases["site-a"]["db"]),
+            db_b=tenancy.admin_alias(tenant_databases["site-b"]["db"]),
             core_to_auth_token=core_to_auth_token,
             auth_to_core_token=auth_to_core_token,
         )
 
     runtime.reset_runtime_for_tests()
+    tenancy.reset_for_tests()
 
 
 @pytest.fixture
@@ -124,26 +217,26 @@ def org(env: SimpleNamespace) -> SimpleNamespace:
     from core.orgctx.models import Branch, Company, ContextGrant, Outlet
 
     ta = env.ta
-    a1 = Company.objects.create(tenant=ta, code="A1", name="Alpha Textiles", fy_start_month=4)
-    a2 = Company.objects.create(tenant=ta, code="A2", name="Beta Weaves", fy_start_month=1)
-    b1 = Branch.objects.create(tenant=ta, company=a1, code="SUR", name="Surat")
-    b2 = Branch.objects.create(tenant=ta, company=a1, code="ERO", name="Erode")
-    b3 = Branch.objects.create(tenant=ta, company=a2, code="SAL", name="Salem")
-    o1 = Outlet.objects.create(tenant=ta, branch=b1, code="S1", name="Surat Ring Road")
-    o2 = Outlet.objects.create(tenant=ta, branch=b1, code="S2", name="Surat Varachha")
-    o3 = Outlet.objects.create(tenant=ta, branch=b2, code="E1", name="Erode Main")
-    o4 = Outlet.objects.create(tenant=ta, branch=b3, code="L1", name="Salem Main")
+    a1 = Company.objects.using(env.db_a).create(tenant=ta, code="A1", name="Alpha Textiles", fy_start_month=4)
+    a2 = Company.objects.using(env.db_a).create(tenant=ta, code="A2", name="Beta Weaves", fy_start_month=1)
+    b1 = Branch.objects.using(env.db_a).create(tenant=ta, company=a1, code="SUR", name="Surat")
+    b2 = Branch.objects.using(env.db_a).create(tenant=ta, company=a1, code="ERO", name="Erode")
+    b3 = Branch.objects.using(env.db_a).create(tenant=ta, company=a2, code="SAL", name="Salem")
+    o1 = Outlet.objects.using(env.db_a).create(tenant=ta, branch=b1, code="S1", name="Surat Ring Road")
+    o2 = Outlet.objects.using(env.db_a).create(tenant=ta, branch=b1, code="S2", name="Surat Varachha")
+    o3 = Outlet.objects.using(env.db_a).create(tenant=ta, branch=b2, code="E1", name="Erode Main")
+    o4 = Outlet.objects.using(env.db_a).create(tenant=ta, branch=b3, code="L1", name="Salem Main")
     y1 = service.generate_financial_years(a1, 2025, 2026)
     y2 = service.generate_financial_years(a2, 2025, 2026)
 
     # Tenant B has its own organization; ids must never be reachable from tenant A.
-    tb_company = Company.objects.create(tenant=env.tb, code="B1", name="Other Org Co", fy_start_month=4)
-    tb_branch = Branch.objects.create(tenant=env.tb, company=tb_company, code="BB", name="Other Branch")
-    tb_outlet = Outlet.objects.create(tenant=env.tb, branch=tb_branch, code="BO", name="Other Outlet")
+    tb_company = Company.objects.using(env.db_b).create(tenant=env.tb, code="B1", name="Other Org Co", fy_start_month=4)
+    tb_branch = Branch.objects.using(env.db_b).create(tenant=env.tb, company=tb_company, code="BB", name="Other Branch")
+    tb_outlet = Outlet.objects.using(env.db_b).create(tenant=env.tb, branch=tb_branch, code="BO", name="Other Outlet")
     tb_year = service.generate_financial_years(tb_company, 2025, 2025)
 
     clerk = env.people["clerk"]  # all branches of company A1
-    ContextGrant.objects.create(tenant=ta, user=clerk, company=a1)
+    ContextGrant.objects.using(env.db_a).create(tenant=ta, user=clerk, company=a1)
 
     def make_user(ref: str, name: str, tenant: Any = ta) -> IdentityUser:
         user: IdentityUser = IdentityUser.objects.create(site=tenant.site, erp_user_ref=ref, display_name=name)
@@ -152,13 +245,13 @@ def org(env: SimpleNamespace) -> SimpleNamespace:
         return user
 
     single = make_user("U20", "single")  # exactly one company, branch and outlet
-    ContextGrant.objects.create(tenant=ta, user=single, company=a1, branch=b2)
+    ContextGrant.objects.using(env.db_a).create(tenant=ta, user=single, company=a1, branch=b2)
     multi = make_user("U21", "multi")  # two companies
-    ContextGrant.objects.create(tenant=ta, user=multi, company=a1)
-    ContextGrant.objects.create(tenant=ta, user=multi, company=a2)
+    ContextGrant.objects.using(env.db_a).create(tenant=ta, user=multi, company=a1)
+    ContextGrant.objects.using(env.db_a).create(tenant=ta, user=multi, company=a2)
     nobody = make_user("U22", "nobody")  # member of the organization, no scope grants
     branch_only = make_user("U23", "branch_only")  # only Surat outlet S1
-    ContextGrant.objects.create(tenant=ta, user=branch_only, company=a1, branch=b1, outlet=o1)
+    ContextGrant.objects.using(env.db_a).create(tenant=ta, user=branch_only, company=a1, branch=b1, outlet=o1)
 
     def token(user: IdentityUser, tenant: Any = ta) -> str:
         user.refresh_from_db()
@@ -184,6 +277,8 @@ def org(env: SimpleNamespace) -> SimpleNamespace:
 
     return SimpleNamespace(
         env=env,
+        db=env.db_a,
+        db_b=env.db_b,
         ta=ta,
         tb=env.tb,
         a1=a1,
