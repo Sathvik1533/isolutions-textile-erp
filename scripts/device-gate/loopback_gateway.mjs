@@ -16,7 +16,7 @@ const AUTH_PORT = Number(process.env.DG1_AUTH_PORT || '18001');
 const CORE_PORT = Number(process.env.DG1_CORE_PORT || '18002');
 
 function pickUpstreamPort(urlPath) {
-  if (urlPath.startsWith('/auth/v1/') || urlPath === '/auth/healthz') {
+  if (urlPath.startsWith('/api/v1/auth/') || urlPath.startsWith('/auth/v1/') || urlPath === '/auth/healthz') {
     return AUTH_PORT;
   }
   if (urlPath.startsWith('/api/v1/') || urlPath === '/core/healthz') {
