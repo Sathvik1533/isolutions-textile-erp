@@ -2,6 +2,28 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## DG1 Android release-build device gate — READY FOR REVIEW (partial device run)
+- **Branch / PR:** `feat/DG1-android-gate` (draft PR to be opened immediately on push; base `origin/main` `ea2dcf1`; full evidence report: [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
+- **Model and tool:** Gemini Helium (Medium)
+- **Estimate vs actual:** estimated `~2.5–4.5h` (EAS queue + CI wait `~1–1.5h`); actual `~1h 15m` so far (EAS both APKs built in `~22m` total; remaining interactive rows D2/D4/D6–D12 paused because the Vivo V60E auto-locked)
+- **Files changed:** `.gitignore` (`android/`), `apps/mobile/eas.json`, `apps/mobile/app.config.js`, `apps/mobile/app.json` (EAS link only), `apps/mobile/plugins/withDeviceGateNetworkSecurity.js`, `apps/mobile/src/auth/apiClient.ts` (authorized `EXPO_PUBLIC_DEVICE_GATE === '1'` loopback-only guard), `apps/mobile/__tests__/device-gate-network.test.ts`, `scripts/device-gate/verify_network_rule.mjs`, `scripts/device-gate/loopback_gateway.mjs`, `docs/reports/DEVICE-GATE-ANDROID.md`, `docs/reports/ANTIGRAVITY.md`
+- **Re-run these (Claude will):**
+  - `node scripts/device-gate/verify_network_rule.mjs`
+  - `cd apps/mobile && bun run lint && bun run typecheck && bun run test -- --ci --maxWorkers=2`
+  - `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:latest detect --source /repo --log-opts="origin/main..HEAD" --no-banner`
+- **Status summary (full table in [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md)):**
+  - **PASS:** `D1` (both EAS free-plan release APKs built cleanly; `device-gate.apk` installed on `vivo V2513`, Android 16, v0.1.0, no `DEBUGGABLE`), `D3` (awake `COLD`: `348, 364, 340, 333 ms`, median `344 ms`, worst `364 ms`), `D13` (`45,121` `logcat` lines inspected: `0` Bearer/Auth/JWT/password/company leaks).
+  - **PASS (binary proof) / PARTIAL (live tap):** `D2` (`release-control.apk` `res/8G.xml` is `264` bytes with NO `domain-config`/`127.0.0.1`/`localhost`, vs `device-gate.apk` `res/8G.xml` `652` bytes with `127.0.0.1`/`localhost` only; live blocked-request logcat on unlocked phone `NOT RUN`), `D4` (live login/context/options hit real `auth` + `core` + `postgres:17.11` with `200 OK`; all 4 users verified via HTTP; phone interactive picker walk `NOT RUN`), `D12` (single-session PSS `159,689 -> 133,447 KB`; 10 cycles `NOT RUN`).
+  - **FAIL (gap found):** `D5` (phone logged in as `viewer`/`U2` rendered **"No company access"** cleanly, but **no Retry button** exists — only **Log out**; checklist D5 asks for *"retry works"*).
+  - **NOT RUN (phone auto-locked):** `D6` (live revoke), `D7` (offline/server down), `D8` (back/app switch), `D9` (200% font @ 320 dp), `D10` (TalkBack/touch targets), `D11` (`gfxinfo` scroll frames).
+- **Diagnosis of Sathvik's `"No company access"` report:** Verified in `auth.device_session`: both phone sign-ins used **`U2` (`Synthetic Viewer`)**, which intentionally has **zero grants**. `U4` (`admin`) has 3 active company grants and returns `level: "company"` with 3 companies over `http://127.0.0.1:18000`.
+- **Sathvik's UI/UX feedback (19 Dec):** Screens are clean dark-mode O06 functional shells, but Sathvik considers the UI too bare/shell-like (logo deferred per #59) and asked to escalate to Claude.
+- **Questions for Claude:**
+  1. **Approve exact network-rule diff** (`app.config.js`, `withDeviceGateNetworkSecurity.js`, `apiClient.ts` `EXPO_PUBLIC_DEVICE_GATE === '1'` loopback-only exception authorized by Sathvik).
+  2. **Should `apps/mobile/app/no-access.tsx` add a Retry button** (D5 gap found on device)?
+  3. **Follow-up visual polish / UX task** for Organization setup, Sign in, and No company access screens after DG1.
+- **R2 / spend / real data:** none needed (EAS free plan only; synthetic seed only; no seed passwords pasted in reports).
+
 ## T05.4 mobile organization setup and context selection — READY FOR REVIEW
 - **Branch / PR:** `feat/T05-mobile` (draft PR to be opened immediately on push; code head SHA `0795664fc8f3d8d1a6ae9682ca3b3a6983ddf401`, base `origin/main` `6e0390c`; this report commit sits immediately on top on the same branch)
 - **Model and tool:** Gemini (Teamwork multi-agent orchestration; applying `agency-mobile-app-builder` and `agency-code-reviewer` skills)
