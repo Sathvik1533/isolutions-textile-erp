@@ -48,6 +48,20 @@ public interface ICloudIngest
     Task<Ack> SendAsync(SourceBatch batch, CancellationToken ct);
 }
 
+/// <summary>A control command from the cloud (T14). Control and read class only: nothing here writes to the ERP.</summary>
+public sealed record ControlCommand(string CommandId, string Kind, JsonObject? Args);
+
+/// <summary>Status is "done" or "rejected"; Detail is at most 200 characters and never carries row data.</summary>
+public sealed record CommandAck(string Status, string? Detail, JsonObject? Result);
+
+public delegate Task<CommandAck> CommandHandler(ControlCommand command, CancellationToken ct);
+
+public interface ICloudControl
+{
+    Task<IReadOnlyList<ControlCommand>> GetCommandsAsync(CancellationToken ct);
+    Task AckAsync(string commandId, CommandAck ack, CancellationToken ct);
+}
+
 public sealed class ConnectorConfigException(IReadOnlyList<string> problems)
     : Exception("connector settings refused: " + string.Join("; ", problems))
 {

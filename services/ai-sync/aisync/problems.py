@@ -12,6 +12,7 @@ MESSAGES = {
     "E_FORBIDDEN": "This site may not send for another site.",
     "E_CHECKPOINT_MISMATCH": "The batch does not start at the stream's checkpoint.",
     "E_TOO_LARGE": "The batch is too large.",
+    "E_ACK_CONFLICT": "The command was already acknowledged differently.",
     "E_UNAVAILABLE": "Temporarily unavailable. Try again shortly.",
 }
 

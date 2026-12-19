@@ -117,7 +117,7 @@ def test_poll_and_ack_need_the_site_credential(db: str) -> None:
     assert http.get("/ingest/v1/commands").status_code == 401
     assert http.get("/ingest/v1/commands", headers=_auth(site, "wrong")).status_code == 401
     assert _ack(http, site, "wrong", command, {"status": "done"}) == 401
-    assert http.post(f"/ingest/v1/commands/not-a-uuid/ack", headers=_auth(site, secret), json={}).status_code == 404
+    assert http.post("/ingest/v1/commands/not-a-uuid/ack", headers=_auth(site, secret), json={}).status_code == 404
 
 
 # Row 5: rebuild clears the cloud checkpoint; the connector's stale batch is refused and a restart is accepted.
@@ -133,12 +133,15 @@ def test_rebuild_clears_the_checkpoint_and_is_audited(db: str) -> None:
     assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=stale).status_code == 409
     restart = _batch(site, "ct:Party", None, "s1", [_event(site, "ct:Party", 3)])
     assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=restart).status_code == 200
-    assert _count(
-        db,
-        "SELECT count(*) FROM aisync.connector_commands WHERE site_id=%s AND kind='stream.rebuild' AND status='done'"
-        " AND args->>'stream'='ct:Party'",
-        site,
-    ) == 1
+    assert (
+        _count(
+            db,
+            "SELECT count(*) FROM aisync.connector_commands WHERE site_id=%s AND kind='stream.rebuild'"
+            " AND status='done' AND args->>'stream'='ct:Party'",
+            site,
+        )
+        == 1
+    )
     assert _poll(http, site, secret) == []  # audit row, never served to the connector
     with pytest.raises(ValueError):
         commands.rebuild(db, site_id=site, stream="not a stream")
@@ -149,6 +152,7 @@ def test_rebuild_clears_the_checkpoint_and_is_audited(db: str) -> None:
 # Row 6: the runtime role reads commands and fills in acknowledgements, nothing else.
 def test_runtime_role_can_only_acknowledge(db: str) -> None:
     def can(privilege: str, column: str | None = None) -> bool:
+        args: tuple[str, ...]
         if column is None:
             sql, args = "SELECT has_table_privilege('aisync_app', 'aisync.connector_commands', %s)::int", (privilege,)
         else:
@@ -188,3 +192,40 @@ def test_command_contract_golden_parses(db: str) -> None:
     golden = json.loads(GOLDEN.read_text())
     commands.AckIn.model_validate(golden["ack"])
     assert {c["kind"] for c in golden["poll_response"]["commands"]} == set(commands.CONNECTOR_KINDS)
+
+
+# Found by the live run: after a rebuild the connector re-reads from the start, so its first batch has the SAME
+# deterministic batch id as before. The cloud must move the cleared checkpoint, or the connector resends forever.
+def test_resent_first_batch_after_rebuild_moves_the_checkpoint(db: str) -> None:
+    site, _, secret = _site(db)
+    http = _http(db)
+    events = [_event(site, "outbox", 1), _event(site, "outbox", 2)]
+    first = _batch(site, "outbox", None, "p2", events)
+    assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=first).status_code == 200
+
+    commands.rebuild(db, site_id=site, stream="outbox")
+    again = http.post("/ingest/v1/batches", headers=_auth(site, secret), json=first)
+    assert again.status_code == 200 and again.json() == {"status": "received", "position": "p2", "duplicate": True}
+    checkpoint = http.get("/ingest/v1/checkpoint?stream=outbox", headers=_auth(site, secret))
+    assert checkpoint.status_code == 200 and checkpoint.json()["position"] == "p2"
+    assert _count(db, "SELECT count(*) FROM aisync.ingest_events WHERE site_id=%s", site) == 2  # nothing stored twice
+
+    # An old batch resent later (checkpoint already past it) still leaves the checkpoint alone.
+    second = _batch(site, "outbox", "p2", "p3", [_event(site, "outbox", 3)])
+    assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=second).status_code == 200
+    assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=first).json()["duplicate"] is True
+    assert http.get("/ingest/v1/checkpoint?stream=outbox", headers=_auth(site, secret)).json()["position"] == "p3"
+
+
+def test_a_resent_batch_from_before_a_restore_never_moves_the_new_checkpoint(db: str) -> None:
+    site, _, secret = _site(db)
+    http = _http(db)
+    old = _batch(site, "outbox", None, "p1", [_event(site, "outbox", 1)], epoch="e1")
+    new = _batch(site, "outbox", None, "q1", [_event(site, "outbox", 1, epoch="e2")], epoch="e2")
+    assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=old).status_code == 200
+    assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=new).status_code == 200
+    commands.rebuild(db, site_id=site, stream="outbox")
+
+    assert http.post("/ingest/v1/batches", headers=_auth(site, secret), json=old).json()["duplicate"] is True
+    # A position from the old database must not become the restored database's checkpoint.
+    assert http.get("/ingest/v1/checkpoint?stream=outbox", headers=_auth(site, secret)).status_code == 404
