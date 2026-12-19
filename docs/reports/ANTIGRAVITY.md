@@ -2,6 +2,22 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## DG1 functional re-run on merged `main` (`6e1299a`, T06.1 + T06.2) — READY FOR REVIEW
+- **Branch / PR:** `feat/DG1-retest-main` (updated draft PR #54; merged `origin/main` `6e1299a` with `#51` T06.1 & `#53` T06.2; full table also appended to [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
+- **Model and tool:** Gemini Neon (Medium)
+- **Label:** **development evidence only, release build, one device.**
+- **Setup:** Local Docker PostgreSQL `17.11` (`dg1-pg`) + Valkey `9.2.2` (`dg1-valkey`) only (no Supabase). Provisioned per-tenant DBs `tenant_site_a` & `tenant_site_b`, set `routing_state = 'active'`, ran `migrate_tenants` (`site-a: ok`, `site-b: ok`) + `seed_t05_synthetic`. Reused installed `device-gate` APK (`3b0347de...`, `apps/mobile` unchanged since `c3ad880`). USB `adb reverse tcp:18000 tcp:18000`. No screenshots (Decision #72).
+- **Results:**
+  - **D5 (No-access + Retry):** **PASS** — `Retry` (`[135,1497][945,1651]`, `56 dp`) re-queried backend cleanly without logout.
+  - **D6a (Grant revoke in `tenant_site_a` → Home Refresh):** **PASS** — `orgctx_userepoch.epoch` auto-rose **`3 → 4`**; Home Refresh hit `403 CONTEXT_REVOKED`, showed **`"Previous context cleared"`**, and removed `SURAT-TEX`. Restored.
+  - **D6b (Deactivate `SURAT-TEX` in `tenant_site_a` → Home Refresh):** **PASS (with epoch note)** — Home Refresh hit `403 CONTEXT_REVOKED`, showed **`"Previous context cleared"`**, and removed `SURAT-TEX`. **Observation for Claude (no code edited):** `orgctx_userepoch.epoch` stayed **`5 → 5`** on company deactivation. Restored.
+  - **Session ended (simulated -16m idle):** **PASS (server + client)** — `POST /api/v1/auth/refresh -> 401 Unauthorized`, `auth.device_session.revoke_reason = 'idle'`, `revoked_at = true`; post-logout `uiautomator dump` hit `ERROR: could not get idle state`.
+  - **D9 (200% font at 320 dp):** **NOT RUN (interrupted)** — `wm size 880x1950` + `font_scale 2.0` triggered Vivo lock screen (`mDreamingLockscreen=true`); display restored (`1080x2392`, `440 dpi`, `font=1.15`).
+  - **D12 (10-cycle memory):** **NOT RUN (automation blocker)** — post-logout `uiautomator dump` idle-state failure on `MainActivity` until `am force-stop`.
+  - **D13 (`logcat` secrets):** **PASS** — `8,910` lines scanned: `0` Bearer/Authorization/JWT/password/`SURAT-TEX` matches.
+  - **D14 (Cleanup):** **PASS** — `adb reverse --remove-all`, `dg1-pg`/`dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), daemons stopped, `~/.dg1-scratch` deleted, display restored.
+- **Guardrails:** zero app code edits, zero `services/` edits, zero test edits, zero Supabase use, zero screenshots. Stopped here for Claude's review.
+
 ## DG1-R2 M2 phone rows against T06.1 (`86bf9d0`) — READY FOR REVIEW
 - **Branch / PR:** `feat/DG1-retest-main` (updated existing draft PR #54; merged `origin/main` `86bf9d0` containing T06.1 `7363c1a`)
 - **Model and tool:** Gemini Helium (Medium)

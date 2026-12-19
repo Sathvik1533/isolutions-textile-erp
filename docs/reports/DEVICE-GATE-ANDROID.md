@@ -80,3 +80,18 @@ adb reverse tcp:18000 tcp:18000
 adb install -r ~/.dg1-scratch/device-gate.apk
 adb shell am start -W -n com.isolutionsaiii.erp/.MainActivity
 ```
+
+## Functional re-run on merged `main` (`6e1299a`, T06.1 + T06.2 per-tenant DBs) — 19 Dec 2026
+Label: **development evidence only, release build, one device.**
+- **Setup:** Local Docker PostgreSQL `17.11` (`dg1-pg`) + Valkey `9.2.2` (`dg1-valkey`) only (no Supabase). Provisioned per-tenant databases `tenant_site_a` and `tenant_site_b` with non-superuser runtime roles, set `routing_state = 'active'`, ran `manage.py migrate_tenants` (`site-a: ok`, `site-b: ok`) and `seed_t05_synthetic`. Reused installed `device-gate` APK (SHA-256 `3b0347de...`; `git diff --stat c3ad880 origin/main -- apps/mobile` empty). USB `adb reverse tcp:18000 tcp:18000`. No screenshots taken (Decision #72).
+
+| # | Check | Result | Observed on Vivo V60E (`vivo V2513`, Android 16) |
+|---|---|---|---|
+| **D5** | No-access screen, then `Retry` | **PASS** | Signed in as `viewer` (`U2`). Rendered **"No company access"** with **`Retry` (`[135,1497][945,1651]`, `56 dp`)**. Tapping `Retry` re-queried the backend cleanly without logging out. |
+| **D6a** | Revoke `U4`'s `SURAT-TEX` grant in `tenant_site_a` → Home `Refresh` | **PASS** | `DELETE` in `tenant_site_a` auto-bumped `orgctx_userepoch.epoch` **`3 → 4`**. Tapping Home `Refresh` hit `403 CONTEXT_REVOKED`, showed **`"Previous context cleared"`**, and removed `SURAT-TEX` (`CBE-MILLS` and `ERODE-WEAVES` only). Restored via `seed_t05_synthetic`. |
+| **D6b** | Deactivate `SURAT-TEX` in `tenant_site_a` → Home `Refresh` | **PASS (with epoch note)** | `UPDATE orgctx_company SET is_active=false` in `tenant_site_a`: tapping Home `Refresh` hit `403 CONTEXT_REVOKED`, showed **`"Previous context cleared"`**, and removed `SURAT-TEX`. **Observation (no code edited):** `orgctx_userepoch.epoch` stayed **`5 → 5`** (did not bump on company deactivation in `tenant_site_a`, unlike grant delete). Restored (`is_active=true` + `seed_t05_synthetic`). |
+| **Session ended** | Simulated 16-min idle timeout | **PASS (server + client)** | Backdated `auth.device_session.last_activity_at` by `-16 minutes` + flushed Valkey + tapped Home `Refresh`. `auth` logged **`POST /api/v1/auth/refresh -> 401 Unauthorized`** and marked `auth.device_session.revoke_reason = 'idle'`, `revoked_at = true`. Note: `uiautomator dump` immediately hit `ERROR: could not get idle state` on the post-logout screen (same accessibility-idle blocker as D12). |
+| **D9** | 200% font at 320 dp (`wm size 880x1950` + `font_scale 2.0`) | **NOT RUN (interrupted)** | Applying `wm size 880x1950` + `font_scale 2.0` triggered Vivo's lock screen (`mDreamingLockscreen=true`). Immediately restored to `1080x2392`, `440 dpi`, `font=1.15`. |
+| **D12** | 10-cycle memory check | **NOT RUN (automation blocker)** | Blocked by the same post-logout `uiautomator dump` idle-state failure (`ERROR: could not get idle state` on `MainActivity` after logout until `am force-stop`), preventing verified multi-cycle UI automation without coordinate guessing. |
+| **D13** | No secrets in `logcat` | **PASS** | Inspected **`8,910` `logcat` lines** across D5/D6a/D6b/idle: **`0`** matches for `Bearer `, `Authorization:`, `eyJ` (JWT), synthetic password, and `SURAT-TEX`. |
+| **D14** | Cleanup | **PASS** | `adb reverse --remove-all` (empty), `/sdcard/ui.xml` removed, `core`/`auth`/`loopback_gateway` stopped, `dg1-pg` & `dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), `~/.dg1-scratch` deleted, display verified restored (`1080x2392`, `440 dpi`, `font=1.15`). |
