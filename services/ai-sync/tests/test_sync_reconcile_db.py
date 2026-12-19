@@ -5,17 +5,20 @@ Each test uses its own tenant id. Synthetic data only (DECISIONS #66).
 
 import hashlib
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 import psycopg
 import pytest
 
-from aisync.sync.contracts import CanonicalRecord
+from aisync.sync.contracts import CanonicalRecord, SourceEvent
 from aisync.sync.engine import PostgresSink, sync_batch
 from aisync.sync.reconcile import SAMPLE_LIMIT, reconcile
 from aisync.sync.registry import MapperRegistry
+from tests import test_sync_db
 from tests.sync_fake import SOURCE, FakeSource, MapperV1, MapperV2, expected_records, make_stream
-from tests.test_sync_db import db  # noqa: F401  (shared real-database fixture)
+
+db = test_sync_db.db  # the shared real-database fixture
 
 
 def _tenant() -> str:
@@ -34,11 +37,11 @@ def _sync(db: str, tenant: str, source: FakeSource, batch_size: int = 500, once:
             return
 
 
-def _source_state(events: list) -> object:
+def _source_state(events: list[SourceEvent]) -> Callable[[int], list[CanonicalRecord]]:
     return lambda position: expected_records(events, position)
 
 
-def _runs(db: str, tenant: str) -> list[tuple]:
+def _runs(db: str, tenant: str) -> list[tuple[Any, ...]]:
     with psycopg.connect(db) as conn:
         return conn.execute(
             "SELECT position, source_count, sink_count, missing, extra, mismatched, source_checksum, sink_checksum "
@@ -75,7 +78,7 @@ def test_drift_is_counted_by_kind_with_samples(db: str) -> None:
     _sync(db, tenant, FakeSource({tenant: events}))
     with psycopg.connect(db) as conn:  # the owner tampers with our copy behind the engine's back
         conn.execute(
-            "UPDATE aisync.sync_records SET fields = fields || '{\"amount\": \"1.00\"}' "
+            'UPDATE aisync.sync_records SET fields = fields || \'{"amount": "1.00"}\' '
             "WHERE tenant_id=%s AND record_key='INV-0003'",
             (tenant,),
         )
