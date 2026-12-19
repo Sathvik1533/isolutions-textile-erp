@@ -2,6 +2,25 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## DG1-R2 M2 phone rows against T06.1 (`86bf9d0`) — READY FOR REVIEW
+- **Branch / PR:** `feat/DG1-retest-main` (updated existing draft PR #54; merged `origin/main` `86bf9d0` containing T06.1 `7363c1a`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Label:** **development evidence only, release build, one device.**
+- **APK reuse proof:** `git diff --stat c3ad880 origin/main -- apps/mobile` returned **empty** — reused existing installed `device-gate` APK (SHA-256 `3b0347ded7d2f2eb93f4213bb0828965ec2d67b3d14905939d0713c269b83a8d`). No screenshots taken (Decision #72).
+- **Backend:** isolated `dg1-pg` (`postgres:17.11`, 256 MB cap) + `dg1-valkey` (`valkey:9.2.2`, 64 MB cap) + `core` (`18002`) + `auth` (`18001`) + `loopback_gateway.mjs` (`18000`). Migrations applied cleanly including T06.1 `orgctx.0003_permission_epoch_triggers` and `orgctx.0004_permission_epoch_truncate`.
+
+| # | Check | Result | Measured value / evidence |
+|---|---|---|---|
+| **D12** | 10 full cycles via `uiautomator dump` + 60 s idle | **NOT RUN (automation blocker)** | Baseline on cold-launched Login screen: `PSS=143,014 KB`, `RSS=249,358 KB`, `SWAP_PSS=1,709 KB`. Cycle 1 completed login → `2025-26` → `More` → `Sign out` (`auth` logged `POST /api/v1/auth/logout 204 No Content`), then `uiautomator dump` (both normal and `--compressed`) returned **`ERROR: could not get idle state.`** even **2+ minutes after logout** with `MainActivity` focused & unlocked. Cold-restarting (`am force-stop`) immediately restored `uiautomator dump` (`TotalTime: 507 ms`). **Flag for Claude:** likely a looping Reanimated/spinner animation left mounted after logout, which prevents Android accessibility idle and could also explain earlier memory growth. No partial/fake cycle numbers recorded. |
+| **D6a** | Delete `U4`'s `SURAT-TEX` grant in SQL → `permission_epoch` auto-rises → Home Refresh | **PASS** | HTTP check: `permission_epoch` **`4 → 5`** (`auto-rose=True`), `GET /api/v1/context -> 403 CONTEXT_REVOKED`. Live phone Home Refresh check: `permission_epoch` **`8 → 9`**, **`"Previous context cleared"`** notice shown (`notice=True`), **`SURAT-TEX` removed** (`surat_gone=True`). Restored via `seed_t05_synthetic`. |
+| **D6b** | Deactivate selected company (`SURAT-TEX` `is_active=false`) → `permission_epoch` auto-rises → Home Refresh | **PASS** | HTTP check: `permission_epoch` **`6 → 7`** (`auto-rose=True`), `GET /api/v1/context -> 403 CONTEXT_REVOKED`. Live phone Home Refresh check: `permission_epoch` **`10 → 11`**, **`"Previous context cleared"`** notice shown (`notice=True`), **`SURAT-TEX` removed** (`surat_gone=True`). Restored (`is_active=true` + `seed_t05_synthetic`). |
+| **Idle (foreground)** | Leave app untouched in foreground for 16 min | **NOT RUN** | Started on Home at `11:12:34Z`. During the 16-minute wait, Vivo put the screen to sleep (`mWakefulness=Asleep`, `mDreamingLockscreen=true`) before the foreground check could run. |
+| **Idle (background)** | Leave app untouched in background for 16+ min, return | **PASS** | App sat untouched ~29 min (`11:12:34Z → 11:41:35Z`, zero backend requests; phone slept and opened another app). Returning to `MainActivity` automatically fired **`POST /api/v1/auth/refresh -> 401 Unauthorized`** and landed directly on **`Welcome back` (Sign in)** with zero tap required. |
+| **D14** | Cleanup | **PASS** | `dg1-pg` & `dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), `core`/`auth`/`loopback_gateway` stopped, `~/.dg1-scratch` deleted. Phone disconnected via USB right before `adb reverse --remove-all` (USB reverse mappings clear automatically on disconnect). |
+
+- **Guardrails:** zero app code changes, zero `services/` edits, zero screenshots (Decision #72), zero edits to `DECISIONS`, `HANDOFF`, `.github/`, or `AGENTS`.
+- **R2 / spend / real data:** none needed
+
 ## DG1 functional re-test on merged `main` (`c3ad880`) — READY FOR REVIEW
 - **Branch / PR:** `feat/DG1-retest-main` (draft PR to be opened immediately on push; base `origin/main` `c3ad880`, includes merged PR #48 `5e6e565`, PR #49 `6653df4`, and Decision #72 `ad8c6c9`)
 - **Model and tool:** Gemini Helium (Medium)
