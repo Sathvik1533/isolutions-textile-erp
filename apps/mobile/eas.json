@@ -29,6 +29,10 @@
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "DEVICE_GATE": "0",
+        "EXPO_PUBLIC_DEVICE_GATE": "0"
       }
     }
   }

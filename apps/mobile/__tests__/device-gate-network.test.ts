@@ -89,10 +89,37 @@ describe('DG1 device-gate network rule', () => {
       );
     });
 
+    it('DEVICE_GATE=1 refuses a loopback-looking URL with credentials (failing control)', () => {
+      process.env.EXPO_PUBLIC_DEVICE_GATE = '1';
+      process.env.EXPO_PUBLIC_API_BASE_URL = 'http://localhost@evil.com:18000';
+      expect(() => resolveApiBaseUrl()).toThrow('API base URL must not embed credentials');
+    });
+
     it('normal release build still allows https://', () => {
       delete process.env.EXPO_PUBLIC_DEVICE_GATE;
       process.env.EXPO_PUBLIC_API_BASE_URL = 'https://api.example.com/';
       expect(resolveApiBaseUrl()).toBe('https://api.example.com');
+    });
+  });
+
+  describe('EAS build profiles', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const eas = require('../eas.json') as {
+      build: Record<string, { env?: Record<string, string> }>;
+    };
+
+    it('only the device-gate profile turns the gate on', () => {
+      for (const [name, profile] of Object.entries(eas.build)) {
+        const env = profile.env ?? {};
+        const on = env.DEVICE_GATE === '1' || env.EXPO_PUBLIC_DEVICE_GATE === '1';
+        expect({ name, on }).toEqual({ name, on: name === 'device-gate' });
+      }
+    });
+
+    it('production pins the gate off explicitly, so a stray shell variable cannot enable it', () => {
+      expect(eas.build.production.env).toEqual(
+        expect.objectContaining({ DEVICE_GATE: '0', EXPO_PUBLIC_DEVICE_GATE: '0' }),
+      );
     });
   });
 });
