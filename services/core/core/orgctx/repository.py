@@ -165,7 +165,14 @@ def ensure_financial_year(company: Company, label: str, start: date, end: date) 
 
 
 def tenant_epoch(user_id: uuid.UUID, tenant_id: uuid.UUID) -> int:
-    """The tenant database's share of the reported permission epoch: the user's row plus the tenant-wide row (#73)."""
+    """The tenant database's share of the reported permission epoch: the user's row plus the tenant-wide row (#73).
+
+    A tenant still provisioning has no database, so no grants and a share of 0; any other state goes through routing.
+    """
+    from core.identity.models import Tenant
+
+    if Tenant.objects.filter(pk=tenant_id, routing_state="provisioning", db_name__isnull=True).exists():
+        return 0
     with tenant_scope(tenant_id) as db, connections[db].cursor() as cursor:
         cursor.execute(
             "SELECT coalesce(sum(epoch), 0) FROM orgctx_userepoch WHERE user_id = ANY(%s)", [[user_id, TENANT_WIDE]]

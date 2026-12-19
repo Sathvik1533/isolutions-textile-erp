@@ -222,6 +222,20 @@ def test_suspended_tenant_is_unavailable(org):
     _assert_no_leak(r, org)
 
 
+def test_tenant_without_a_database_yet_keeps_me_but_not_context(org):
+    """A tenant still being provisioned has no organization data, so its epoch share is 0; context stays closed."""
+    from core.identity.models import IdentityUser, Tenant
+
+    t = org.token(org.clerk)
+    Tenant.objects.filter(pk=org.ta.pk).update(routing_state="provisioning", db_name=None)
+    me = org.call(t, "get", "/api/v1/me")
+    assert me.status_code == 200
+    assert me.json()["permission_epoch"] == IdentityUser.objects.get(pk=org.clerk.pk).permission_epoch
+    problem(org.call(t, "get", "/api/v1/context/options"), 503, "TENANT_UNAVAILABLE")
+    Tenant.objects.filter(pk=org.ta.pk).update(routing_state="suspended")  # db_name still empty
+    problem(org.call(t, "get", "/api/v1/me"), 503, "TENANT_UNAVAILABLE")  # suspended is never silently zero
+
+
 @pytest.mark.parametrize("db_name", ["", "x; DROP DATABASE y", "UPPER", "a" * 64, "postgres", "template1"])
 def test_hostile_or_reserved_registry_database_names_are_refused(org, db_name):
     from core.identity.models import Tenant
