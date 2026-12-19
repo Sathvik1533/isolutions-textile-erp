@@ -365,6 +365,31 @@ describe('sessionManager real-world invariants', () => {
     unsubscribe();
   });
 
+  it('server idle expiry (401 AUTH_SESSION_EXPIRED on refresh, 15-minute rule) signs out with "Session ended"', async () => {
+    const initialAccess = makeFakeJwt({ sid: 'sid-idle-1' });
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse(200, {
+        access: initialAccess,
+        refresh: 'ref-idle-1',
+        token_type: 'Bearer',
+        expires_in: 300,
+      }),
+    );
+    await sessionManager.login('clerk', 'pw');
+
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse(401, { code: 'AUTH_SESSION_EXPIRED', status: 401 }),
+    );
+    await expect(sessionManager.refreshOnce(initialAccess)).rejects.toMatchObject({
+      code: 'AUTH_SESSION_EXPIRED',
+      title: 'Session ended',
+      retryable: false,
+    });
+
+    expect(mockSecureStoreBacking.has(SESSION_STORAGE_KEY)).toBe(false);
+    expect(sessionManager.getSession()).toBeNull();
+  });
+
   it('logout mid-flight during refresh discards late 200 OK response and keeps store cleared', async () => {
     const initialAccess = makeFakeJwt({ sid: 'sid-midlogout-1' });
     const lateAccess = makeFakeJwt({ sid: 'sid-midlogout-1', seq: 2 });
