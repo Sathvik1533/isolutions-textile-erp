@@ -5,8 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ThemeMode } from '@isolutions/design-tokens';
 
 import { useAuth } from '@/auth/AuthContext';
+import { useOrgSetup } from '@/auth/orgSetup';
 import { Button } from '@/components/Button';
 import { StateBanner } from '@/components/StateBanner';
+import { useOrgContext, type ContextLabels, type ContextSelection } from '@/context';
+import { triggerHaptic } from '@/theme/haptics';
 import { useTheme } from '@/theme/ThemeContext';
 
 const THEME_OPTIONS: readonly { readonly mode: ThemeMode; readonly label: string }[] = [
@@ -15,9 +18,21 @@ const THEME_OPTIONS: readonly { readonly mode: ThemeMode; readonly label: string
   { mode: 'dark', label: 'Dark' },
 ];
 
+function formatContextLine(labels: ContextLabels, selection: ContextSelection | null): string {
+  const parts = [labels.company, labels.branch, labels.outlet, labels.financial_year].filter(
+    (part): part is string => typeof part === 'string' && part.trim().length > 0,
+  );
+  if (parts.length > 0) {
+    return parts.join(' · ');
+  }
+  return selection ? 'Context active' : 'No context selected';
+}
+
 export default function MoreTabScreen() {
   const router = useRouter();
   const { logout, logoutAll } = useAuth();
+  const orgSetup = useOrgSetup();
+  const orgContext = useOrgContext();
   const { mode, resolvedMode, setMode, palette, tokens, minTouchTarget } = useTheme();
   const [signingOut, setSigningOut] = useState<'none' | 'device' | 'all'>('none');
 
@@ -27,6 +42,7 @@ export default function MoreTabScreen() {
     }
     setSigningOut('device');
     try {
+      orgContext.resetContextState();
       await logout();
       router.replace('/');
     } finally {
@@ -40,6 +56,7 @@ export default function MoreTabScreen() {
     }
     setSigningOut('all');
     try {
+      orgContext.resetContextState();
       await logoutAll();
       router.replace('/');
     } finally {
@@ -130,6 +147,77 @@ export default function MoreTabScreen() {
             })}
           </View>
         </View>
+
+        {orgSetup.managed || orgContext.managed ? (
+          <View
+            testID="more-org-context-card"
+            style={{
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+              borderWidth: tokens.layout.borderWidth,
+              borderRadius: tokens.radius.md,
+              padding: tokens.spacing.base,
+              gap: tokens.spacing.md,
+            }}
+          >
+            <Text
+              style={{
+                color: palette.text,
+                fontSize: tokens.typography.bodyStrong.fontSize,
+                lineHeight: tokens.typography.bodyStrong.lineHeight,
+                fontWeight: tokens.typography.bodyStrong.fontWeight,
+              }}
+            >
+              Organization & Context
+            </Text>
+            <View style={{ gap: tokens.spacing.xs }}>
+              <Text
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                }}
+              >
+                Organization:{' '}
+                {orgSetup.organization
+                  ? `${orgSetup.organization.displayName} (${orgSetup.organization.workspaceCode})`
+                  : 'Not configured'}
+              </Text>
+              <Text
+                style={{
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
+                }}
+              >
+                Active context: {formatContextLine(orgContext.labels, orgContext.selection)}
+              </Text>
+            </View>
+            <View style={{ gap: tokens.spacing.sm }}>
+              <Button
+                testID="more-change-org-button"
+                variant="secondary"
+                label="Change organization"
+                onPress={() => {
+                  void triggerHaptic('selectionTick');
+                  router.push('/org-setup');
+                }}
+              />
+              {orgContext.managed ? (
+                <Button
+                  testID="more-switch-context-button"
+                  variant="secondary"
+                  label="Switch company context"
+                  disabled={signingOut !== 'none' || orgContext.status === 'loading'}
+                  onPress={() => {
+                    void triggerHaptic('selectionTick');
+                    void orgContext.switchContext();
+                  }}
+                />
+              ) : null}
+            </View>
+          </View>
+        ) : null}
 
         <StateBanner
           tone="info"
