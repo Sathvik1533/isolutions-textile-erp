@@ -88,7 +88,7 @@ After login the PRD workflow continues unchanged in Django: company → branch �
 | Logout all devices | Auth service | All sessions revoked (tested) |
 | ERP password change (only the ERP changes passwords) | Connector detects the change and sends `credential_changed` with **no password or hash** → sync ingestion → Django `POST /internal/v1/identity/events` (idempotent by event ID) bumps `credential_epoch` → outbox → auth `revoke-all` (retried with backoff) | Old tokens rejected at once by Django's epoch; refresh refused; later delivery revokes sessions (tested, including auth service down) |
 | User deactivated / deleted | Same path, plus `is_active=false` or soft delete | Login refused with the generic message (tested) |
-| Permission or workspace change | Django bumps `permission_epoch`; responses carry `X-Permission-Epoch`; clients refresh affected screens (F04) | Next request uses new permissions with the same token (tested) |
+| Permission or workspace change | PostgreSQL triggers bump `permission_epoch` on any grant change (that user) or organization-structure change (every member of that tenant), whatever wrote it (T06.1, migration `orgctx/0003`); responses carry `X-Permission-Epoch`; clients re-check `GET /api/v1/context` and refresh affected screens (F04, DG1 D6) | Next request uses new permissions with the same token (tested) |
 
 Desktop ERP users calling cloud APIs use the same login and tokens. The connector (a machine, not a user) uses a separate site credential and audience `isolutions-sync`.
 

@@ -1,5 +1,7 @@
 # Execution board (19 Dec 2026, update on top of the 18 Dec evening board below)
 
+**19 Dec, later (Claude):** merged since: #36 T05.4 mobile, #40 CX5, #41 CX2b, #47 pooler smoke. In review: #48 DG1 (fix `30b85a2`, waits for Sathvik's network-rule approval), #49 T05P (D5 fix, D6 mobile re-check, phone re-run pending). **T06.1 built** (PR `feat/T06.1-permission-epochs`): database triggers move `permission_epoch` on every grant or structure change, `require_permission` is production code, D6 server side closed; 14 new tests, 7 mutation proofs. Next: T06.2 per-tenant routing (CX5 numbers), M2 close-out, then the T07 brief. Codex paused this week.
+
 **19 Dec changes:** merged kit sections 9, 10, 11, 11.4 and the DG1 brief (#32 to #35, #37 to #39, #43). Open drafts: #36 T05.4 mobile (reviewed, waiting for Antigravity to push an update from `main`), #40 CX5 (CI red only on the pooler smoke step, needs Sathvik's approval of a small CI change), #41 CX2b, #42 CX6 (building). ERP: the Desktop ERP developer delivered steps 0, 1, 3 and 5 on proposed and built facts (business tables not yet built); Claude's review of the 18 contract points is next. Antigravity has no unblocked task after #36 and DG1 until Claude finishes T06.1 and writes the T07 brief. Details: HANDOFF.md checkpoint of 19 Dec.
 
 ## (18 Dec 2026, evening) Execution board (18 Dec 2026, evening)
