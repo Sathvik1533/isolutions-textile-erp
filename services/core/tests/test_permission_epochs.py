@@ -182,12 +182,12 @@ def test_raw_sql_from_a_low_privilege_role_still_moves_the_epoch(org):
 def test_permission_check_fails_closed_when_the_database_is_down(env, monkeypatch):
     from django.db import OperationalError
 
-    from core.identity import permissions
+    from core.identity.models import Grant
 
     t = env.tokens()["access"]
 
     def down(*args: Any, **kwargs: Any) -> Any:
         raise OperationalError("database down")
 
-    monkeypatch.setattr(permissions.Grant.objects, "filter", down)
+    monkeypatch.setattr(Grant.objects, "filter", down)
     problem(env.api(t, "/api/v1/test-grants/"), 503, "AUTH_UNAVAILABLE")
