@@ -1,0 +1,54 @@
+# Desktop ERP connector (.NET, T13c). Tests run against a throwaway SQL Server 2022 Developer container with a
+# random admin password generated in the job and masked. Synthetic fixtures only; nothing here is a real ERP table.
+name: Connector
+
+on:
+  pull_request:
+    paths: ["connector/**", ".github/workflows/connector.yml"]
+  push:
+    branches: [main]
+    paths: ["connector/**", ".github/workflows/connector.yml"]
+
+permissions: {}
+
+concurrency:
+  group: connector-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (connector, CI amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: connector/global.json
+      - name: Start SQL Server 2022 Developer (pinned digest)
+        run: |
+          set -euo pipefail
+          password="Aa1!$(openssl rand -hex 20)"
+          echo "::add-mask::$password"
+          docker run -d --name mssql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$password" \
+            -p 127.0.0.1:1433:1433 \
+            mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+          for _ in $(seq 1 60); do
+            if docker logs mssql 2>&1 | grep -q "Recovery is complete"; then break; fi
+            sleep 2
+          done
+          docker logs mssql 2>&1 | grep -q "Recovery is complete"
+          echo "ERP_SQLSERVER_URL=Server=127.0.0.1,1433;User ID=sa;Password=$password;TrustServerCertificate=True;Encrypt=True" >> "$GITHUB_ENV"
+      - name: Build (warnings are errors, vulnerable packages fail)
+        working-directory: connector
+        run: dotnet build -warnaserror
+      - name: Test against SQL Server
+        working-directory: connector
+        run: dotnet test --no-build
+      - name: Stop SQL Server
+        if: always()
+        run: docker rm -f mssql
