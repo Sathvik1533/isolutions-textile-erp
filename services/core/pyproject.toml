@@ -77,6 +77,11 @@ module = [
   "core.orgctx.views",
   "core.orgctx.migrations.*",
   "core.orgctx.management.commands.*",
+  "core.reports.apps",
+  "core.reports.models",
+  "core.reports.views",
+  "core.reports.migrations.*",
+  "core.reports.management.commands.*",
 ]
 disallow_subclassing_any = false
 

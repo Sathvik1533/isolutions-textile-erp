@@ -1,0 +1,54 @@
+"""Report catalogue rules (T07): live grants decide visibility; every stored manifest is revalidated on read."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any
+
+from core.identity.models import Grant, IdentityUser
+from core.reports import manifest as mf
+from core.reports import repository
+
+log = logging.getLogger("core.reports")
+
+
+class NotFound(Exception):
+    pass
+
+
+def _granted(user: IdentityUser, tenant_id: uuid.UUID) -> set[str]:
+    return set(Grant.objects.filter(user=user, tenant_id=tenant_id).values_list("permission", flat=True))
+
+
+def _valid(row: dict[str, Any]) -> dict[str, Any] | None:
+    """A stored manifest that no longer validates against the current registry is hidden (fail closed)."""
+    try:
+        m = mf.validate(row["manifest"])
+    except mf.ManifestError as exc:
+        log.warning("stored report manifest hidden", extra={"report_id": row["report_id"], "reason": str(exc)})
+        return None
+    return m if m["id"] == row["report_id"] else None
+
+
+def catalogue(user: IdentityUser, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
+    granted = _granted(user, tenant_id)
+    visible = [
+        m for m in (_valid(r) for r in repository.current_definitions(tenant_id)) if m and m["permission"] in granted
+    ]
+    visible.sort(key=lambda m: (m["group"]["name"], m["group"]["id"], m["sort_order"], m["name"], m["id"]))
+    groups: dict[str, dict[str, Any]] = {}
+    for m in visible:
+        g = groups.setdefault(m["group"]["id"], {**m["group"], "reports": []})
+        g["reports"].append({"id": m["id"], "name": m["name"], "version": m["version"]})
+    return list(groups.values())
+
+
+def manifest_for(user: IdentityUser, tenant_id: uuid.UUID, report_id: str) -> dict[str, Any]:
+    if not mf.REPORT_ID.fullmatch(report_id):
+        raise NotFound
+    row = repository.current_definition(tenant_id, report_id)
+    m = _valid(row) if row else None
+    if m is None or m["permission"] not in _granted(user, tenant_id):
+        raise NotFound  # unknown, retired, stale and unauthorised look the same
+    return mf.client_view(m)

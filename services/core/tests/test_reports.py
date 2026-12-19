@@ -83,15 +83,17 @@ def rep(org: Any, tmp_path: Path) -> Any:
 
     def ready(user: Any) -> str:
         """Token for a user with a selected context (every business endpoint requires one)."""
-        t = org.token(user)
+        t: str = org.token(user)
         r = org.call(t, "put", "/api/v1/context", org.full(org.a1, org.b1, org.o1, org.y1[0]))
         assert r.status_code == 200, r.content
         return t
 
     def ready_other() -> str:
         ContextGrant.objects.using(org.db_b).create(tenant=org.tb, user=org.other, company=org.tb_company)
-        t = org.token(org.other, org.tb)
-        r = org.call(t, "put", "/api/v1/context", org.full(org.tb_company, org.tb_branch, org.tb_outlet, org.tb_year[0]))
+        t: str = org.token(org.other, org.tb)
+        r = org.call(
+            t, "put", "/api/v1/context", org.full(org.tb_company, org.tb_branch, org.tb_outlet, org.tb_year[0])
+        )
         assert r.status_code == 200, r.content
         return t
 
@@ -204,7 +206,14 @@ def test_manifest_client_view(rep):
     assert body["id"] == "stock_pieces" and body["version"] == 1 and body["group"] == {"id": "stock", "name": "Stock"}
     cols = {c["id"]: c for c in body["columns"]}
     assert [c["id"] for c in body["columns"]] == ["piece_no", "quality", "design", "colour", "meters"]
-    assert cols["meters"] == {"id": "meters", "label": "Meters", "type": "decimal", "unit": "m", "visible": True, "width": 120}
+    assert cols["meters"] == {
+        "id": "meters",
+        "label": "Meters",
+        "type": "decimal",
+        "unit": "m",
+        "visible": True,
+        "width": 120,
+    }
     assert cols["piece_no"]["type"] == "text" and cols["piece_no"]["unit"] is None
     assert cols["colour"]["visible"] is False
     params = {p["id"]: p for p in body["parameters"]}
