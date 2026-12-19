@@ -2,6 +2,62 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## DG1 functional re-run on merged `main` (`6e1299a`, T06.1 + T06.2) — READY FOR REVIEW
+- **Branch / PR:** `feat/DG1-retest-main` (updated draft PR #54; merged `origin/main` `6e1299a` with `#51` T06.1 & `#53` T06.2; full table also appended to [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
+- **Model and tool:** Gemini Neon (Medium)
+- **Label:** **development evidence only, release build, one device.**
+- **Setup:** Local Docker PostgreSQL `17.11` (`dg1-pg`) + Valkey `9.2.2` (`dg1-valkey`) only (no Supabase). Provisioned per-tenant DBs `tenant_site_a` & `tenant_site_b`, set `routing_state = 'active'`, ran `migrate_tenants` (`site-a: ok`, `site-b: ok`) + `seed_t05_synthetic`. Reused installed `device-gate` APK (`3b0347de...`, `apps/mobile` unchanged since `c3ad880`). USB `adb reverse tcp:18000 tcp:18000`. No screenshots (Decision #72).
+- **Results:**
+  - **D5 (No-access + Retry):** **PASS** — `Retry` (`[135,1497][945,1651]`, `56 dp`) re-queried backend cleanly without logout.
+  - **D6a (Grant revoke in `tenant_site_a` → Home Refresh):** **PASS** — `orgctx_userepoch.epoch` auto-rose **`3 → 4`**; Home Refresh hit `403 CONTEXT_REVOKED`, showed **`"Previous context cleared"`**, and removed `SURAT-TEX`. Restored.
+  - **D6b (Deactivate `SURAT-TEX` in `tenant_site_a` → Home Refresh):** **PASS (with epoch note)** — Home Refresh hit `403 CONTEXT_REVOKED`, showed **`"Previous context cleared"`**, and removed `SURAT-TEX`. **Observation for Claude (no code edited):** `orgctx_userepoch.epoch` stayed **`5 → 5`** on company deactivation. Restored.
+  - **Session ended (simulated -16m idle):** **PASS (server + client)** — `POST /api/v1/auth/refresh -> 401 Unauthorized`, `auth.device_session.revoke_reason = 'idle'`, `revoked_at = true`; post-logout `uiautomator dump` hit `ERROR: could not get idle state`.
+  - **D9 (200% font at 320 dp):** **NOT RUN (interrupted)** — `wm size 880x1950` + `font_scale 2.0` triggered Vivo lock screen (`mDreamingLockscreen=true`); display restored (`1080x2392`, `440 dpi`, `font=1.15`).
+  - **D12 (10-cycle memory):** **NOT RUN (automation blocker)** — post-logout `uiautomator dump` idle-state failure on `MainActivity` until `am force-stop`.
+  - **D13 (`logcat` secrets):** **PASS** — `8,910` lines scanned: `0` Bearer/Authorization/JWT/password/`SURAT-TEX` matches.
+  - **D14 (Cleanup):** **PASS** — `adb reverse --remove-all`, `dg1-pg`/`dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), daemons stopped, `~/.dg1-scratch` deleted, display restored.
+- **Guardrails:** zero app code edits, zero `services/` edits, zero test edits, zero Supabase use, zero screenshots. Stopped here for Claude's review.
+
+## DG1-R2 M2 phone rows against T06.1 (`86bf9d0`) — READY FOR REVIEW
+- **Branch / PR:** `feat/DG1-retest-main` (updated existing draft PR #54; merged `origin/main` `86bf9d0` containing T06.1 `7363c1a`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Label:** **development evidence only, release build, one device.**
+- **APK reuse proof:** `git diff --stat c3ad880 origin/main -- apps/mobile` returned **empty** — reused existing installed `device-gate` APK (SHA-256 `3b0347ded7d2f2eb93f4213bb0828965ec2d67b3d14905939d0713c269b83a8d`). No screenshots taken (Decision #72).
+- **Backend:** isolated `dg1-pg` (`postgres:17.11`, 256 MB cap) + `dg1-valkey` (`valkey:9.2.2`, 64 MB cap) + `core` (`18002`) + `auth` (`18001`) + `loopback_gateway.mjs` (`18000`). Migrations applied cleanly including T06.1 `orgctx.0003_permission_epoch_triggers` and `orgctx.0004_permission_epoch_truncate`.
+
+| # | Check | Result | Measured value / evidence |
+|---|---|---|---|
+| **D12** | 10 full cycles via `uiautomator dump` + 60 s idle | **NOT RUN (automation blocker)** | Baseline on cold-launched Login screen: `PSS=143,014 KB`, `RSS=249,358 KB`, `SWAP_PSS=1,709 KB`. Cycle 1 completed login → `2025-26` → `More` → `Sign out` (`auth` logged `POST /api/v1/auth/logout 204 No Content`), then `uiautomator dump` (both normal and `--compressed`) returned **`ERROR: could not get idle state.`** even **2+ minutes after logout** with `MainActivity` focused & unlocked. Cold-restarting (`am force-stop`) immediately restored `uiautomator dump` (`TotalTime: 507 ms`). **Flag for Claude:** likely a looping Reanimated/spinner animation left mounted after logout, which prevents Android accessibility idle and could also explain earlier memory growth. No partial/fake cycle numbers recorded. |
+| **D6a** | Delete `U4`'s `SURAT-TEX` grant in SQL → `permission_epoch` auto-rises → Home Refresh | **PASS** | HTTP check: `permission_epoch` **`4 → 5`** (`auto-rose=True`), `GET /api/v1/context -> 403 CONTEXT_REVOKED`. Live phone Home Refresh check: `permission_epoch` **`8 → 9`**, **`"Previous context cleared"`** notice shown (`notice=True`), **`SURAT-TEX` removed** (`surat_gone=True`). Restored via `seed_t05_synthetic`. |
+| **D6b** | Deactivate selected company (`SURAT-TEX` `is_active=false`) → `permission_epoch` auto-rises → Home Refresh | **PASS** | HTTP check: `permission_epoch` **`6 → 7`** (`auto-rose=True`), `GET /api/v1/context -> 403 CONTEXT_REVOKED`. Live phone Home Refresh check: `permission_epoch` **`10 → 11`**, **`"Previous context cleared"`** notice shown (`notice=True`), **`SURAT-TEX` removed** (`surat_gone=True`). Restored (`is_active=true` + `seed_t05_synthetic`). |
+| **Idle (foreground)** | Leave app untouched in foreground for 16 min | **NOT RUN** | Started on Home at `11:12:34Z`. During the 16-minute wait, Vivo put the screen to sleep (`mWakefulness=Asleep`, `mDreamingLockscreen=true`) before the foreground check could run. |
+| **Idle (background)** | Leave app untouched in background for 16+ min, return | **PASS** | App sat untouched ~29 min (`11:12:34Z → 11:41:35Z`, zero backend requests; phone slept and opened another app). Returning to `MainActivity` automatically fired **`POST /api/v1/auth/refresh -> 401 Unauthorized`** and landed directly on **`Welcome back` (Sign in)** with zero tap required. |
+| **D14** | Cleanup | **PASS** | `dg1-pg` & `dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), `core`/`auth`/`loopback_gateway` stopped, `~/.dg1-scratch` deleted. Phone disconnected via USB right before `adb reverse --remove-all` (USB reverse mappings clear automatically on disconnect). |
+
+- **Guardrails:** zero app code changes, zero `services/` edits, zero screenshots (Decision #72), zero edits to `DECISIONS`, `HANDOFF`, `.github/`, or `AGENTS`.
+- **R2 / spend / real data:** none needed
+
+## DG1 functional re-test on merged `main` (`c3ad880`) — READY FOR REVIEW
+- **Branch / PR:** `feat/DG1-retest-main` (draft PR to be opened immediately on push; base `origin/main` `c3ad880`, includes merged PR #48 `5e6e565`, PR #49 `6653df4`, and Decision #72 `ad8c6c9`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Label:** **development evidence only, release build, one device.**
+- **EAS `device-gate` APK build (free plan):** https://expo.dev/accounts/isolution-textile-erp/projects/isolutions-textile-erp/builds/651e10e0-6d6f-407b-b6b8-e870617e452c
+  - APK SHA-256: `3b0347ded7d2f2eb93f4213bb0828965ec2d67b3d14905939d0713c269b83a8d` (`95.5 MB`)
+- **Device:** `vivo V2513` (`V2513i`, Android 16 / API 36, `1080x2392` @ `440 dpi`, USB `adb reverse tcp:18000 tcp:18000`)
+- **Backend:** isolated loopback-only `dg1-pg` (`postgres:17.11`, 256 MB cap) + `dg1-valkey` (`valkey:9.2.2`, 64 MB cap) + `core` (`18002`) + `auth` (`18001`) + `scripts/device-gate/loopback_gateway.mjs` (`18000`) with `seed_t04_synthetic` + `seed_t05_synthetic`.
+
+| # | Check | Result | Measured value / evidence |
+|---|---|---|---|
+| D5 | No-access `Retry` button | **PASS** | Signed in as `viewer` (`U2`, zero grants) on `main` release APK. Rendered **"No company access"** with **`Retry` button** (`bounds=[135,1497][945,1651]`, **`810×154 px` = `56 dp` tall**). Tapping `Retry` re-queried the backend cleanly without logging out. |
+| D6 | Live revoke → **Home Refresh** must notice | **PASS** | Signed in as `admin` (`U4`), walked **SURAT-TEX → SUR → S1 → 2025-26 → Home**, deleted `U4`'s `SURAT-TEX` grant live in `dg1-pg`, tapped **Home Refresh**. App immediately caught `403 CONTEXT_REVOKED`, cleared selection, navigated to **Select company**, showed **`"Previous context cleared"`**, and removed `SURAT-TEX` (only `CBE-MILLS` and `ERODE-WEAVES` remained). Grant restored cleanly via `seed_t05_synthetic`. |
+| D9 | `font_scale 2.0` at native width (`1080x2392`, no `wm size` change) | **PASS** | Zero lock-screen interrupt at native width. Rendered Login screen cleanly (`iSolutions.aiii`, `Welcome back`, `Username`, `Password`, `Show password`, `Sign in`, help line). Note: Android Activity recreation on `font_scale` change returned to Login screen; original `font_scale` restored to **`1.15`**. |
+| D12 | 10 sign-in, context, sign-out cycles (`dumpsys meminfo`) | **PARTIAL** | Start reading (after D5/D6/D9): `PSS=238,743 KB`, `RSS=337,300 KB`, `SWAP_PSS=14,599 KB`. Automation completed **2 cycles** before `auth` logs showed fallback coordinate taps missed `Sign out` (task stopped cleanly so no invalid cycle numbers are reported): cycle 1 `PSS=333,893 KB`, `RSS=422,856 KB`; cycle 2 `PSS=364,390 KB`, `RSS=453,768 KB`. **Flag for Claude:** PSS rose `+125,647 KB` across those early readings (`238.7 MB -> 364.4 MB`); a clean manual or Espresso 10-cycle run is recommended later. Full 10-cycle check: **NOT RUN**. |
+| D14 | Cleanup | **PASS** | `adb reverse --remove-all` (empty), `/sdcard/ui.xml` removed, `core`/`auth`/`loopback_gateway` stopped, `dg1-pg` & `dg1-valkey` removed (`claude-t05-pg` and `t04-*` untouched), `~/.dg1-scratch` deleted, display verified restored (`1080x2392`, `440 dpi`, `font=1.15`). |
+
+- **Minor stale-copy note spotted on `More` tab (for later UI/UX workstream per Decision #72):** `"Candidate palette pending O06"` is still displayed even though Decision #60 approved O06. Not changed here (polish paused by #72).
+- **Guardrails:** zero app code changes, zero changes under `src/auth/` or `services/`, zero edits to `DECISIONS`, `HANDOFF`, `.github/`, or `AGENTS`. Stopped here to wait for Claude's T07 tests on `main`.
+- **R2 / spend / real data:** none needed
+
 ## T05P D5 Retry fix, D6 context re-check, and visual polish — READY FOR REVIEW
 - **Branch / PR:** `feat/T05P-polish`, PR #49 (draft, `review-requested`): https://github.com/Sathvik1533/isolutions-textile-erp/pull/49 (base `origin/main` `3eab407`)
 - **Model and tool:** Gemini Helium (Medium)
