@@ -1,4 +1,20 @@
-import type { ReportCatalogueResponse, ReportManifest, ReportResultRow } from './types';
+import type {
+  ReportCatalogueResponse,
+  ReportGridFeatures,
+  ReportManifest,
+  ReportResultRow,
+} from './types';
+
+export const INLINE_MAX = 20;
+export const MAX_GROUP_DIMENSIONS = 3;
+
+export const DEFAULT_GRID_FEATURES: ReportGridFeatures = {
+  resize: true,
+  reorder: true,
+  hide_show: true,
+  freeze: true,
+  page_size: true,
+};
 
 export interface StockPieceFixtureRow extends ReportResultRow {
   readonly id: string;
@@ -10,6 +26,23 @@ export interface StockPieceFixtureRow extends ReportResultRow {
   readonly party: string;
   readonly meters: string;
   readonly received_on: string;
+}
+
+export function makeLargeGroupFixtureRows(count = 25, lot = '007'): StockPieceFixtureRow[] {
+  return Array.from({ length: count }, (_, idx) => {
+    const id = `P${String(idx + 1).padStart(3, '0')}`;
+    return {
+      id,
+      piece_no: id,
+      quality: 'Cotton 60',
+      design: 'D101',
+      colour: 'Red',
+      lot,
+      party: 'Ramesh Traders',
+      meters: '10.00',
+      received_on: '2025-06-01',
+    };
+  });
 }
 
 export const FIVE_PIECE_ROWS: readonly StockPieceFixtureRow[] = [
@@ -145,8 +178,9 @@ export const STOCK_PIECES_MANIFEST: ReportManifest = {
     page_size: 25,
     page_sizes: [10, 25],
     default_sort: [{ column: 'piece_no', direction: 'asc' }],
+    features: DEFAULT_GRID_FEATURES,
   },
-  group_by: ['quality', 'design', 'colour'],
+  group_by: ['quality', 'design', 'colour', 'lot'],
   summary: [
     { id: 'pieces', label: 'Pieces', op: 'count' },
     { id: 'total_m', label: 'Total meters', op: 'sum', column: 'meters' },
@@ -196,6 +230,7 @@ export const DISPATCH_REGISTER_MANIFEST: ReportManifest = {
     page_size: 25,
     page_sizes: [10, 25],
     default_sort: [{ column: 'piece_no', direction: 'asc' }],
+    features: DEFAULT_GRID_FEATURES,
   },
   group_by: ['party'],
   summary: [
@@ -218,4 +253,6 @@ export const DEFAULT_REPORT_CATALOGUE: ReportCatalogueResponse = {
       reports: [{ id: 'dispatch_register', name: 'Dispatch register', version: 1 }],
     },
   ],
+  favourites: [],
+  recents: [],
 };
