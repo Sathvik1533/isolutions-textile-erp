@@ -1,4 +1,4 @@
-"""SQLAlchemy Core schema definitions for PostgreSQL `auth` schema (shared by Alembic and async store)."""
+"""SQLAlchemy Core schema definitions for PostgreSQL `authsvc` schema (shared by Alembic and async store)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 
-metadata = MetaData(schema="auth")
+metadata = MetaData(schema="authsvc")
 
 device_session = Table(
     "device_session",
@@ -42,7 +42,7 @@ refresh_token = Table(
     Column(
         "sid",
         PGUUID(as_uuid=True),
-        ForeignKey("auth.device_session.sid", ondelete="CASCADE"),
+        ForeignKey("authsvc.device_session.sid", ondelete="CASCADE"),
         nullable=False,
     ),
     Column("issued_at", DateTime(timezone=True), nullable=False, server_default=func.now()),

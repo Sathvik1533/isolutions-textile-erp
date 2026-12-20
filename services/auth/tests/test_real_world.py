@@ -83,7 +83,7 @@ async def test_twenty_concurrent_logins_succeed_independently(auth_harness: Auth
     responses = await asyncio.gather(*tasks)
 
     assert all(r.status_code == 200 for r in responses)
-    assert auth_harness.pg("SELECT count(*) FROM auth.device_session WHERE revoked_at IS NULL") == [(20,)]
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.device_session WHERE revoked_at IS NULL") == [(20,)]
 
 
 @pytest.mark.parametrize("env_name", ["staging", "production"])

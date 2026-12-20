@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -121,6 +122,49 @@ class ArchiveBoundaryTests(unittest.TestCase):
                 self.assertEqual(list(pool.map(contender, range(20))), [True] * 20)
             with backup.archive_lock(target):
                 pass
+
+    def test_backup_inventory_covers_all_bootstrap_service_schemas(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        bootstrap_text = (repo_root / "infra/compose/bootstrap.sh").read_text(
+            encoding="utf-8"
+        )
+        services_match = re.search(r"for\s+service\s+in\s+([^;]+);", bootstrap_text)
+        self.assertIsNotNone(services_match, "bootstrap.sh must declare service list")
+        service_names = services_match.group(1).split()
+        overrides = dict(
+            re.findall(
+                r'if\s+\[\s*"\$\{service\}"\s*=\s*"([^"]+)"\s*\];\s*then\s+schema=([A-Za-z0-9_]+);',
+                bootstrap_text,
+            )
+        )
+        expected_schemas = {overrides.get(svc, svc) for svc in service_names}
+        self.assertEqual(expected_schemas, {"core", "authsvc", "aisync"})
+
+        def missing_schemas(source_text: str) -> list[set[str]]:
+            lists = re.findall(
+                r"(?:table_schema|schemaname)\s+IN\s*\(([^)]+)\)", source_text
+            )
+            self.assertGreaterEqual(
+                len(lists), 4, "backup.py must contain all 4 schema inventory lists"
+            )
+            gaps = []
+            for raw in lists:
+                present = set(re.findall(r"'([^']+)'", raw))
+                missing = expected_schemas - present
+                if missing:
+                    gaps.append(missing)
+            return gaps
+
+        backup_text = Path(__file__).with_name("backup.py").read_text(encoding="utf-8")
+        self.assertEqual(
+            missing_schemas(backup_text),
+            [],
+            "One or more backup.py schema lists omit a service schema from bootstrap.sh",
+        )
+
+        # Failing control: replacing 'authsvc' with stale 'auth' must be caught.
+        broken_text = backup_text.replace("'authsvc'", "'auth'", 1)
+        self.assertEqual(missing_schemas(broken_text), [{"authsvc"}])
 
 
 if __name__ == "__main__":

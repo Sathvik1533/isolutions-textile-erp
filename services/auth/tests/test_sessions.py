@@ -73,7 +73,7 @@ async def test_refresh_rotates_and_reuse_revokes_entire_family(auth_harness: Aut
     assert_problem(await auth_harness.refresh(t1["refresh"]), 401, "AUTH_SESSION_ENDED")
     assert_problem(await auth_harness.refresh(t3["refresh"]), 401, "AUTH_SESSION_ENDED")
     assert (await auth_harness.introspect(t3["access"])).json() == {"active": False}
-    assert auth_harness.pg("SELECT count(*) FROM auth.audit_event WHERE event = 'refresh_reuse_detected'") == [(1,)]
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.audit_event WHERE event = 'refresh_reuse_detected'") == [(1,)]
 
 
 async def test_twenty_concurrent_duplicate_refreshes_yield_one_winner_and_revoke_family(
@@ -101,8 +101,8 @@ async def test_twenty_concurrent_duplicate_refreshes_yield_one_winner_and_revoke
     # Winner's successor and access token are also revoked because reuse was detected!
     assert (await auth_harness.introspect(winner["access"])).json() == {"active": False}
     assert_problem(await auth_harness.refresh(winner["refresh"]), 401, "AUTH_SESSION_ENDED")
-    assert auth_harness.pg("SELECT count(*) FROM auth.refresh_token") == [(2,)]
-    assert auth_harness.pg("SELECT count(*) FROM auth.audit_event WHERE event = 'refresh_reuse_detected'")[0][0] >= 1
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.refresh_token") == [(2,)]
+    assert auth_harness.pg("SELECT count(*) FROM authsvc.audit_event WHERE event = 'refresh_reuse_detected'")[0][0] >= 1
 
 
 async def test_logout_current_device_only_and_logout_all(auth_harness: AuthHarness) -> None:
@@ -180,25 +180,25 @@ async def test_idle_timeout_throttled_touch_and_non_sliding_refresh_or_poll(auth
     auth_harness.app.state.store.config = auth_harness.app.state.config
 
     t = await auth_harness.tokens()
-    initial = auth_harness.pg("SELECT last_activity_at FROM auth.device_session")[0][0]
+    initial = auth_harness.pg("SELECT last_activity_at FROM authsvc.device_session")[0][0]
 
     # Throttled: immediate 5 foreground touches do not write DB
     for _ in range(5):
         assert (await auth_harness.introspect(t["access"], touch=True)).json()["active"] is True
-    assert auth_harness.pg("SELECT last_activity_at FROM auth.device_session")[0][0] == initial
+    assert auth_harness.pg("SELECT last_activity_at FROM authsvc.device_session")[0][0] == initial
 
     # Background polling (touch=False) and refresh never extend idle
     await asyncio.sleep(1.6)
     assert (await auth_harness.introspect(t["access"], touch=False)).json()["active"] is True
     r = await auth_harness.refresh(t["refresh"])
     assert r.status_code == 200
-    assert auth_harness.pg("SELECT last_activity_at FROM auth.device_session")[0][0] == initial
+    assert auth_harness.pg("SELECT last_activity_at FROM authsvc.device_session")[0][0] == initial
 
     await asyncio.sleep(1.7)
     # 3.3s elapsed > 3s idle -> expired
     assert (await auth_harness.introspect(r.json()["access"], touch=True)).json() == {"active": False}
     assert_problem(await auth_harness.refresh(r.json()["refresh"]), 401, "AUTH_SESSION_ENDED")
-    assert auth_harness.pg("SELECT revoke_reason FROM auth.device_session")[0][0] == "idle"
+    assert auth_harness.pg("SELECT revoke_reason FROM authsvc.device_session")[0][0] == "idle"
 
 
 async def test_foreground_touch_after_throttle_extends_idle(auth_harness: AuthHarness) -> None:
@@ -210,10 +210,10 @@ async def test_foreground_touch_after_throttle_extends_idle(auth_harness: AuthHa
     auth_harness.app.state.store.config = auth_harness.app.state.config
 
     t = await auth_harness.tokens()
-    initial = auth_harness.pg("SELECT last_activity_at FROM auth.device_session")[0][0]
+    initial = auth_harness.pg("SELECT last_activity_at FROM authsvc.device_session")[0][0]
     await asyncio.sleep(1.5)
     assert (await auth_harness.introspect(t["access"], touch=True)).json()["active"] is True
-    updated = auth_harness.pg("SELECT last_activity_at FROM auth.device_session")[0][0]
+    updated = auth_harness.pg("SELECT last_activity_at FROM authsvc.device_session")[0][0]
     assert updated > initial
 
     await asyncio.sleep(1.8)  # 3.3s since login, 1.8s since touch (< 3s)
@@ -230,4 +230,4 @@ async def test_absolute_lifetime_cannot_be_extended(auth_harness: AuthHarness) -
     t = await auth_harness.tokens()
     await asyncio.sleep(2.2)
     assert_problem(await auth_harness.refresh(t["refresh"]), 401, "AUTH_SESSION_EXPIRED")
-    assert auth_harness.pg("SELECT revoke_reason FROM auth.device_session")[0][0] == "absolute_lifetime"
+    assert auth_harness.pg("SELECT revoke_reason FROM authsvc.device_session")[0][0] == "absolute_lifetime"

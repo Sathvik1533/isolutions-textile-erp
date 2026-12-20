@@ -2,6 +2,23 @@
 
 Owner: Antigravity only. Format and rules: [README.md](README.md). Newest section on top.
 
+## SB1 PR A: rename auth schema `auth` → `authsvc` — READY FOR REVIEW
+- **Branch / PR:** `feat/SB1-auth-schema` (draft PR to be opened immediately on push; base `origin/main` `86bf9d0`)
+- **Model and tool:** Gemini Helium (Medium)
+- **Files changed (10 code/test files + this report):**
+  - `services/auth/authsvc/models.py`, `services/auth/authsvc/store.py`
+  - `services/auth/alembic/env.py`, `services/auth/alembic/versions/0001_initial.py` (changed in place; never deployed)
+  - `services/auth/tests/conftest.py`, `services/auth/tests/test_migrations.py`, `services/auth/tests/test_real_world.py`, `services/auth/tests/test_resilience.py`, `services/auth/tests/test_sessions.py`
+  - `infra/compose/bootstrap.sh` (smallest change mapping `service=auth` → `schema=authsvc`; role names `auth_app` and `auth_migrator` preserved)
+  - `docs/reports/ANTIGRAVITY.md` (this report)
+- **Evidence (development evidence only):**
+  - Grep for remaining `auth.` table refs / `schema="auth"` / `['"]auth['"]` in `services/auth/`: **0 matches**.
+  - `sh -n infra/compose/bootstrap.sh`: **OK**.
+  - `services/auth`: `ruff format --check .` clean, `ruff check .` clean, `mypy .` clean (`30` source files), **`pytest -q` → `127 passed in 17.38s`**.
+  - `services/core`: **`pytest -q` → `349 passed, 1 skipped in 50.23s`**.
+- **Flag for Claude / Codex (outside my ownership):** `infra/compose/verify.py:330` still loops `for schema in ("core", "auth", "aisync"):`. I did **not** edit `verify.py` (per lane ownership). CI Compose amd64 will likely need that 1-line update to `"authsvc"` before merge.
+- **NOT RUN locally:** Full local Docker Compose stack + login smoke test (8 GB Mac memory cap; CI amd64 runs `verify.py`).
+
 ## DG1 functional re-run on merged `main` (`6e1299a`, T06.1 + T06.2) — READY FOR REVIEW
 - **Branch / PR:** `feat/DG1-retest-main` (updated draft PR #54; merged `origin/main` `6e1299a` with `#51` T06.1 & `#53` T06.2; full table also appended to [DEVICE-GATE-ANDROID.md](DEVICE-GATE-ANDROID.md))
 - **Model and tool:** Gemini Neon (Medium)

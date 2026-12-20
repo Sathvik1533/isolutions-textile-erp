@@ -57,7 +57,7 @@ Only FastAPI signs with Ed25519. Django pins EdDSA in the header and decoder. Re
         unknown / inactive / deleted / no membership ──▶ 401 AUTH_INVALID_CREDENTIALS (same as wrong password)
         Django unreachable ──▶ 503 AUTH_UNAVAILABLE
         ◀── {user_id, tenant_id, cep, pep}
-5   write auth.device_session + auth.refresh_token (PostgreSQL), then Valkey cache (best effort)
+5   write authsvc.device_session + authsvc.refresh_token (PostgreSQL), then Valkey cache (best effort)
 6 Client ◀── {access, refresh, expires_in: 300}
 ```
 After login the PRD workflow continues unchanged in Django: company → branch → outlet → financial year, showing only authorized options, dependent selection, and auto-selection when exactly one option exists. Django validates the selected context on every request; client-supplied tenant or company identifiers are never trusted. How the login screen identifies the tenant (D12) waits for Mama.

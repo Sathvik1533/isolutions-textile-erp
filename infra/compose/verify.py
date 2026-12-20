@@ -327,21 +327,24 @@ def check_proxy_outage() -> None:
 
 def check_roles() -> None:
     # Use a transaction so the synthetic table disappears even if an assertion fails.
-    for schema in ("core", "auth", "aisync"):
-        other = "core" if schema == "auth" else "auth"
+    # Role prefix -> schema: the auth service's schema is "authsvc" because Supabase reserves "auth".
+    schemas = {"core": "core", "auth": "authsvc", "aisync": "aisync"}
+    for role, schema in schemas.items():
+        other_role = "core" if role == "auth" else "auth"
+        other = schemas[other_role]
         sql = f"""
             BEGIN;
-            SET LOCAL ROLE {other}_migrator;
+            SET LOCAL ROLE {other_role}_migrator;
             CREATE TABLE {other}.slice5_private_probe (id integer);
-            SET LOCAL ROLE {schema}_migrator;
+            SET LOCAL ROLE {role}_migrator;
             CREATE TABLE {schema}.slice5_probe (id integer);
-            SET LOCAL ROLE {schema}_app;
+            SET LOCAL ROLE {role}_app;
             INSERT INTO {schema}.slice5_probe VALUES (1);
             SELECT count(*) = 1
                 AND NOT has_schema_privilege(current_user, '{schema}', 'CREATE')
                 AND NOT has_schema_privilege(current_user, '{other}', 'USAGE')
                 AND NOT has_schema_privilege(current_user, 'public', 'CREATE')
-                AND NOT pg_has_role(current_user, '{schema}_migrator', 'MEMBER')
+                AND NOT pg_has_role(current_user, '{role}_migrator', 'MEMBER')
             FROM {schema}.slice5_probe;
             DO $test$
             BEGIN
