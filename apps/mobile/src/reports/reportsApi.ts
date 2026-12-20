@@ -9,6 +9,8 @@ import { contextManager } from '../context';
 import { mockReportsTransport } from './mockReportsTransport';
 import type {
   ReportCatalogueResponse,
+  ReportGridPreferencesPatchRequest,
+  ReportGridPreferencesResponse,
   ReportManifest,
   ReportOptionsRequest,
   ReportOptionsResponse,
@@ -16,6 +18,12 @@ import type {
   ReportSearchResponse,
   ReportsApiResult,
   ReportsTransportMode,
+  SnapshotDrillRequest,
+  SnapshotDrillResponse,
+  SnapshotGroupRequest,
+  SnapshotGroupResponse,
+  SnapshotPageRequest,
+  SnapshotPageResponse,
 } from './types';
 
 const PROACTIVE_REFRESH_WINDOW_MS = 30_000;
@@ -154,11 +162,11 @@ async function performLiveGet<T>(path: string, label: string): Promise<ReportsAp
   };
 }
 
-async function performLiveReadPost<T>(
+async function performLiveAuthorized(
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
-  body: unknown,
-  label: string,
-): Promise<ReportsApiResult<T>> {
+  body?: unknown,
+): Promise<{ readonly response: Response; readonly requestId: string }> {
   const initiatingSid = sessionManager.getSession()?.sid ?? null;
   await ensureFreshAccessIfNearExpiry(initiatingSid);
 
@@ -176,13 +184,16 @@ async function performLiveReadPost<T>(
   }
 
   const usedAccess = session.access;
-  const requestInit: RequestInit = {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  };
+  const requestInit: RequestInit =
+    body !== undefined
+      ? {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        }
+      : { method };
 
   let { response, requestId } = await apiClient.rawAuthorizedRequest(path, usedAccess, requestInit);
 
@@ -230,9 +241,30 @@ async function performLiveReadPost<T>(
     throw await parseProblemResponse(response, requestId);
   }
 
+  return { response, requestId };
+}
+
+async function performLiveJsonRequest<T>(
+  method: 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  label: string,
+): Promise<ReportsApiResult<T>> {
+  const { response, requestId } = await performLiveAuthorized(method, path, body);
   const data = await parseJsonOrThrow<T>(response, label, requestId);
   return {
     data,
+    permissionEpoch: parsePermissionEpoch(response.headers),
+  };
+}
+
+async function performLiveNoContent(
+  method: 'PUT' | 'DELETE' | 'POST',
+  path: string,
+): Promise<ReportsApiResult<void>> {
+  const { response } = await performLiveAuthorized(method, path);
+  return {
+    data: undefined,
     permissionEpoch: parsePermissionEpoch(response.headers),
   };
 }
@@ -243,6 +275,30 @@ export const reportsApi = {
       return mockReportsTransport.getCatalogue();
     }
     return performLiveGet<ReportCatalogueResponse>('/api/v1/reports', 'report catalogue');
+  },
+
+  async starFavourite(reportId: string): Promise<ReportsApiResult<void>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.starFavourite(reportId);
+    }
+    return performLiveNoContent('PUT', `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`);
+  },
+
+  async unstarFavourite(reportId: string): Promise<ReportsApiResult<void>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.unstarFavourite(reportId);
+    }
+    return performLiveNoContent(
+      'DELETE',
+      `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`,
+    );
+  },
+
+  async recordOpened(reportId: string): Promise<ReportsApiResult<void>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.recordOpened(reportId);
+    }
+    return performLiveNoContent('POST', `/api/v1/reports/${encodeURIComponent(reportId)}/opened`);
   },
 
   async getManifest(reportId: string): Promise<ReportsApiResult<ReportManifest>> {
@@ -262,7 +318,8 @@ export const reportsApi = {
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.getOptions(reportId, body);
     }
-    return performLiveReadPost<ReportOptionsResponse>(
+    return performLiveJsonRequest<ReportOptionsResponse>(
+      'POST',
       `/api/v1/reports/${encodeURIComponent(reportId)}/options`,
       body,
       'report options',
@@ -276,10 +333,81 @@ export const reportsApi = {
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.search(reportId, body);
     }
-    return performLiveReadPost<ReportSearchResponse>(
+    return performLiveJsonRequest<ReportSearchResponse>(
+      'POST',
       `/api/v1/reports/${encodeURIComponent(reportId)}/search`,
       body,
       'report search',
+    );
+  },
+
+  async page(
+    snapshotId: string,
+    body: SnapshotPageRequest,
+  ): Promise<ReportsApiResult<SnapshotPageResponse>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.page(snapshotId, body);
+    }
+    return performLiveJsonRequest<SnapshotPageResponse>(
+      'POST',
+      `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/page`,
+      body,
+      'snapshot page',
+    );
+  },
+
+  async group(
+    snapshotId: string,
+    body: SnapshotGroupRequest,
+  ): Promise<ReportsApiResult<SnapshotGroupResponse>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.group(snapshotId, body);
+    }
+    return performLiveJsonRequest<SnapshotGroupResponse>(
+      'POST',
+      `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/group`,
+      body,
+      'snapshot group',
+    );
+  },
+
+  async drill(
+    snapshotId: string,
+    body: SnapshotDrillRequest,
+  ): Promise<ReportsApiResult<SnapshotDrillResponse>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.drill(snapshotId, body);
+    }
+    return performLiveJsonRequest<SnapshotDrillResponse>(
+      'POST',
+      `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/drill`,
+      body,
+      'snapshot drill',
+    );
+  },
+
+  async getPreferences(reportId: string): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.getPreferences(reportId);
+    }
+    return performLiveGet<ReportGridPreferencesResponse>(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`,
+      'report preferences',
+    );
+  },
+
+  async patchPreferences(
+    reportId: string,
+    body: ReportGridPreferencesPatchRequest,
+  ): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
+    if (getReportsTransportMode() === 'mock') {
+      return mockReportsTransport.patchPreferences(reportId, body);
+    }
+    return performLiveJsonRequest<ReportGridPreferencesResponse>(
+      'PATCH',
+      `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`,
+      body,
+      'report preferences',
     );
   },
 };

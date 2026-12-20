@@ -1,7 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { AppState, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, FolderTree, Table } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthContext';
@@ -9,7 +16,10 @@ import { ApiClientError, createRequestId } from '@/auth/apiClient';
 import { mapAuthError } from '@/auth/sessionManager';
 import { Button } from '@/components/Button';
 import { ReportFilterRows, type FilterOptionLoadState } from '@/components/ReportFilterRows';
-import { ReportResultRowCard, ReportResultsHeaderSection } from '@/components/ReportResultsView';
+import { ReportGridPreferencesPanel, ReportGridView } from '@/components/ReportGridView';
+import { ReportGroupTreeView } from '@/components/ReportGroupTreeView';
+import { ReportOpenTabsBar } from '@/components/ReportOpenTabsBar';
+import { ReportResultsHeaderSection } from '@/components/ReportResultsView';
 import { SkeletonGate } from '@/components/SkeletonGate';
 import { StateBanner } from '@/components/StateBanner';
 import { useOrgContext, type ContextLabels, type ContextSelection } from '@/context';
@@ -19,6 +29,7 @@ import {
   applySearchSuccess,
   applySearchSuperseded,
   beginSearch,
+  buildWorkspaceContextKey,
   createInitialSearchState,
   expireSearchSnapshot,
   getReportsTransportMode,
@@ -26,25 +37,34 @@ import {
   initFilterValues,
   invalidateOutputsOnFilterChange,
   isSnapshotExpired,
+  MAX_GROUP_DIMENSIONS,
   normalizeSearchFilters,
   REPORT_COPY,
   reportSearchSeqStore,
   reportsApi,
+  reportTabsStore,
+  resolveGridFeatures,
   validateCustomDateRange,
   type CustomDateRangeValue,
   type ReportFilterValue,
   type ReportFiltersMap,
+  type ReportGridPreferencesPatchRequest,
+  type ReportGridPreferencesResponse,
   type ReportManifest,
   type ReportOutputType,
   type ReportParameter,
   type ReportResultRow,
   type ReportSearchState,
+  type ReportTabDrillState,
+  type ReportTabPageState,
+  type SnapshotGroupResponse,
 } from '@/reports';
 import { triggerHaptic } from '@/theme/haptics';
 import { getPlatformAdapter } from '@/theme/platform';
 import { useTheme } from '@/theme/ThemeContext';
 
 const MAX_EXPIRY_TIMER_MS = 2_147_483_647;
+const DISABLED_OPACITY = 0.45;
 
 type ManifestLoadState =
   | { readonly kind: 'loading' }
@@ -55,6 +75,12 @@ type ManifestLoadState =
       readonly supportCode: string;
     }
   | { readonly kind: 'ready'; readonly manifest: ReportManifest };
+
+interface GroupErrorState {
+  readonly code: string;
+  readonly message: string;
+  readonly requestId?: string;
+}
 
 function decodeReportId(rawParam: string | string[] | undefined): string {
   const raw = Array.isArray(rawParam) ? rawParam[0] : rawParam;
@@ -88,6 +114,27 @@ function isCustomDateValue(value: ReportFilterValue | undefined): value is Custo
   );
 }
 
+function buildDefaultPreferences(manifest: ReportManifest): ReportGridPreferencesResponse {
+  const features = resolveGridFeatures(manifest.grid);
+  const widths: Record<string, number | null> = {};
+  const visibility: Record<string, boolean> = {};
+  for (const col of manifest.columns) {
+    widths[col.id] = col.width;
+    visibility[col.id] = col.visible;
+  }
+  return {
+    saved: {},
+    effective: {
+      order: manifest.columns.map((c) => c.id),
+      widths,
+      visibility,
+      frozen: 0,
+      page_size: manifest.grid.page_size,
+    },
+    features,
+  };
+}
+
 function mapManifestError(err: unknown): Extract<ManifestLoadState, { kind: 'error' }> {
   if (err instanceof ApiClientError && err.code === 'NOT_FOUND') {
     return {
@@ -106,6 +153,23 @@ function mapManifestError(err: unknown): Extract<ManifestLoadState, { kind: 'err
   };
 }
 
+function advanceEpochMonotonic(
+  state: ReportSearchState,
+  responseEpoch: number | null,
+): ReportSearchState {
+  if (responseEpoch === null) {
+    return state;
+  }
+  const nextLatest = Math.max(state.latestPermissionEpoch ?? 0, responseEpoch);
+  if (nextLatest === state.latestPermissionEpoch) {
+    return state;
+  }
+  return {
+    ...state,
+    latestPermissionEpoch: nextLatest,
+  };
+}
+
 export default function ReportDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -118,11 +182,25 @@ export default function ReportDetailScreen() {
   const isMockMode = getReportsTransportMode() === 'mock';
 
   const sessionSid = auth.session?.sid ?? 'anonymous';
+  const contextKey = buildWorkspaceContextKey(auth.session?.sid, orgContext.selection);
+  const getWorkspaceSnapshot = useCallback(
+    () => reportTabsStore.getWorkspace(contextKey),
+    [contextKey],
+  );
+  const workspace = useSyncExternalStore(
+    reportTabsStore.subscribe,
+    getWorkspaceSnapshot,
+    getWorkspaceSnapshot,
+  );
+
   const resultsListRef = useRef<FlatList<ReportResultRow> | null>(null);
   const mountedRef = useRef(true);
-  const activeReportIdRef = useRef(reportId);
+  const activeContextKeyRef = useRef(contextKey);
   const manifestLoadSeqRef = useRef(0);
   const optionsReqSeqRef = useRef<Record<string, number>>({});
+  const pageReqSeqRef = useRef(0);
+  const groupReqSeqRef = useRef(0);
+  const drillReqSeqRef = useRef(0);
   const isSearchingRef = useRef(false);
   const activeSearchSeqRef = useRef(0);
   const filterRevisionRef = useRef(0);
@@ -136,6 +214,25 @@ export default function ReportDetailScreen() {
   >({});
   const [showDateErrors, setShowDateErrors] = useState(false);
   const [outputNotice, setOutputNotice] = useState<string | null>(null);
+
+  const [preferences, setPreferences] = useState<ReportGridPreferencesResponse | null>(null);
+  const [prefsPanelOpen, setPrefsPanelOpen] = useState(false);
+  const [prefsBusy, setPrefsBusy] = useState(false);
+  const [prefsError, setPrefsError] = useState<string | null>(null);
+
+  const [pageState, setPageState] = useState<ReportTabPageState | null>(null);
+  const [paging, setPaging] = useState(false);
+
+  const [viewMode, setViewMode] = useState<'grid' | 'group'>('grid');
+  const [groupDimensions, setGroupDimensions] = useState<readonly string[]>([]);
+  const [groupResponse, setGroupResponse] = useState<SnapshotGroupResponse | null>(null);
+  const [drillByGroupKey, setDrillByGroupKey] = useState<
+    Readonly<Record<string, ReportTabDrillState>>
+  >({});
+  const drillByGroupKeyRef = useRef<Readonly<Record<string, ReportTabDrillState>>>({});
+  const [loadingGroup, setLoadingGroup] = useState(false);
+  const [loadingDrillKey, setLoadingDrillKey] = useState<string | null>(null);
+  const [groupError, setGroupError] = useState<GroupErrorState | null>(null);
 
   const [searchState, setSearchState] = useState<ReportSearchState>(() =>
     createInitialSearchState(reportSearchSeqStore.getLatestSearchSeq(sessionSid, reportId)),
@@ -159,8 +256,8 @@ export default function ReportDetailScreen() {
   }, []);
 
   useEffect(() => {
-    activeReportIdRef.current = reportId;
-  }, [reportId]);
+    activeContextKeyRef.current = contextKey;
+  }, [contextKey]);
 
   const handleBack = useCallback(() => {
     void triggerHaptic('selectionTick');
@@ -170,6 +267,39 @@ export default function ReportDetailScreen() {
     }
     router.replace('/(tabs)/reports');
   }, [router]);
+
+  const handleSelectOpenTab = useCallback(
+    (nextReportId: string) => {
+      reportTabsStore.setActiveTab(contextKey, nextReportId);
+      if (nextReportId !== reportId) {
+        router.replace(`/reports/${encodeURIComponent(nextReportId)}`);
+      }
+    },
+    [contextKey, reportId, router],
+  );
+
+  const handleCloseOpenTab = useCallback(
+    (closedReportId: string) => {
+      reportTabsStore.closeTabAndClearData(contextKey, closedReportId);
+      if (closedReportId === reportId) {
+        const nextActive = reportTabsStore.getWorkspace(contextKey).activeReportId;
+        if (nextActive) {
+          router.replace(`/reports/${encodeURIComponent(nextActive)}`);
+        } else {
+          handleBack();
+        }
+      }
+    },
+    [contextKey, reportId, router, handleBack],
+  );
+
+  const handleNotFoundTermination = useCallback((err: unknown, targetReportId: string) => {
+    if (err instanceof ApiClientError && (err.status === 404 || err.code === 'NOT_FOUND')) {
+      reportTabsStore.closeReport(activeContextKeyRef.current, targetReportId);
+      return true;
+    }
+    return false;
+  }, []);
 
   const loadOptionsForParam = useCallback(
     (manifest: ReportManifest, param: ReportParameter, currentFilters: ReportFiltersMap) => {
@@ -208,7 +338,6 @@ export default function ReportDetailScreen() {
           if (
             !mountedRef.current ||
             loadSeq !== manifestLoadSeqRef.current ||
-            activeReportIdRef.current !== manifest.id ||
             optionsReqSeqRef.current[param.id] !== nextSeq
           ) {
             return;
@@ -234,16 +363,19 @@ export default function ReportDetailScreen() {
             },
           }));
         })
-        .catch(() => {
+        .catch((err) => {
           if (
             !mountedRef.current ||
             loadSeq !== manifestLoadSeqRef.current ||
-            activeReportIdRef.current !== manifest.id ||
             optionsReqSeqRef.current[param.id] !== nextSeq
           ) {
             return;
           }
 
+          if (handleNotFoundTermination(err, manifest.id)) {
+            setManifestState(mapManifestError(err));
+            return;
+          }
           setOptionsByParam((prev) => ({
             ...prev,
             [param.id]: {
@@ -255,7 +387,7 @@ export default function ReportDetailScreen() {
           }));
         });
     },
-    [updateSearchState],
+    [updateSearchState, handleNotFoundTermination],
   );
 
   const selectionKey = orgContext.selection
@@ -281,6 +413,17 @@ export default function ReportDetailScreen() {
       setOptionsByParam({});
       setShowDateErrors(false);
       setOutputNotice(null);
+      setPreferences(null);
+      setPrefsError(null);
+      setPageState(null);
+      setPaging(false);
+      setViewMode('grid');
+      setGroupDimensions([]);
+      setGroupResponse(null);
+      setDrillByGroupKey({});
+      setLoadingGroup(false);
+      setLoadingDrillKey(null);
+      setGroupError(null);
       setSearchState(
         createInitialSearchState(reportSearchSeqStore.getLatestSearchSeq(sessionSid, reportId)),
       );
@@ -293,6 +436,10 @@ export default function ReportDetailScreen() {
     }
 
     const loadSeq = ++manifestLoadSeqRef.current;
+    pageReqSeqRef.current += 1;
+    groupReqSeqRef.current += 1;
+    drillReqSeqRef.current += 1;
+    drillByGroupKeyRef.current = {};
     isSearchingRef.current = false;
     activeSearchSeqRef.current = 0;
     filterRevisionRef.current = 0;
@@ -301,19 +448,102 @@ export default function ReportDetailScreen() {
     const resetState = createInitialSearchState(initialSeq);
     searchStateRef.current = resetState;
 
-    void reportsApi
-      .getManifest(reportId)
-      .then((res) => {
+    const prefsPromise = reportsApi.getPreferences(reportId).catch(() => null);
+
+    void Promise.all([reportsApi.getManifest(reportId), prefsPromise])
+      .then(([res, prefsRes]) => {
         if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
           return;
         }
 
         const manifest = res.data;
-        const initialFilters = initFilterValues(manifest.parameters);
+        const cachedTab = reportTabsStore.getTab(contextKey, reportId);
+        const versionBumped =
+          cachedTab !== undefined &&
+          ((cachedTab.manifest !== undefined && cachedTab.manifest.version !== manifest.version) ||
+            (cachedTab.searchState?.result !== undefined &&
+              cachedTab.searchState.result !== null &&
+              cachedTab.searchState.result.manifest_version !== manifest.version));
+        const epochBumped =
+          res.permissionEpoch !== null &&
+          cachedTab?.searchState?.snapshotEpoch !== null &&
+          cachedTab?.searchState?.snapshotEpoch !== undefined &&
+          res.permissionEpoch > cachedTab.searchState.snapshotEpoch;
+        const expired = isSnapshotExpired(cachedTab?.searchState?.result ?? null);
+
+        const initialFilters =
+          cachedTab?.filters && !versionBumped
+            ? cachedTab.filters
+            : initFilterValues(manifest.parameters);
         filtersRef.current = initialFilters;
         setFilters(initialFilters);
+
+        const resolvedPrefs =
+          prefsRes?.data ??
+          (!versionBumped ? cachedTab?.preferences : undefined) ??
+          buildDefaultPreferences(manifest);
+        setPreferences(resolvedPrefs);
+
+        const cachedSearchState = cachedTab?.searchState;
+        let nextSearchState: ReportSearchState;
+        let nextPageState: ReportTabPageState | null = null;
+        let nextViewMode: 'grid' | 'group' = 'grid';
+        let nextGroupDims: readonly string[] = [];
+        let nextGroupResp: SnapshotGroupResponse | null = null;
+        let nextDrillMap: Readonly<Record<string, ReportTabDrillState>> = {};
+
+        if (cachedSearchState && !versionBumped && !epochBumped && !expired) {
+          nextSearchState = applyNonSearchPermissionEpoch(
+            { ...cachedSearchState, isSearching: false },
+            res.permissionEpoch,
+          );
+          if (nextSearchState.result !== null) {
+            nextPageState = cachedTab?.pageState ?? {
+              page: 1,
+              pages: Math.max(
+                1,
+                Math.ceil(
+                  nextSearchState.result.total_rows /
+                    (nextSearchState.result.page_size || resolvedPrefs.effective.page_size),
+                ),
+              ),
+              pageSize: nextSearchState.result.page_size || resolvedPrefs.effective.page_size,
+              currentId: null,
+              rows: nextSearchState.result.rows,
+              staleSnapshot: false,
+            };
+            nextViewMode = cachedTab?.viewMode ?? 'grid';
+            nextGroupDims = cachedTab?.groupDimensions ?? [];
+            nextGroupResp = cachedTab?.groupResponse ?? null;
+            nextDrillMap = cachedTab?.drillByGroupKey ?? {};
+          }
+        } else {
+          nextSearchState = applyNonSearchPermissionEpoch(resetState, res.permissionEpoch);
+        }
+
+        searchStateRef.current = nextSearchState;
+        setSearchState(nextSearchState);
+        setPageState(nextPageState);
+        setViewMode(nextViewMode);
+        setGroupDimensions(nextGroupDims);
+        setGroupResponse(nextGroupResp);
+        drillByGroupKeyRef.current = nextDrillMap;
+        setDrillByGroupKey(nextDrillMap);
         setManifestState({ kind: 'ready', manifest });
-        updateSearchState((prev) => applyNonSearchPermissionEpoch(prev, res.permissionEpoch));
+
+        if (cachedTab) {
+          reportTabsStore.updateTabState(contextKey, reportId, {
+            manifest,
+            filters: initialFilters,
+            preferences: resolvedPrefs,
+            searchState: nextSearchState,
+            pageState: nextPageState ?? undefined,
+            viewMode: nextViewMode,
+            groupDimensions: nextGroupDims,
+            groupResponse: nextGroupResp ?? undefined,
+            drillByGroupKey: nextDrillMap,
+          });
+        }
 
         for (const param of manifest.parameters) {
           if (param.type === 'select' || param.type === 'multi_select') {
@@ -325,6 +555,7 @@ export default function ReportDetailScreen() {
         if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
           return;
         }
+        handleNotFoundTermination(err, reportId);
         setManifestState(mapManifestError(err));
       });
 
@@ -337,9 +568,10 @@ export default function ReportDetailScreen() {
     reportId,
     sessionSid,
     selectionKey,
+    contextKey,
     manifestReloadTick,
     loadOptionsForParam,
-    updateSearchState,
+    handleNotFoundTermination,
   ]);
 
   const handleFilterChange = useCallback(
@@ -378,12 +610,16 @@ export default function ReportDetailScreen() {
 
       filtersRef.current = nextFilters;
       setFilters(nextFilters);
+      reportTabsStore.updateTabState(contextKey, manifest.id, {
+        filters: nextFilters,
+        searchState: searchStateRef.current,
+      });
 
       for (const depParam of paramsToReload) {
         loadOptionsForParam(manifest, depParam, nextFilters);
       }
     },
-    [manifestState, loadOptionsForParam, updateSearchState],
+    [manifestState, contextKey, loadOptionsForParam, updateSearchState],
   );
 
   const handleRetryOptions = useCallback(
@@ -399,6 +635,29 @@ export default function ReportDetailScreen() {
     },
     [manifestState, loadOptionsForParam],
   );
+
+  const activePreferences: ReportGridPreferencesResponse | null = useMemo(() => {
+    if (preferences) {
+      return preferences;
+    }
+    if (manifestState.kind === 'ready') {
+      return buildDefaultPreferences(manifestState.manifest);
+    }
+    return null;
+  }, [preferences, manifestState]);
+
+  const effectivePageSize = useMemo(() => {
+    if (manifestState.kind !== 'ready') {
+      return 25;
+    }
+    const manifest = manifestState.manifest;
+    if (!activePreferences) {
+      return manifest.grid.page_size;
+    }
+    return activePreferences.features.page_size
+      ? activePreferences.effective.page_size
+      : manifest.grid.page_size;
+  }, [manifestState, activePreferences]);
 
   const handleSearch = useCallback(() => {
     if (manifestState.kind !== 'ready') {
@@ -444,14 +703,10 @@ export default function ReportDetailScreen() {
       .search(manifest.id, {
         search_seq: seq,
         filters: normalizedFilters,
-        page_size: manifest.grid.page_size,
+        page_size: effectivePageSize,
       })
       .then((res) => {
-        if (
-          !mountedRef.current ||
-          loadSeq !== manifestLoadSeqRef.current ||
-          activeReportIdRef.current !== manifest.id
-        ) {
+        if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
           return;
         }
         if (seq === activeSearchSeqRef.current) {
@@ -467,26 +722,59 @@ export default function ReportDetailScreen() {
           res.permissionEpoch,
           filtersUnchanged,
         );
-        const finalState = isSnapshotExpired(nextState.result)
-          ? expireSearchSnapshot(nextState)
-          : nextState;
+        const expiredOnArrival = isSnapshotExpired(nextState.result);
+        const finalState = expiredOnArrival ? expireSearchSnapshot(nextState) : nextState;
         searchStateRef.current = finalState;
         setSearchState(finalState);
 
         if (finalState !== prevState && finalState.result === res.data) {
+          pageReqSeqRef.current += 1;
+          groupReqSeqRef.current += 1;
+          drillReqSeqRef.current += 1;
+          const usedPageSize = res.data.page_size || effectivePageSize;
+          const nextPageState: ReportTabPageState = {
+            page: 1,
+            pages: Math.max(1, Math.ceil(res.data.total_rows / usedPageSize)),
+            pageSize: usedPageSize,
+            currentId: null,
+            rows: res.data.rows,
+            staleSnapshot: false,
+          };
+          setPageState(nextPageState);
+          setPaging(false);
+          setViewMode('grid');
+          setGroupResponse(null);
+          setLoadingGroup(false);
+          drillByGroupKeyRef.current = {};
+          setDrillByGroupKey({});
+          setLoadingDrillKey(null);
+          setGroupError(null);
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            manifest,
+            filters: filtersRef.current,
+            searchState: finalState,
+            pageState: nextPageState,
+            viewMode: 'grid',
+            groupResponse: undefined,
+            drillByGroupKey: undefined,
+          });
           void triggerHaptic('success');
           resultsListRef.current?.scrollToOffset({
             offset: 0,
             animated: !reduceMotion,
           });
+        } else if (expiredOnArrival) {
+          pageReqSeqRef.current += 1;
+          groupReqSeqRef.current += 1;
+          drillReqSeqRef.current += 1;
+          setPageState(null);
+          setGroupResponse(null);
+          drillByGroupKeyRef.current = {};
+          setDrillByGroupKey({});
         }
       })
       .catch((err) => {
-        if (
-          !mountedRef.current ||
-          loadSeq !== manifestLoadSeqRef.current ||
-          activeReportIdRef.current !== manifest.id
-        ) {
+        if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
           return;
         }
         if (seq === activeSearchSeqRef.current) {
@@ -501,17 +789,495 @@ export default function ReportDetailScreen() {
           return;
         }
 
+        if (handleNotFoundTermination(err, manifest.id)) {
+          setManifestState(mapManifestError(err));
+          return;
+        }
+
         const status = err instanceof ApiClientError ? err.status : undefined;
         const code = err instanceof ApiClientError ? err.code : 'INTERNAL_ERROR';
         const requestId = err instanceof ApiClientError ? err.requestId : undefined;
         const retryable = err instanceof ApiClientError ? err.retryable : false;
 
         void triggerHaptic('error');
-        updateSearchState((prev) =>
-          applySearchFailure(prev, seq, { status, code, requestId, retryable }),
-        );
+        const next = applySearchFailure(searchStateRef.current, seq, {
+          status,
+          code,
+          requestId,
+          retryable,
+        });
+        searchStateRef.current = next;
+        setSearchState(next);
+        if (next.result === null) {
+          pageReqSeqRef.current += 1;
+          groupReqSeqRef.current += 1;
+          drillReqSeqRef.current += 1;
+          setPageState(null);
+          setGroupResponse(null);
+          drillByGroupKeyRef.current = {};
+          setDrillByGroupKey({});
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            searchState: next,
+            pageState: undefined,
+            groupResponse: undefined,
+            drillByGroupKey: undefined,
+          });
+        } else {
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            searchState: next,
+            pageState: pageState ?? undefined,
+          });
+        }
       });
-  }, [manifestState, sessionSid, reduceMotion, updateSearchState]);
+  }, [
+    manifestState,
+    sessionSid,
+    contextKey,
+    effectivePageSize,
+    pageState,
+    reduceMotion,
+    updateSearchState,
+    handleNotFoundTermination,
+  ]);
+
+  const markSnapshotStale = useCallback(
+    (manifestId: string, pageSize: number) => {
+      pageReqSeqRef.current += 1;
+      groupReqSeqRef.current += 1;
+      drillReqSeqRef.current += 1;
+      const stalePageState: ReportTabPageState = {
+        page: 1,
+        pages: 1,
+        pageSize,
+        currentId: null,
+        rows: [],
+        staleSnapshot: true,
+      };
+      const nextSearchState: ReportSearchState = searchStateRef.current.outputsEnabled
+        ? { ...searchStateRef.current, outputsEnabled: false }
+        : searchStateRef.current;
+      searchStateRef.current = nextSearchState;
+      setSearchState(nextSearchState);
+      setPageState(stalePageState);
+      setGroupResponse(null);
+      drillByGroupKeyRef.current = {};
+      setDrillByGroupKey({});
+      setLoadingGroup(false);
+      setLoadingDrillKey(null);
+      reportTabsStore.updateTabState(contextKey, manifestId, {
+        searchState: nextSearchState,
+        pageState: stalePageState,
+        groupResponse: undefined,
+        drillByGroupKey: undefined,
+      });
+    },
+    [contextKey],
+  );
+
+  const executePageRequest = useCallback(
+    (
+      manifest: ReportManifest,
+      snapshotId: string,
+      req: { readonly page_size: number; readonly page?: number; readonly around?: string },
+    ) => {
+      const loadSeq = manifestLoadSeqRef.current;
+      const reqSeq = ++pageReqSeqRef.current;
+      const expectedSnapshotId = snapshotId;
+      setPaging(true);
+
+      const body =
+        req.around !== undefined
+          ? { page_size: req.page_size, around: req.around }
+          : { page_size: req.page_size, page: req.page ?? 1 };
+
+      void reportsApi
+        .page(snapshotId, body)
+        .then((res) => {
+          if (
+            !mountedRef.current ||
+            loadSeq !== manifestLoadSeqRef.current ||
+            pageReqSeqRef.current !== reqSeq ||
+            searchStateRef.current.result?.snapshot_id !== expectedSnapshotId
+          ) {
+            return;
+          }
+          updateSearchState((prev) => advanceEpochMonotonic(prev, res.permissionEpoch));
+          const nextPageState: ReportTabPageState = {
+            page: res.data.page,
+            pages: res.data.pages,
+            pageSize: res.data.page_size,
+            currentId: res.data.current_id,
+            rows: res.data.rows,
+            staleSnapshot: false,
+          };
+          setPageState(nextPageState);
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            pageState: nextPageState,
+            searchState: searchStateRef.current,
+          });
+        })
+        .catch((err) => {
+          if (
+            !mountedRef.current ||
+            loadSeq !== manifestLoadSeqRef.current ||
+            pageReqSeqRef.current !== reqSeq ||
+            searchStateRef.current.result?.snapshot_id !== expectedSnapshotId
+          ) {
+            return;
+          }
+          if (handleNotFoundTermination(err, manifest.id)) {
+            setManifestState(mapManifestError(err));
+            return;
+          }
+          if (
+            err instanceof ApiClientError &&
+            (err.status === 409 || err.code === 'STALE_SNAPSHOT')
+          ) {
+            markSnapshotStale(manifest.id, req.page_size);
+          }
+        })
+        .finally(() => {
+          if (
+            mountedRef.current &&
+            loadSeq === manifestLoadSeqRef.current &&
+            pageReqSeqRef.current === reqSeq
+          ) {
+            setPaging(false);
+          }
+        });
+    },
+    [contextKey, updateSearchState, handleNotFoundTermination, markSnapshotStale],
+  );
+
+  const handleSelectGridRow = useCallback(
+    (rowId: string) => {
+      if (manifestState.kind !== 'ready' || !pageState) {
+        return;
+      }
+      const nextPageState: ReportTabPageState = {
+        ...pageState,
+        currentId: rowId,
+      };
+      setPageState(nextPageState);
+      reportTabsStore.updateTabState(contextKey, manifestState.manifest.id, {
+        pageState: nextPageState,
+      });
+    },
+    [manifestState, pageState, contextKey],
+  );
+
+  const handlePageChange = useCallback(
+    (nextPage: number) => {
+      if (manifestState.kind !== 'ready' || paging) {
+        return;
+      }
+      const result = searchStateRef.current.result;
+      if (!result || isSnapshotExpired(result) || pageState?.staleSnapshot) {
+        return;
+      }
+      executePageRequest(manifestState.manifest, result.snapshot_id, {
+        page_size: effectivePageSize,
+        page: nextPage,
+      });
+    },
+    [manifestState, paging, pageState?.staleSnapshot, effectivePageSize, executePageRequest],
+  );
+
+  const handlePatchPreferences = useCallback(
+    (patch: ReportGridPreferencesPatchRequest) => {
+      if (manifestState.kind !== 'ready' || prefsBusy) {
+        return;
+      }
+      const manifest = manifestState.manifest;
+      const loadSeq = manifestLoadSeqRef.current;
+      setPrefsBusy(true);
+      setPrefsError(null);
+
+      void reportsApi
+        .patchPreferences(manifest.id, patch)
+        .then((res) => {
+          if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
+            return;
+          }
+          updateSearchState((prev) => advanceEpochMonotonic(prev, res.permissionEpoch));
+          setPreferences(res.data);
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            preferences: res.data,
+          });
+
+          const result = searchStateRef.current.result;
+          if (
+            'page_size' in patch &&
+            result &&
+            result.total_rows > 0 &&
+            !isSnapshotExpired(result) &&
+            !pageState?.staleSnapshot
+          ) {
+            const nextPageSize = res.data.features.page_size
+              ? res.data.effective.page_size
+              : manifest.grid.page_size;
+            if (pageState?.currentId) {
+              executePageRequest(manifest, result.snapshot_id, {
+                page_size: nextPageSize,
+                around: pageState.currentId,
+              });
+            } else {
+              executePageRequest(manifest, result.snapshot_id, {
+                page_size: nextPageSize,
+                page: 1,
+              });
+            }
+          }
+        })
+        .catch((err) => {
+          if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
+            return;
+          }
+          if (handleNotFoundTermination(err, manifest.id)) {
+            setManifestState(mapManifestError(err));
+            return;
+          }
+          const mapped = mapAuthError(err);
+          setPrefsError(mapped.message);
+        })
+        .finally(() => {
+          if (mountedRef.current && loadSeq === manifestLoadSeqRef.current) {
+            setPrefsBusy(false);
+          }
+        });
+    },
+    [
+      manifestState,
+      prefsBusy,
+      contextKey,
+      pageState,
+      updateSearchState,
+      executePageRequest,
+      handleNotFoundTermination,
+    ],
+  );
+
+  const handleToggleDimension = useCallback(
+    (dim: string) => {
+      if (manifestState.kind !== 'ready') {
+        return;
+      }
+      groupReqSeqRef.current += 1;
+      drillReqSeqRef.current += 1;
+      const nextDims = groupDimensions.includes(dim)
+        ? groupDimensions.filter((d) => d !== dim)
+        : groupDimensions.length < MAX_GROUP_DIMENSIONS
+          ? [...groupDimensions, dim]
+          : groupDimensions;
+
+      setGroupDimensions(nextDims);
+      setGroupResponse(null);
+      drillByGroupKeyRef.current = {};
+      setDrillByGroupKey({});
+      setLoadingGroup(false);
+      setLoadingDrillKey(null);
+      setGroupError(null);
+      reportTabsStore.updateTabState(contextKey, manifestState.manifest.id, {
+        groupDimensions: nextDims,
+        groupResponse: undefined,
+        drillByGroupKey: undefined,
+      });
+    },
+    [manifestState, groupDimensions, contextKey],
+  );
+
+  const handleApplyGroup = useCallback(
+    (page = 1) => {
+      if (manifestState.kind !== 'ready' || loadingGroup || groupDimensions.length === 0) {
+        return;
+      }
+      const manifest = manifestState.manifest;
+      const result = searchStateRef.current.result;
+      if (!result || isSnapshotExpired(result) || pageState?.staleSnapshot) {
+        return;
+      }
+
+      const loadSeq = manifestLoadSeqRef.current;
+      const reqSeq = ++groupReqSeqRef.current;
+      drillReqSeqRef.current += 1;
+      const expectedSnapshotId = result.snapshot_id;
+      const submittedDimensions = groupDimensions;
+      setLoadingGroup(true);
+      setLoadingDrillKey(null);
+      setGroupError(null);
+
+      void reportsApi
+        .group(result.snapshot_id, {
+          dimensions: submittedDimensions,
+          page_size: effectivePageSize,
+          page,
+        })
+        .then((res) => {
+          if (
+            !mountedRef.current ||
+            loadSeq !== manifestLoadSeqRef.current ||
+            groupReqSeqRef.current !== reqSeq ||
+            searchStateRef.current.result?.snapshot_id !== expectedSnapshotId
+          ) {
+            return;
+          }
+          updateSearchState((prev) => advanceEpochMonotonic(prev, res.permissionEpoch));
+          setGroupResponse(res.data);
+          drillByGroupKeyRef.current = {};
+          setDrillByGroupKey({});
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            groupResponse: res.data,
+            drillByGroupKey: undefined,
+            searchState: searchStateRef.current,
+          });
+        })
+        .catch((err) => {
+          if (
+            !mountedRef.current ||
+            loadSeq !== manifestLoadSeqRef.current ||
+            groupReqSeqRef.current !== reqSeq ||
+            searchStateRef.current.result?.snapshot_id !== expectedSnapshotId
+          ) {
+            return;
+          }
+          if (handleNotFoundTermination(err, manifest.id)) {
+            setManifestState(mapManifestError(err));
+            return;
+          }
+          if (
+            err instanceof ApiClientError &&
+            (err.status === 409 || err.code === 'STALE_SNAPSHOT')
+          ) {
+            markSnapshotStale(manifest.id, effectivePageSize);
+            return;
+          }
+          const code = err instanceof ApiClientError ? err.code : 'INTERNAL_ERROR';
+          const requestId = err instanceof ApiClientError ? err.requestId : undefined;
+          setGroupError({
+            code,
+            message: REPORT_COPY.FAILURE,
+            requestId,
+          });
+        })
+        .finally(() => {
+          if (
+            mountedRef.current &&
+            loadSeq === manifestLoadSeqRef.current &&
+            groupReqSeqRef.current === reqSeq
+          ) {
+            setLoadingGroup(false);
+          }
+        });
+    },
+    [
+      manifestState,
+      loadingGroup,
+      groupDimensions,
+      pageState?.staleSnapshot,
+      effectivePageSize,
+      contextKey,
+      updateSearchState,
+      handleNotFoundTermination,
+      markSnapshotStale,
+    ],
+  );
+
+  const handleDrillGroupPage = useCallback(
+    (groupKey: string, page: number) => {
+      if (manifestState.kind !== 'ready' || loadingDrillKey !== null) {
+        return;
+      }
+      const manifest = manifestState.manifest;
+      const result = searchStateRef.current.result;
+      if (!result || isSnapshotExpired(result) || pageState?.staleSnapshot) {
+        return;
+      }
+
+      const loadSeq = manifestLoadSeqRef.current;
+      const reqSeq = ++drillReqSeqRef.current;
+      const expectedSnapshotId = result.snapshot_id;
+      setLoadingDrillKey(groupKey);
+      setGroupError(null);
+
+      void reportsApi
+        .drill(result.snapshot_id, {
+          group_key: groupKey,
+          page_size: effectivePageSize,
+          page,
+        })
+        .then((res) => {
+          if (
+            !mountedRef.current ||
+            loadSeq !== manifestLoadSeqRef.current ||
+            drillReqSeqRef.current !== reqSeq ||
+            searchStateRef.current.result?.snapshot_id !== expectedSnapshotId
+          ) {
+            return;
+          }
+          updateSearchState((prev) => advanceEpochMonotonic(prev, res.permissionEpoch));
+          const nextEntry: ReportTabDrillState = {
+            snapshotId: res.data.snapshot_id,
+            page: res.data.page,
+            pages: res.data.pages,
+            rows: res.data.rows,
+          };
+          const nextMap = { ...drillByGroupKeyRef.current, [groupKey]: nextEntry };
+          drillByGroupKeyRef.current = nextMap;
+          setDrillByGroupKey(nextMap);
+          reportTabsStore.updateTabState(contextKey, manifest.id, {
+            drillByGroupKey: nextMap,
+            searchState: searchStateRef.current,
+          });
+        })
+        .catch((err) => {
+          if (
+            !mountedRef.current ||
+            loadSeq !== manifestLoadSeqRef.current ||
+            drillReqSeqRef.current !== reqSeq ||
+            searchStateRef.current.result?.snapshot_id !== expectedSnapshotId
+          ) {
+            return;
+          }
+          if (handleNotFoundTermination(err, manifest.id)) {
+            setManifestState(mapManifestError(err));
+            return;
+          }
+          if (
+            err instanceof ApiClientError &&
+            (err.status === 409 || err.code === 'STALE_SNAPSHOT')
+          ) {
+            markSnapshotStale(manifest.id, effectivePageSize);
+            return;
+          }
+          const code = err instanceof ApiClientError ? err.code : 'INTERNAL_ERROR';
+          const requestId = err instanceof ApiClientError ? err.requestId : undefined;
+          setGroupError({
+            code,
+            message: REPORT_COPY.FAILURE,
+            requestId,
+          });
+        })
+        .finally(() => {
+          if (
+            mountedRef.current &&
+            loadSeq === manifestLoadSeqRef.current &&
+            drillReqSeqRef.current === reqSeq
+          ) {
+            setLoadingDrillKey(null);
+          }
+        });
+    },
+    [
+      manifestState,
+      loadingDrillKey,
+      pageState?.staleSnapshot,
+      effectivePageSize,
+      contextKey,
+      updateSearchState,
+      handleNotFoundTermination,
+      markSnapshotStale,
+    ],
+  );
 
   useEffect(() => {
     const result = searchState.result;
@@ -533,6 +1299,13 @@ export default function ReportDetailScreen() {
       const remainingMs = expiresAtMs - Date.now();
       if (remainingMs <= 0) {
         updateSearchState((prev) => (prev.result === result ? expireSearchSnapshot(prev) : prev));
+        pageReqSeqRef.current += 1;
+        groupReqSeqRef.current += 1;
+        drillReqSeqRef.current += 1;
+        setPageState(null);
+        setGroupResponse(null);
+        drillByGroupKeyRef.current = {};
+        setDrillByGroupKey({});
         return;
       }
       timerId = setTimeout(
@@ -559,6 +1332,13 @@ export default function ReportDetailScreen() {
         updateSearchState((prev) =>
           isSnapshotExpired(prev.result) ? expireSearchSnapshot(prev) : prev,
         );
+        pageReqSeqRef.current += 1;
+        groupReqSeqRef.current += 1;
+        drillReqSeqRef.current += 1;
+        setPageState(null);
+        setGroupResponse(null);
+        drillByGroupKeyRef.current = {};
+        setDrillByGroupKey({});
       }
     });
     return () => {
@@ -570,12 +1350,22 @@ export default function ReportDetailScreen() {
     setOutputNotice(REPORT_COPY.OUTPUT_PENDING_NOTICE);
   }, []);
 
-  const visibleColumns = useMemo(() => {
-    if (manifestState.kind !== 'ready') {
-      return [];
-    }
-    return manifestState.manifest.columns.filter((col) => col.visible !== false);
-  }, [manifestState]);
+  const handleSwitchViewMode = useCallback(
+    (nextMode: 'grid' | 'group') => {
+      if (manifestState.kind !== 'ready') {
+        return;
+      }
+      if (nextMode === 'group' && manifestState.manifest.group_by.length === 0) {
+        return;
+      }
+      void triggerHaptic('selectionTick');
+      setViewMode(nextMode);
+      reportTabsStore.updateTabState(contextKey, manifestState.manifest.id, {
+        viewMode: nextMode,
+      });
+    },
+    [manifestState, contextKey],
+  );
 
   if (auth.status === 'loading') {
     return <SkeletonGate loading={true} variant="form" testID="report-detail-skeleton" />;
@@ -731,13 +1521,34 @@ export default function ReportDetailScreen() {
   }
 
   const manifest = manifestState.manifest;
-  const displaySearchState = isSnapshotExpired(searchState.result)
+  const resolvedPrefs = activePreferences ?? buildDefaultPreferences(manifest);
+  const isStaleSnapshot = Boolean(pageState?.staleSnapshot);
+  const baseDisplaySearchState = isSnapshotExpired(searchState.result)
     ? expireSearchSnapshot(searchState)
     : searchState;
-  const rows: readonly ReportResultRow[] =
-    displaySearchState.result && displaySearchState.result.total_rows > 0
-      ? displaySearchState.result.rows
-      : [];
+  const displaySearchState =
+    isStaleSnapshot && baseDisplaySearchState.outputsEnabled
+      ? { ...baseDisplaySearchState, outputsEnabled: false }
+      : baseDisplaySearchState;
+  const hasRowsResult =
+    displaySearchState.result !== null &&
+    displaySearchState.result.total_rows > 0 &&
+    !isStaleSnapshot;
+
+  const activeRows: readonly ReportResultRow[] = hasRowsResult
+    ? (pageState?.rows ?? displaySearchState.result?.rows ?? [])
+    : [];
+  const activePage = pageState?.page ?? 1;
+  const activePages =
+    pageState?.pages ??
+    Math.max(
+      1,
+      Math.ceil(
+        (displaySearchState.result?.total_rows ?? 0) /
+          (displaySearchState.result?.page_size || effectivePageSize),
+      ),
+    );
+  const groupDisabled = manifest.group_by.length === 0;
 
   const listHeader = (
     <View style={{ gap: tokens.spacing.base, marginBottom: tokens.spacing.sm }}>
@@ -749,6 +1560,13 @@ export default function ReportDetailScreen() {
           message="Mock reports mode is active. Showing local sample data."
         />
       ) : null}
+
+      <ReportOpenTabsBar
+        tabs={workspace.tabs}
+        activeReportId={reportId}
+        onSelectTab={handleSelectOpenTab}
+        onCloseTab={handleCloseOpenTab}
+      />
 
       <ReportFilterRows
         parameters={manifest.parameters}
@@ -768,14 +1586,137 @@ export default function ReportDetailScreen() {
         onPress={handleSearch}
       />
 
+      <ReportGridPreferencesPanel
+        manifest={manifest}
+        preferences={resolvedPrefs}
+        open={prefsPanelOpen}
+        busy={prefsBusy}
+        error={prefsError}
+        onToggleOpen={() => setPrefsPanelOpen((prev) => !prev)}
+        onPatchPreferences={handlePatchPreferences}
+      />
+
       <ReportResultsHeaderSection
         manifest={manifest}
         searchState={displaySearchState}
         outputNotice={outputNotice}
+        staleSnapshot={isStaleSnapshot}
+        hideSummaryCards={viewMode === 'group' && groupResponse !== null}
+        onRefreshSearch={handleSearch}
         onPressOutput={handlePressOutput}
       />
+
+      {hasRowsResult ? (
+        <View style={[styles.viewSwitchRow, { gap: tokens.spacing.sm }]}>
+          <Pressable
+            testID="report-view-mode-grid"
+            accessibilityRole="button"
+            accessibilityLabel="Grid view"
+            accessibilityState={{ selected: viewMode === 'grid' }}
+            onPress={() => handleSwitchViewMode('grid')}
+            style={{
+              flex: 1,
+              minHeight: platformAdapter.minTouchTarget,
+              borderRadius: tokens.radius.pill,
+              borderWidth: tokens.layout.borderWidth,
+              borderColor: viewMode === 'grid' ? palette.accent : palette.border,
+              backgroundColor: viewMode === 'grid' ? palette.surfaceRaised : palette.surface,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: tokens.spacing.xs,
+            }}
+          >
+            <Table
+              size={tokens.layout.iconSizeSm}
+              color={viewMode === 'grid' ? palette.accent : palette.textMuted}
+            />
+            <Text
+              style={{
+                color: viewMode === 'grid' ? palette.accent : palette.text,
+                fontSize: tokens.typography.caption.fontSize,
+                lineHeight: tokens.typography.caption.lineHeight,
+                fontWeight: tokens.typography.bodyStrong.fontWeight,
+              }}
+            >
+              Grid
+            </Text>
+          </Pressable>
+
+          <Pressable
+            testID="report-view-mode-group"
+            accessibilityRole="button"
+            accessibilityLabel={
+              groupDisabled ? 'Group view unavailable for this report' : 'Group view'
+            }
+            accessibilityState={{ selected: viewMode === 'group', disabled: groupDisabled }}
+            disabled={groupDisabled}
+            onPress={() => handleSwitchViewMode('group')}
+            style={{
+              flex: 1,
+              minHeight: platformAdapter.minTouchTarget,
+              borderRadius: tokens.radius.pill,
+              borderWidth: tokens.layout.borderWidth,
+              borderColor: viewMode === 'group' ? palette.accent : palette.border,
+              backgroundColor: viewMode === 'group' ? palette.surfaceRaised : palette.surface,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: tokens.spacing.xs,
+              opacity: groupDisabled ? DISABLED_OPACITY : 1,
+            }}
+          >
+            <FolderTree
+              size={tokens.layout.iconSizeSm}
+              color={viewMode === 'group' ? palette.accent : palette.textMuted}
+            />
+            <Text
+              style={{
+                color: viewMode === 'group' ? palette.accent : palette.text,
+                fontSize: tokens.typography.caption.fontSize,
+                lineHeight: tokens.typography.caption.lineHeight,
+                fontWeight: tokens.typography.bodyStrong.fontWeight,
+              }}
+            >
+              Group
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
+
+  const listFooter = hasRowsResult ? (
+    viewMode === 'group' ? (
+      <ReportGroupTreeView
+        manifest={manifest}
+        dimensions={groupDimensions}
+        effectiveOrder={resolvedPrefs.effective.order}
+        effectiveVisibility={resolvedPrefs.effective.visibility}
+        groupResponse={groupResponse}
+        drillByGroupKey={drillByGroupKey}
+        loadingGroup={loadingGroup}
+        loadingDrillKey={loadingDrillKey}
+        groupError={groupError}
+        onToggleDimension={handleToggleDimension}
+        onApplyGroup={handleApplyGroup}
+        onDrillGroupPage={handleDrillGroupPage}
+      />
+    ) : (
+      <ReportGridView
+        manifest={manifest}
+        rows={activeRows}
+        preferences={resolvedPrefs}
+        currentId={pageState?.currentId ?? null}
+        page={activePage}
+        pages={activePages}
+        totalRows={displaySearchState.result?.total_rows ?? activeRows.length}
+        paging={paging}
+        onSelectRow={handleSelectGridRow}
+        onPageChange={handlePageChange}
+      />
+    )
+  ) : undefined;
 
   return (
     <SafeAreaView
@@ -786,7 +1727,7 @@ export default function ReportDetailScreen() {
       <FlatList
         ref={resultsListRef}
         testID="report-results-list"
-        data={rows}
+        data={[] as readonly ReportResultRow[]}
         keyExtractor={(item, index) => item.id || String(index)}
         keyboardDismissMode={platformAdapter.keyboardDismissMode}
         keyboardShouldPersistTaps="handled"
@@ -796,9 +1737,8 @@ export default function ReportDetailScreen() {
           gap: tokens.spacing.sm,
         }}
         ListHeaderComponent={listHeader}
-        renderItem={({ item }) => (
-          <ReportResultRowCard row={item} visibleColumns={visibleColumns} />
-        )}
+        ListFooterComponent={listFooter}
+        renderItem={() => null}
       />
     </SafeAreaView>
   );
@@ -809,6 +1749,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  viewSwitchRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },

@@ -1,21 +1,31 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ChevronRight, FileBarChart2 } from 'lucide-react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { ChevronRight, FileBarChart2, Star } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { brand } from '@isolutions/design-tokens';
 
 import { useAuth } from '@/auth/AuthContext';
 import { ApiClientError, createRequestId } from '@/auth/apiClient';
 import { mapAuthError } from '@/auth/sessionManager';
+import { ReportOpenTabsBar } from '@/components/ReportOpenTabsBar';
 import { SkeletonGate } from '@/components/SkeletonGate';
 import { StateBanner } from '@/components/StateBanner';
 import { useOrgContext } from '@/context';
 import {
+  buildWorkspaceContextKey,
   getReportsTransportMode,
   reportsApi,
+  reportTabsStore,
   type ReportCatalogueGroup,
-  type ReportCatalogueItem,
+  type ReportShortcutItem,
 } from '@/reports';
 import { triggerHaptic } from '@/theme/haptics';
 import { getPlatformAdapter } from '@/theme/platform';
@@ -30,12 +40,29 @@ type CatalogueLoadState =
       readonly message: string;
       readonly supportCode: string;
     }
-  | { readonly kind: 'ready'; readonly groups: readonly ReportCatalogueGroup[] };
+  | {
+      readonly kind: 'ready';
+      readonly groups: readonly ReportCatalogueGroup[];
+      readonly favourites: readonly ReportShortcutItem[];
+      readonly recents: readonly ReportShortcutItem[];
+    };
+
+type SectionKind = 'favourites' | 'recents' | 'group';
+
+interface SectionRowItem {
+  readonly key: string;
+  readonly sectionKind: SectionKind;
+  readonly id: string;
+  readonly name: string;
+  readonly version: number;
+  readonly group_id: string;
+}
 
 interface ReportSection {
   readonly id: string;
+  readonly kind: SectionKind;
   readonly title: string;
-  readonly data: readonly ReportCatalogueItem[];
+  readonly data: readonly SectionRowItem[];
 }
 
 function mapCatalogueError(err: unknown): Extract<CatalogueLoadState, { kind: 'error' }> {
@@ -68,8 +95,11 @@ export default function ReportsTabScreen() {
   const isMockMode = getReportsTransportMode() === 'mock';
   const [loadState, setLoadState] = useState<CatalogueLoadState>({ kind: 'loading' });
   const [reloadTick, setReloadTick] = useState(0);
+  const [pendingStarIds, setPendingStarIds] = useState<Readonly<Record<string, boolean>>>({});
+  const pendingStarIdsRef = useRef<Set<string>>(new Set());
   const requestSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const hasFocusedWhileReadyRef = useRef(false);
 
   const selectionKey = orgContext.selection
     ? [
@@ -80,13 +110,24 @@ export default function ReportsTabScreen() {
       ].join('|')
     : 'none';
 
+  const contextKey = buildWorkspaceContextKey(auth.session?.sid, orgContext.selection);
+  const getWorkspaceSnapshot = useCallback(
+    () => reportTabsStore.getWorkspace(contextKey),
+    [contextKey],
+  );
+  const workspace = useSyncExternalStore(
+    reportTabsStore.subscribe,
+    getWorkspaceSnapshot,
+    getWorkspaceSnapshot,
+  );
+
   const canLoadCatalogue =
     auth.status === 'authenticated' && (!orgContext.managed || orgContext.status === 'selected');
 
-  const fetchKey = `${canLoadCatalogue}:${selectionKey}:${reloadTick}`;
-  const [prevFetchKey, setPrevFetchKey] = useState(fetchKey);
-  if (fetchKey !== prevFetchKey) {
-    setPrevFetchKey(fetchKey);
+  const contextScopeKey = `${canLoadCatalogue}:${selectionKey}`;
+  const [prevScopeKey, setPrevScopeKey] = useState(contextScopeKey);
+  if (contextScopeKey !== prevScopeKey) {
+    setPrevScopeKey(contextScopeKey);
     if (canLoadCatalogue && loadState.kind !== 'loading') {
       setLoadState({ kind: 'loading' });
     }
@@ -113,11 +154,21 @@ export default function ReportsTabScreen() {
           return;
         }
         const nonEmptyGroups = res.data.groups.filter((g) => g.reports.length > 0);
-        if (nonEmptyGroups.length === 0) {
+        const favourites = res.data.favourites ?? [];
+        const recents = res.data.recents ?? [];
+        const visibleIds = nonEmptyGroups.flatMap((g) => g.reports.map((r) => r.id));
+        reportTabsStore.reconcileWithVisibleReportIds(contextKey, visibleIds);
+
+        if (nonEmptyGroups.length === 0 && favourites.length === 0 && recents.length === 0) {
           setLoadState({ kind: 'empty' });
           return;
         }
-        setLoadState({ kind: 'ready', groups: nonEmptyGroups });
+        setLoadState({
+          kind: 'ready',
+          groups: nonEmptyGroups,
+          favourites,
+          recents,
+        });
       })
       .catch((err) => {
         if (!mountedRef.current || seq !== requestSeqRef.current) {
@@ -125,22 +176,192 @@ export default function ReportsTabScreen() {
         }
         setLoadState(mapCatalogueError(err));
       });
-  }, [canLoadCatalogue, selectionKey, reloadTick]);
+  }, [canLoadCatalogue, selectionKey, contextKey, reloadTick]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!canLoadCatalogue) {
+        hasFocusedWhileReadyRef.current = false;
+        return;
+      }
+      if (!hasFocusedWhileReadyRef.current) {
+        hasFocusedWhileReadyRef.current = true;
+        return;
+      }
+      setReloadTick((prev) => prev + 1);
+    }, [canLoadCatalogue]),
+  );
 
   const handleReload = useCallback(() => {
     void triggerHaptic('primaryTap');
+    if (loadState.kind !== 'ready') {
+      setLoadState({ kind: 'loading' });
+    }
     setReloadTick((prev) => prev + 1);
-  }, []);
+  }, [loadState.kind]);
+
+  const handleOpenReport = useCallback(
+    (item: SectionRowItem) => {
+      void triggerHaptic('selectionTick');
+      reportTabsStore.openTab(contextKey, {
+        id: item.id,
+        name: item.name,
+        group_id: item.group_id,
+      });
+      void reportsApi.recordOpened(item.id).catch((err) => {
+        if (err instanceof ApiClientError && err.code === 'NOT_FOUND') {
+          reportTabsStore.closeReport(contextKey, item.id);
+          if (mountedRef.current) {
+            setReloadTick((prev) => prev + 1);
+          }
+        }
+      });
+      router.push(`/reports/${encodeURIComponent(item.id)}`);
+    },
+    [contextKey, router],
+  );
+
+  const handleSelectOpenTab = useCallback(
+    (reportId: string) => {
+      reportTabsStore.setActiveTab(contextKey, reportId);
+      router.push(`/reports/${encodeURIComponent(reportId)}`);
+    },
+    [contextKey, router],
+  );
+
+  const handleCloseOpenTab = useCallback(
+    (reportId: string) => {
+      reportTabsStore.closeTabAndClearData(contextKey, reportId);
+    },
+    [contextKey],
+  );
+
+  const favouriteIdSet = useMemo(() => {
+    if (loadState.kind !== 'ready') {
+      return new Set<string>();
+    }
+    return new Set(loadState.favourites.map((f) => f.id));
+  }, [loadState]);
+
+  const handleToggleFavourite = useCallback(
+    (item: SectionRowItem) => {
+      if (pendingStarIdsRef.current.has(item.id)) {
+        return;
+      }
+      const currentlyStarred = favouriteIdSet.has(item.id);
+      pendingStarIdsRef.current.add(item.id);
+      setPendingStarIds((prev) => ({ ...prev, [item.id]: true }));
+      void triggerHaptic('selectionTick');
+
+      const op = currentlyStarred
+        ? reportsApi.unstarFavourite(item.id)
+        : reportsApi.starFavourite(item.id);
+
+      void op
+        .then(() => {
+          if (!mountedRef.current) {
+            return;
+          }
+          setLoadState((prev) => {
+            if (prev.kind !== 'ready') {
+              return prev;
+            }
+            const nextFavourites = currentlyStarred
+              ? prev.favourites.filter((f) => f.id !== item.id)
+              : prev.favourites.some((f) => f.id === item.id)
+                ? prev.favourites
+                : [
+                    ...prev.favourites,
+                    {
+                      id: item.id,
+                      name: item.name,
+                      version: item.version,
+                      group_id: item.group_id,
+                    },
+                  ];
+            return {
+              ...prev,
+              favourites: nextFavourites,
+            };
+          });
+        })
+        .catch((err) => {
+          if (!mountedRef.current) {
+            return;
+          }
+          if (err instanceof ApiClientError && err.code === 'NOT_FOUND') {
+            reportTabsStore.closeReport(contextKey, item.id);
+            setReloadTick((prev) => prev + 1);
+          }
+        })
+        .finally(() => {
+          pendingStarIdsRef.current.delete(item.id);
+          if (mountedRef.current) {
+            setPendingStarIds((prev) => {
+              if (!prev[item.id]) {
+                return prev;
+              }
+              const next = { ...prev };
+              delete next[item.id];
+              return next;
+            });
+          }
+        });
+    },
+    [favouriteIdSet, contextKey],
+  );
 
   const sections: readonly ReportSection[] = useMemo(() => {
     if (loadState.kind !== 'ready') {
       return [];
     }
-    return loadState.groups.map((group) => ({
-      id: group.id,
-      title: group.name,
-      data: group.reports,
-    }));
+    const list: ReportSection[] = [];
+    if (loadState.favourites.length > 0) {
+      list.push({
+        id: '__favourites__',
+        kind: 'favourites',
+        title: 'Favourites',
+        data: loadState.favourites.map((fav) => ({
+          key: `fav:${fav.id}`,
+          sectionKind: 'favourites',
+          id: fav.id,
+          name: fav.name,
+          version: fav.version,
+          group_id: fav.group_id,
+        })),
+      });
+    }
+    if (loadState.recents.length > 0) {
+      list.push({
+        id: '__recents__',
+        kind: 'recents',
+        title: 'Recents',
+        data: loadState.recents.map((rec) => ({
+          key: `rec:${rec.id}`,
+          sectionKind: 'recents',
+          id: rec.id,
+          name: rec.name,
+          version: rec.version,
+          group_id: rec.group_id,
+        })),
+      });
+    }
+    for (const group of loadState.groups) {
+      list.push({
+        id: group.id,
+        kind: 'group',
+        title: group.name,
+        data: group.reports.map((rep) => ({
+          key: `grp:${group.id}:${rep.id}`,
+          sectionKind: 'group',
+          id: rep.id,
+          name: rep.name,
+          version: rep.version,
+          group_id: group.id,
+        })),
+      });
+    }
+    return list;
   }, [loadState]);
 
   if (loadState.kind === 'loading') {
@@ -152,8 +373,9 @@ export default function ReportsTabScreen() {
       <SectionList
         testID="reports-list"
         sections={sections}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => item.key}
         stickySectionHeadersEnabled={false}
+        initialNumToRender={50}
         keyboardDismissMode={platformAdapter.keyboardDismissMode}
         contentContainerStyle={{
           padding: tokens.spacing.lg,
@@ -200,6 +422,12 @@ export default function ReportsTabScreen() {
                 message="Mock reports mode is active. Showing local sample data."
               />
             ) : null}
+            <ReportOpenTabsBar
+              tabs={workspace.tabs}
+              activeReportId={workspace.activeReportId}
+              onSelectTab={handleSelectOpenTab}
+              onCloseTab={handleCloseOpenTab}
+            />
           </View>
         }
         ListEmptyComponent={
@@ -224,73 +452,129 @@ export default function ReportsTabScreen() {
             />
           )
         }
-        renderSectionHeader={({ section }) => (
-          <View style={{ marginTop: tokens.spacing.md, marginBottom: tokens.spacing.xs }}>
-            <Text
-              accessibilityRole="header"
-              style={{
-                color: palette.textMuted,
-                fontSize: tokens.typography.caption.fontSize,
-                lineHeight: tokens.typography.caption.lineHeight,
-                fontWeight: tokens.typography.bodyStrong.fontWeight,
-              }}
-            >
-              {section.title}
-            </Text>
-          </View>
-        )}
-        renderItem={({ item }) => (
-          <Pressable
-            testID={`report-item-${item.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={item.name}
-            onPress={() => {
-              void triggerHaptic('selectionTick');
-              router.push(`/reports/${encodeURIComponent(item.id)}`);
-            }}
-            style={({ pressed }) => ({
-              minHeight: platformAdapter.minTouchTarget,
-              backgroundColor: pressed ? palette.surfaceRaised : palette.surface,
-              borderColor: pressed ? palette.accent : palette.border,
-              borderWidth: tokens.layout.borderWidth,
-              borderRadius: tokens.radius.lg,
-              paddingHorizontal: tokens.spacing.base,
-              paddingVertical: tokens.spacing.md,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: tokens.spacing.md,
-              elevation: Math.min(tokens.elevation[1].elevation, platformAdapter.maxElevation),
-            })}
-          >
+        renderSectionHeader={({ section }) => {
+          const sectionTestId =
+            section.kind === 'favourites'
+              ? 'reports-favourites-section'
+              : section.kind === 'recents'
+                ? 'reports-recents-section'
+                : undefined;
+
+          return (
             <View
-              style={{
-                width: platformAdapter.minTouchTarget,
-                height: platformAdapter.minTouchTarget,
-                borderRadius: tokens.radius.md,
-                backgroundColor: palette.surfaceRaised,
-                borderColor: palette.border,
-                borderWidth: tokens.layout.borderWidth,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              testID={sectionTestId}
+              style={{ marginTop: tokens.spacing.md, marginBottom: tokens.spacing.xs }}
             >
-              <FileBarChart2 size={tokens.layout.iconSizeMd} color={palette.accent} />
-            </View>
-            <View style={styles.flex}>
               <Text
+                accessibilityRole="header"
                 style={{
-                  color: palette.text,
-                  fontSize: tokens.typography.bodyStrong.fontSize,
-                  lineHeight: tokens.typography.bodyStrong.lineHeight,
+                  color: palette.textMuted,
+                  fontSize: tokens.typography.caption.fontSize,
+                  lineHeight: tokens.typography.caption.lineHeight,
                   fontWeight: tokens.typography.bodyStrong.fontWeight,
                 }}
               >
-                {item.name}
+                {section.title}
               </Text>
             </View>
-            <ChevronRight size={tokens.layout.iconSizeMd} color={palette.textMuted} />
-          </Pressable>
-        )}
+          );
+        }}
+        renderItem={({ item }) => {
+          const rowTestId =
+            item.sectionKind === 'favourites'
+              ? `report-favourite-item-${item.id}`
+              : item.sectionKind === 'recents'
+                ? `report-recent-item-${item.id}`
+                : `report-item-${item.id}`;
+          const isStarred = favouriteIdSet.has(item.id);
+
+          return (
+            <View
+              style={{
+                minHeight: platformAdapter.minTouchTarget,
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                borderWidth: tokens.layout.borderWidth,
+                borderRadius: tokens.radius.lg,
+                flexDirection: 'row',
+                alignItems: 'center',
+                elevation: Math.min(tokens.elevation[1].elevation, platformAdapter.maxElevation),
+              }}
+            >
+              <Pressable
+                testID={rowTestId}
+                accessibilityRole="button"
+                accessibilityLabel={item.name}
+                onPress={() => handleOpenReport(item)}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: platformAdapter.minTouchTarget,
+                  backgroundColor: pressed ? palette.surfaceRaised : palette.surface,
+                  borderRadius: tokens.radius.lg,
+                  paddingHorizontal: tokens.spacing.base,
+                  paddingVertical: tokens.spacing.md,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: tokens.spacing.md,
+                })}
+              >
+                <View
+                  style={{
+                    width: platformAdapter.minTouchTarget,
+                    height: platformAdapter.minTouchTarget,
+                    borderRadius: tokens.radius.md,
+                    backgroundColor: palette.surfaceRaised,
+                    borderColor: palette.border,
+                    borderWidth: tokens.layout.borderWidth,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <FileBarChart2 size={tokens.layout.iconSizeMd} color={palette.accent} />
+                </View>
+                <View style={styles.flex}>
+                  <Text
+                    style={{
+                      color: palette.text,
+                      fontSize: tokens.typography.bodyStrong.fontSize,
+                      lineHeight: tokens.typography.bodyStrong.lineHeight,
+                      fontWeight: tokens.typography.bodyStrong.fontWeight,
+                    }}
+                  >
+                    {item.name}
+                  </Text>
+                </View>
+                <ChevronRight size={tokens.layout.iconSizeMd} color={palette.textMuted} />
+              </Pressable>
+
+              {item.sectionKind === 'group' ? (
+                <Pressable
+                  testID={`report-star-${item.id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={isStarred ? `Unstar ${item.name}` : `Star ${item.name}`}
+                  accessibilityState={{
+                    selected: isStarred,
+                    disabled: Boolean(pendingStarIds[item.id]),
+                  }}
+                  disabled={Boolean(pendingStarIds[item.id])}
+                  onPress={() => handleToggleFavourite(item)}
+                  style={{
+                    minWidth: platformAdapter.minTouchTarget,
+                    minHeight: platformAdapter.minTouchTarget,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingRight: tokens.spacing.sm,
+                  }}
+                >
+                  <Star
+                    size={tokens.layout.iconSizeMd}
+                    color={isStarred ? palette.warning : palette.textMuted}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        }}
       />
     </SafeAreaView>
   );

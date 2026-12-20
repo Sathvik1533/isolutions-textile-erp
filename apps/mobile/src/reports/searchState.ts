@@ -1,8 +1,11 @@
 import { sessionManager } from '../auth/sessionManager';
+import { DEFAULT_GRID_FEATURES } from './fixtures';
 import type {
   CustomDateRangeValue,
   ReportFilterValue,
   ReportFiltersMap,
+  ReportGridConfig,
+  ReportGridFeatures,
   ReportParameter,
   ReportSearchResponse,
 } from './types';
@@ -16,7 +19,21 @@ export const REPORT_COPY = {
     'Selected filters ke liye koi record nahi mila. Date range ya Company badalkar dobara Search karein.',
   OPTIONS_TRUNCATED: 'Showing first 500 options',
   OUTPUT_PENDING_NOTICE: 'Export will be enabled in a future update (T15).',
+  STALE_SNAPSHOT: 'Report snapshot is no longer current. Please Search again.',
 } as const;
+
+export function resolveGridFeatures(grid: ReportGridConfig): ReportGridFeatures {
+  if (!grid.features) {
+    return DEFAULT_GRID_FEATURES;
+  }
+  return {
+    resize: grid.features.resize ?? true,
+    reorder: grid.features.reorder ?? true,
+    hide_show: grid.features.hide_show ?? true,
+    freeze: grid.features.freeze ?? true,
+    page_size: grid.features.page_size ?? true,
+  };
+}
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
