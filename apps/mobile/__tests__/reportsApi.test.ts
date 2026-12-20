@@ -43,6 +43,9 @@ import { contextManager } from '../src/context';
 import { mockSecureStore, mockSecureStoreBacking } from '../jest.setup';
 import { makeFakeJwt } from './auth.test';
 
+// Opaque group key for lot 007, built at runtime (base64url of the JSON pairs) so no high-entropy literal sits in source.
+const LOT_007_GROUP_KEY = Buffer.from(JSON.stringify([['lot', '007']])).toString('base64url');
+
 function jsonResponse(
   status: number,
   body: unknown,
@@ -1788,7 +1791,7 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
         {
           endpoint: 'drill',
           invoke: () =>
-            reportsApi.drill(snapId, { group_key: 'W1sibG90IiwiMDA3Il1d', page_size: 10, page: 1 }),
+            reportsApi.drill(snapId, { group_key: LOT_007_GROUP_KEY, page_size: 10, page: 1 }),
         },
         { endpoint: 'preferences', invoke: () => reportsApi.getPreferences('stock_pieces') },
         { endpoint: 'favourite', invoke: () => reportsApi.starFavourite('stock_pieces') },
@@ -1948,7 +1951,7 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
         problemResponse(403, 'CONTEXT_REVOKED', 'Context changed', 'req-403-drill', false),
       );
       await expect(
-        reportsApi.drill('snap-1', { group_key: 'W1sibG90IiwiMDA3Il1d', page_size: 10, page: 1 }),
+        reportsApi.drill('snap-1', { group_key: LOT_007_GROUP_KEY, page_size: 10, page: 1 }),
       ).rejects.toMatchObject({
         status: 403,
         code: 'CONTEXT_REVOKED',

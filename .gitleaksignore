@@ -16,3 +16,8 @@ a9b5cdb94be3188353d051affd96cb875aaaa72c:services/ai-sync/tests/test_idempotency
 # idempotency_key. It is a test string, not a credential. The current file uses the shorter low-entropy "cx3-fixture";
 # this fingerprint only covers an early commit that cannot be rewritten without a force-push. No rule or directory is excluded.
 3bde88b1c120662407454fb9fb09ec4c37451be1:infra/backup/drill.py:generic-api-key:147
+# 20 Dec 2026 (Antigravity, MR1 PR 73): the synthetic report group key 'W1sibG90IiwiMDA3Il1d' (base64url of
+# [["lot","007"]]) in apps/mobile/__tests__/reportsApi.test.ts, flagged by generic-api-key in commit 236b0b4. It is an
+# opaque grouping id, not a credential. The test now builds the key at runtime; these fingerprints only cover history.
+236b0b45279d9f59084ec74df145a529a739c3a6:apps/mobile/__tests__/reportsApi.test.ts:generic-api-key:1541
+236b0b45279d9f59084ec74df145a529a739c3a6:apps/mobile/__tests__/reportsApi.test.ts:generic-api-key:1701
