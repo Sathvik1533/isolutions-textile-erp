@@ -13,6 +13,7 @@ MESSAGES = {
     "E_CHECKPOINT_MISMATCH": "The batch does not start at the stream's checkpoint.",
     "E_TOO_LARGE": "The batch is too large.",
     "E_ACK_CONFLICT": "The command was already acknowledged differently.",
+    "E_CONNECTOR_UPGRADE": "This connector version is not supported. Install the current connector.",
     "E_UNAVAILABLE": "Temporarily unavailable. Try again shortly.",
 }
 

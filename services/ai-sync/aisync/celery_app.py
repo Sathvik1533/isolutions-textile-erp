@@ -58,7 +58,13 @@ def make_celery(config: Config) -> Celery:
                 "task": "aisync.sync_due",
                 "schedule": float(config.sync_interval_seconds),
                 "options": {"expires": config.sync_interval_seconds},
-            }
+            },
+            # T14 slice 2: raise and clear site-scoped sync alerts on the same beat.
+            "aisync.alerts": {
+                "task": "aisync.alerts",
+                "schedule": float(config.sync_interval_seconds),
+                "options": {"expires": config.sync_interval_seconds},
+            },
         },
     )
     level = config.log_level

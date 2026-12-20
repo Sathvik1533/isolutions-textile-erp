@@ -1,6 +1,7 @@
 """HTTP routes for the connector (site credentials only, never user tokens): GET /ingest/v1/checkpoint,
 POST /ingest/v1/batches, GET /ingest/v1/commands and POST /ingest/v1/commands/{id}/ack (T14).
-Size is checked before anything else, and the site is authenticated before the body is parsed.
+Size is checked before anything else, and the site is authenticated before the body is parsed. An authenticated
+connector whose X-Connector-Version is not compatible is refused with 426 (T14 slice 2).
 """
 
 import uuid
@@ -24,10 +25,15 @@ class _Problem(Exception):
         self.status, self.code = status, code
 
 
-async def _site(config: Config, request: Request) -> ingest.Site:
+async def _site(config: Config, request: Request, *, heartbeat: bool = False) -> ingest.Site:
     site = await run_in_threadpool(ingest.authenticate, config.database_url, request.headers.get("Authorization"))
     if site is None:
         raise _Problem(401, "E_UNAUTHENTICATED")
+    version = request.headers.get(commands.VERSION_HEADER)
+    if heartbeat:
+        await run_in_threadpool(commands.heartbeat, config.database_url, site, version)
+    if not commands.compatible(version):
+        raise _Problem(426, "E_CONNECTOR_UPGRADE")
     return site
 
 
@@ -80,7 +86,7 @@ def register(app: FastAPI, config: Config) -> None:
 
     @app.get("/ingest/v1/commands", include_in_schema=False)
     async def get_commands(request: Request) -> Response:
-        site = await _site(config, request)
+        site = await _site(config, request, heartbeat=True)
         served = await run_in_threadpool(commands.pending, config.database_url, site)
         return JSONResponse({"commands": served}, headers=NO_STORE)
 

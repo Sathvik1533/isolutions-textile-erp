@@ -24,6 +24,11 @@ CONNECTOR_KINDS = ("ping", "source.verify")
 MAX_SERVED = 50
 MAX_RESULT_BYTES = 8 * 1024
 ONLINE_WINDOW_SECONDS = 90  # three 30-second polls
+VERSION_HEADER = "X-Connector-Version"
+# Oldest connector this cloud accepts. Raise it when the protocol changes; a new MAJOR is a protocol this cloud does
+# not know, so it is refused too (T14 slice 2).
+MIN_CONNECTOR_VERSION = (1, 0, 0)
+_SEMVER = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})", re.ASCII)
 
 
 class UnknownSite(Exception):
@@ -51,6 +56,19 @@ class AckIn(BaseModel):
         if value is not None and len(json.dumps(value).encode()) > MAX_RESULT_BYTES:
             raise ValueError("result is larger than 8 KiB")
         return value
+
+
+def compatible(version: str | None) -> bool:
+    match = _SEMVER.fullmatch(version or "")
+    if match is None:
+        return False
+    parsed = tuple(int(part) for part in match.groups())
+    return parsed[0] == MIN_CONNECTOR_VERSION[0] and parsed >= MIN_CONNECTOR_VERSION
+
+
+def upgrade_detail(version: str | None) -> str:
+    wanted = ".".join(map(str, MIN_CONNECTOR_VERSION))
+    return f"connector {version or 'without a version'} is not supported; install {wanted} or later"
 
 
 def _insert(conn: psycopg.Connection[Any], site_id: str, kind: str, args: dict[str, str], status: str) -> uuid.UUID:
@@ -88,14 +106,20 @@ def rebuild(database_url: str, *, site_id: str, stream: str) -> uuid.UUID:
     return command_id
 
 
-def pending(database_url: str, site: Site) -> list[dict[str, Any]]:
-    """Commands waiting for this site, oldest first. Being asked is the site's heartbeat."""
+def heartbeat(database_url: str, site: Site, version: str | None) -> None:
+    """Being polled is the site's heartbeat. Recorded before the version check, so a refused connector stays visible."""
     with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as conn:
         conn.execute(
-            "INSERT INTO aisync.sync_site_status (site_id, last_seen_at) VALUES (%s, now()) "
-            "ON CONFLICT (site_id) DO UPDATE SET last_seen_at = excluded.last_seen_at",
-            (site.site_id,),
+            "INSERT INTO aisync.sync_site_status (site_id, last_seen_at, connector_version) VALUES (%s, now(), %s) "
+            "ON CONFLICT (site_id) DO UPDATE "
+            "SET last_seen_at = excluded.last_seen_at, connector_version = excluded.connector_version",
+            (site.site_id, None if version is None else version[:32]),
         )
+
+
+def pending(database_url: str, site: Site) -> list[dict[str, Any]]:
+    """Commands waiting for this site, oldest first."""
+    with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as conn:
         rows = conn.execute(
             "SELECT command_id, kind, args FROM aisync.connector_commands "
             "WHERE site_id = %s AND status = 'pending' AND kind = ANY(%s) ORDER BY created_at, command_id LIMIT %s",
@@ -128,12 +152,12 @@ def acknowledge(database_url: str, site: Site, command_id: uuid.UUID, ack: AckIn
 
 
 def site_status(database_url: str, tenant_id: str, *, now: datetime) -> list[dict[str, Any]]:
-    """Per site of the tenant: when the connector was last seen, whether it counts as online, and each stream's
-    checkpoint. For the app's sync status and freshness view (T16, F08)."""
+    """Per site of the tenant: when the connector was last seen and with which version, whether it counts as online,
+    each stream's checkpoint and the open alerts. For the app's sync status and freshness view (T16, F08)."""
     window = timedelta(seconds=ONLINE_WINDOW_SECONDS)
     with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as conn:
         sites = conn.execute(
-            "SELECT s.site_id, st.last_seen_at FROM aisync.sync_sites s "
+            "SELECT s.site_id, st.last_seen_at, st.connector_version FROM aisync.sync_sites s "
             "LEFT JOIN aisync.sync_site_status st USING (site_id) "
             "WHERE s.tenant_id = %s AND s.revoked_at IS NULL ORDER BY s.site_id",
             (tenant_id,),
@@ -143,18 +167,29 @@ def site_status(database_url: str, tenant_id: str, *, now: datetime) -> list[dic
             "JOIN aisync.sync_sites s USING (site_id) WHERE s.tenant_id = %s ORDER BY c.site_id, c.stream",
             (tenant_id,),
         ).fetchall()
+        alerts = conn.execute(
+            "SELECT a.site_id, a.kind, a.since, a.detail FROM aisync.sync_alerts a "
+            "JOIN aisync.sync_sites s USING (site_id) WHERE s.tenant_id = %s ORDER BY a.site_id, a.kind",
+            (tenant_id,),
+        ).fetchall()
     return [
         {
             "site_id": site_id,
             "last_seen_at": seen,
             "online": seen is not None and now - seen <= window,
+            "connector_version": version,
             "streams": [
                 {"stream": stream, "position": position, "updated_at": updated}
                 for owner, stream, position, updated in streams
                 if owner == site_id
             ],
+            "alerts": [
+                {"kind": kind, "since": since, "detail": detail}
+                for owner, kind, since, detail in alerts
+                if owner == site_id
+            ],
         }
-        for site_id, seen in sites
+        for site_id, seen, version in sites
     ]
 
 

@@ -1,5 +1,6 @@
 import logging
 import logging.config
+from datetime import UTC
 from types import SimpleNamespace
 from unittest import mock
 
@@ -296,6 +297,19 @@ def test_sync_due_fans_out(app, monkeypatch):
     monkeypatch.setattr(tasks.sync_tenant, "apply_async", lambda args, **kw: sent.append((args, kw)))
     assert tasks.sync_due() == 2
     assert sent == [(("tenant-a",), {"expires": 45}), (("tenant-b",), {"expires": 45})]
+
+
+def test_alerts_are_scheduled_and_evaluate_the_configured_database(app, monkeypatch):
+    from aisync.sync import alerts
+
+    entry = app.conf.beat_schedule["aisync.alerts"]
+    assert entry == {"task": "aisync.alerts", "schedule": 30.0, "options": {"expires": 30}}
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    seen: list[tuple[str, object]] = []
+    monkeypatch.setattr(alerts, "evaluate", lambda url, *, now: seen.append((url, now.tzinfo)))
+    tasks.check_alerts()
+    assert seen == [(ENV["DATABASE_URL"], UTC)]
 
 
 def test_sync_tenant_uses_live_registry(app, monkeypatch):

@@ -100,6 +100,7 @@ public sealed class CommandTests
     [InlineData(401, true)]
     [InlineData(403, true)]
     [InlineData(400, true)]
+    [InlineData(426, true)]  // connector too old for the cloud: a person installs the new version
     public void Only_a_checkpoint_mismatch_keeps_the_stream_running(int status, bool stops)
     {
         Assert.Equal(stops, Worker.StopsStream(new CloudRejectedException(status, null)));

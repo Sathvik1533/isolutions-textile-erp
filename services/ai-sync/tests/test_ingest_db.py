@@ -93,7 +93,7 @@ def _http(db: str) -> Any:
 
 
 def _auth(site: str, secret: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {site}.{secret}"}
+    return {"Authorization": f"Bearer {site}.{secret}", "X-Connector-Version": "1.0.0"}
 
 
 def _count(db: str, sql: str, *params: object) -> int:
