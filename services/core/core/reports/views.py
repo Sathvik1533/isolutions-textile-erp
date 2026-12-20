@@ -1,6 +1,8 @@
-"""Report API views (T07 to T10): thin. Context first (live), then the rules in service.py and search.py."""
+"""Report API views (T07 to T11): thin. Context first (live), then the rules in service.py and search.py."""
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -16,12 +18,12 @@ NO_STORE = {"Cache-Control": "no-store"}
 
 class ReportCatalogueView(CoreAPIView):
     def get(self, request: Request) -> Response:
-        require_context(request)
+        sel = require_context(request)
         try:
-            groups = service.catalogue(request.user, request.tenant_id)
+            body = service.catalogue(request.user, request.tenant_id, sel.company_id)
         except AUTH_DB_ERRORS:
             raise Problem(503, "AUTH_UNAVAILABLE") from None
-        return Response({"groups": groups}, headers=NO_STORE)
+        return Response(body, headers=NO_STORE)
 
 
 class ReportManifestView(CoreAPIView):
@@ -119,3 +121,25 @@ class SnapshotDrillView(CoreAPIView):
         except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
             raise _problem(exc) from None
         return Response(body, headers=NO_STORE)
+
+
+def _shortcut(request: Request, report_id: str, action: Callable[..., None]) -> Response:
+    sel = require_context(request)
+    try:
+        action(request.user, request.tenant_id, sel.company_id, report_id)
+    except (service.NotFound, *AUTH_DB_ERRORS) as exc:
+        raise _problem(exc) from None
+    return Response(status=204, headers=NO_STORE)
+
+
+class ReportFavouriteView(CoreAPIView):
+    def put(self, request: Request, report_id: str) -> Response:
+        return _shortcut(request, report_id, service.star)
+
+    def delete(self, request: Request, report_id: str) -> Response:
+        return _shortcut(request, report_id, service.unstar)
+
+
+class ReportOpenedView(CoreAPIView):
+    def post(self, request: Request, report_id: str) -> Response:
+        return _shortcut(request, report_id, service.opened)

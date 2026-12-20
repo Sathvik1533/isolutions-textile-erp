@@ -25,6 +25,12 @@ TABLES = (
     "orgctx_financialyear",
     "orgctx_contextgrant",
     "orgctx_contextselection",
+    "reports_reportdefinition",
+    "reports_piece",
+    "reports_snapshot",
+    "reports_preference",
+    "reports_favourite",
+    "reports_recent",
 )
 
 

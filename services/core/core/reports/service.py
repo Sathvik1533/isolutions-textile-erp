@@ -11,6 +11,7 @@ from core.reports import manifest as mf
 from core.reports import repository
 
 log = logging.getLogger("core.reports")
+RECENT_MAX = 10  # Mama: the last ten unique reports, per user and company
 
 
 class NotFound(Exception):
@@ -31,7 +32,11 @@ def _valid(row: dict[str, Any]) -> dict[str, Any] | None:
     return m if m["id"] == row["report_id"] else None
 
 
-def catalogue(user: IdentityUser, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
+def catalogue(user: IdentityUser, tenant_id: uuid.UUID, company_id: uuid.UUID) -> dict[str, Any]:
+    """Report groups, plus the user's favourites and recents in this company (T11), all by the same live check.
+
+    A stored favourite or recent whose report is retired or no longer granted is hidden, not deleted (Mama).
+    """
     granted = _granted(user, tenant_id)
     visible = [
         m for m in (_valid(r) for r in repository.current_definitions(tenant_id)) if m and m["permission"] in granted
@@ -41,7 +46,33 @@ def catalogue(user: IdentityUser, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
     for m in visible:
         g = groups.setdefault(m["group"]["id"], {**m["group"], "reports": []})
         g["reports"].append({"id": m["id"], "name": m["name"], "version": m["version"]})
-    return list(groups.values())
+    entry = {
+        m["id"]: {"id": m["id"], "name": m["name"], "version": m["version"], "group_id": m["group"]["id"]}
+        for m in visible
+    }
+    favourites, recents = repository.shortcuts(tenant_id, user.pk, company_id)
+    return {
+        "groups": list(groups.values()),
+        "favourites": [entry[r] for r in favourites if r in entry],
+        "recents": [entry[r] for r in recents if r in entry],
+    }
+
+
+def star(user: IdentityUser, tenant_id: uuid.UUID, company_id: uuid.UUID, report_id: str) -> None:
+    visible_manifest(user, tenant_id, report_id)  # only a report the user may open now
+    repository.star(tenant_id, user.pk, company_id, report_id)
+
+
+def unstar(user: IdentityUser, tenant_id: uuid.UUID, company_id: uuid.UUID, report_id: str) -> None:
+    """Allowed for hidden reports too: removing your own star reveals nothing."""
+    if not mf.REPORT_ID.fullmatch(report_id):
+        raise NotFound
+    repository.unstar(tenant_id, user.pk, company_id, report_id)
+
+
+def opened(user: IdentityUser, tenant_id: uuid.UUID, company_id: uuid.UUID, report_id: str) -> None:
+    visible_manifest(user, tenant_id, report_id)
+    repository.record_opened(tenant_id, user.pk, company_id, report_id, keep=RECENT_MAX)
 
 
 def visible_manifest(user: IdentityUser, tenant_id: uuid.UUID, report_id: str) -> dict[str, Any]:

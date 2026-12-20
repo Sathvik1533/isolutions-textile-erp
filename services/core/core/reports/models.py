@@ -59,7 +59,8 @@ class Piece(models.Model):
 
 
 class Snapshot(models.Model):
-    """A successful Search: the ordered result ids, frozen (T08). One per user, device session and report.
+    """A successful Search: the ordered result ids, frozen (T08). One per user, device session, report and context
+    (T11: each context workspace keeps its own result).
 
     Context ids are plain values (the snapshot records what was searched, it does not follow later edits).
     """
@@ -84,7 +85,19 @@ class Snapshot(models.Model):
 
     class Meta:
         constraints: ClassVar[list[models.BaseConstraint]] = [
-            models.UniqueConstraint(fields=["user_id", "session_id", "report_id"], name="snapshot_one_per_report"),
+            models.UniqueConstraint(
+                fields=[
+                    "user_id",
+                    "session_id",
+                    "report_id",
+                    "company_id",
+                    "branch_id",
+                    "outlet_id",
+                    "financial_year_id",
+                ],
+                name="snapshot_one_per_report_context",
+                nulls_distinct=False,  # no outlet selected is one context, not many
+            ),
         ]
 
 
@@ -100,4 +113,34 @@ class Preference(models.Model):
     class Meta:
         constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["user_id", "report_id"], name="preference_one_per_report"),
+        ]
+
+
+class Favourite(models.Model):
+    """A starred report, per user and company, the same on every device (T11). Never written to the ERP."""
+
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
+    user_id = models.UUIDField()
+    company_id = models.UUIDField()
+    report_id = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["user_id", "company_id", "report_id"], name="favourite_once"),
+        ]
+
+
+class Recent(models.Model):
+    """A recently opened report, per user and company; only the newest 10 are kept (T11)."""
+
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
+    user_id = models.UUIDField()
+    company_id = models.UUIDField()
+    report_id = models.CharField(max_length=64)
+    opened_at = models.DateTimeField()
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["user_id", "company_id", "report_id"], name="recent_once"),
         ]
