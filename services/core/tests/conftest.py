@@ -42,6 +42,7 @@ ORGCTX_TABLES = (
     "orgctx_branch",
     "orgctx_company",
     "orgctx_userepoch",
+    "reports_reportdefinition",
 )
 
 

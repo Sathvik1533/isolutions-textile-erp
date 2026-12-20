@@ -8,7 +8,7 @@
   leases across all tenants and PER_TENANT per tenant; over either limit a lease fails at once with TenantBusy
   (503 TENANT_BUSY, Retry-After 1). Leases nest per thread: an inner scope reuses the outer slot and connection.
 - Migrations run on a separate direct (unpooled) admin alias as the owner (fleet step `migrate_tenant`); a tenant
-  database behind the code's latest orgctx migration is refused (version gate) until the fleet step runs.
+  database behind the code's latest tenant-app migration is refused (version gate) until the fleet step runs.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ DB_NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 RESERVED_DBS = frozenset({"postgres", "template0", "template1"})
 RUNTIME_PREFIX = "tenant_rt_"
 ADMIN_PREFIX = "tenant_admin_"
+TENANT_APPS = ("orgctx", "reports")  # apps whose tables live only in tenant databases
 
 
 class TenantBusy(Exception):
@@ -118,11 +119,11 @@ def _runtime_alias(tenant_id: uuid.UUID) -> tuple[str, str]:
     return alias, db
 
 
-def _latest_orgctx_migration() -> str:
+def _latest_tenant_migrations() -> list[tuple[str, str]]:
     from django.db.migrations.loader import MigrationLoader
 
-    leaves = MigrationLoader(None, ignore_no_migrations=True).graph.leaf_nodes("orgctx")
-    return str(leaves[0][1])
+    graph = MigrationLoader(None, ignore_no_migrations=True).graph
+    return [(app, str(graph.leaf_nodes(app)[0][1])) for app in TENANT_APPS]
 
 
 def _version_gate(alias: str) -> None:
@@ -130,10 +131,10 @@ def _version_gate(alias: str) -> None:
         return
     try:
         with connections[alias].cursor() as c:
-            c.execute(
-                "SELECT 1 FROM django_migrations WHERE app = 'orgctx' AND name = %s", [_latest_orgctx_migration()]
-            )
-            ok = c.fetchone() is not None
+            ok = True
+            for app, name in _latest_tenant_migrations():
+                c.execute("SELECT 1 FROM django_migrations WHERE app = %s AND name = %s", [app, name])
+                ok = ok and c.fetchone() is not None
     except Exception:  # noqa: BLE001  any failure here means the tenant cannot be served safely
         raise TenantUnavailable from None
     if not ok:
@@ -199,7 +200,7 @@ def migrate_tenant(db: str) -> None:
             "GRANT USAGE ON SCHEMA public TO {}",
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}",
             "GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {}",
-            "REVOKE INSERT, UPDATE, DELETE ON django_migrations, orgctx_userepoch FROM {}",
+            "REVOKE INSERT, UPDATE, DELETE ON django_migrations, orgctx_userepoch, reports_reportdefinition FROM {}",
         ):
             c.execute(sql.SQL(statement).format(ident).as_string(c.connection))
     connections[alias].close()
@@ -223,11 +224,11 @@ def reset_for_tests() -> None:
 
 
 class TenantRouter:
-    """orgctx lives only in tenant databases, everything else only in the control plane. Never guesses a tenant."""
+    """Tenant apps (orgctx, reports) live only in tenant databases, the rest only in the control plane. No guessing."""
 
     def allow_migrate(self, db: str, app_label: str, **hints: Any) -> bool:
         tenant_db = db.startswith((RUNTIME_PREFIX, ADMIN_PREFIX))
-        return tenant_db if app_label == "orgctx" else not tenant_db
+        return tenant_db if app_label in TENANT_APPS else not tenant_db
 
     def allow_relation(self, obj1: Any, obj2: Any, **hints: Any) -> bool:
         return True  # orgctx rows reference control-plane ids without a database-level foreign key
