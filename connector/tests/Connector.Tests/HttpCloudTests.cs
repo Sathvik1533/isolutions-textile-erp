@@ -50,6 +50,25 @@ public sealed class HttpCloudTests
         Assert.Equal("1.50", body["events"]![0]!["payload"]!["amount"]!.GetValue<string>());
     }
 
+    // T14 row 22: the cloud refuses an incompatible connector (426), so every request says which version it is.
+    [Fact]
+    public async Task Every_request_carries_the_connector_version()
+    {
+        var script = new Script(
+            _ => Json(HttpStatusCode.OK, "{\"source_epoch\":\"epoch-1\",\"position\":\"rv:1\"}"),
+            _ => Json(HttpStatusCode.OK, "{\"position\":\"rv:0000000000000002\"}"),
+            _ => Json(HttpStatusCode.OK, "{\"commands\":[]}"),
+            _ => Json(HttpStatusCode.OK, "{\"status\":\"acknowledged\"}"));
+        var (cloud, _) = Make(script);
+        await cloud.GetCheckpointAsync("outbox", default);
+        await cloud.SendAsync(Batch(), default);
+        await cloud.GetCommandsAsync(default);
+        await cloud.AckAsync("6f1c2a7e-3b4d-4c5e-8f90-1a2b3c4d5e6f", new CommandAck("done", "pong", null), default);
+        Assert.Equal(4, script.Requests.Count);
+        Assert.All(script.Requests, r => Assert.Equal([ConnectorCommands.Version], r.Headers.GetValues("X-Connector-Version")));
+        Assert.Equal("1.0.0", ConnectorCommands.Version);
+    }
+
     [Fact]
     public async Task Retries_503_and_429_honouring_retry_after()
     {
