@@ -99,5 +99,8 @@ REST (DRF + FastAPI, versioned `/api/v1`) is the V1 API. WebSocket only for real
 ### Communication
 - Code, identifiers and docs: English. Explanations to Sathvik: simple English. Business questions to Mama: concise Hinglish (CLAUDE.md rule unchanged).
 
+## Independent review (all agents)
+Every builder unit is reviewed by someone other than its author against [docs/REVIEW-PROTOCOL.md](docs/REVIEW-PROTOCOL.md) and [docs/briefs/REVIEW-CHECKLIST.md](docs/briefs/REVIEW-CHECKLIST.md). Builders: your report is a claim, so make it auditable (exact commands, head SHA, honest NOT RUN) and expect findings to come back to you for correction.
+
 ## CodeRabbit review integration
 Repository settings and validation are implemented in .coderabbit.yaml and .github/workflows/coderabbit.yml. Follow [the shared review workflow](docs/CODE-REVIEW.md). Hosted activation remains unverified until a real review is recorded. Claude and Codex must verify findings, record the reviewed SHA and preserve human merge approval. CLI absence does not block development.
