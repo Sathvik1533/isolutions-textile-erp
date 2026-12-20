@@ -1,5 +1,41 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CHECKPOINT 20 Dec 2026, evening IST (Claude Opus 5.5, docs-only discovery session): READ THIS FIRST
+Git and GitHub win over this text. This session wrote documents only: no code, no branch, no commit, no push, no CI.
+- **Git state at session end:** Sathvik approved committing. `docs/mobile-discovery/` (21 files), `docs/briefs/FOUR-PRODUCT-ECOSYSTEM-AUDIT.md` and this checkpoint are on branch `docs/mobile-discovery-and-handoff`, cut from `origin/main` `3c0c64f`, and a docs PR is open. **Merging it needs Sathvik.** Local `main` is still at `1b43199`, 1 behind origin. `scripts/check_repo.py` passed all 5 checks locally. The `(tabs)` source links became code paths because the link checker cannot parse parentheses.
+- **Milestones (checked against `MILESTONES.md`, `docs/M2-CLOSEOUT.md`, `gh pr list`):** M1 done. M2 engineering done but **not signed off** (D5/D6 phone re-run, iOS, multi-worker budget NOT RUN; Mama's walkthrough pending). M0 open (T27 owner approval). **M3 and M4: all work sits in 14 open PRs, none merged:** T07 #66, T08 #67, T09 #68, T10 #69, T11 #71, MR1 mobile #70 and #73, T13a #60/#61, T13c #62/#64, T13d #72, T14 #65/#74, plus SB1 #57/#58 and decisions PR #59. M5 to M8 not started. The 19 Dec "Next: T07 brief" is superseded: T07 is PR #66.
+- **Done this session:**
+  1. **Mobile discovery pack** `docs/mobile-discovery/` (21 files, ~22.8k words; start at `README.md` and `EXECUTIVE_SUMMARY.md`). It covers the mobile audit, the feature suitability matrix, auth, offline, sync, testing, the reporting architecture (Crystal Reports evidence: no .NET Core support, Windows-only runtime) and all AI features (`MOBILE_AI_FEATURES_REQUIREMENTS.md`). It also has 22 open owner decisions, MD-01 to MD-22 in `MOBILE_DECISION_REGISTER.md`. **Proposals only: nothing added to DECISIONS.md, PRD.md or approved docs.**
+  2. **Four-product ecosystem audit**: the owner's prompt is saved word for word in `docs/briefs/FOUR-PRODUCT-ECOSYSTEM-AUDIT.md`. Its §17 first response was given in chat. Status: **waiting for Sathvik's go-ahead on step A**. Plan:
+     - A: read-only discovery, 35–45 min, ~80k tokens.
+     - B: mismatch register, documentation coverage matrix and stack inventory, 30 min. **Gate: Sathvik reviews B.**
+     - C: feature matrix, integration blueprint, AI architecture and dashboard design, 75–90 min.
+     - D: reporting and Crystal Reports, 30 min.
+     - E: cloud cost model and revenue model with vendor prices and INR source links, 45–60 min.
+     - F: decision register and learning roadmap, 25 min.
+     - Total about 4–5 h and ~380k tokens. No CI wait.
+- **Evidence the discovery pack did NOT use (read it in step A):**
+  - Desktop ERP **specification** `../desktop-erp-specification-v0.3-with-addendum-0.4.zip`, read in place with `unzip -p`. It has the module inventory, technology stack, data ownership, report catalogue, cross-platform folder, `openapi.yaml` and `report-definition.sample.json`. There is no desktop source code anywhere.
+  - `../V1-ARCHITECTURE-LOCK-PACK-17DEC.md`, `../V1-FINAL-DECISION-PACKAGE-17DEC.md` and `../DESKTOP-ERP-INTEGRATION-CONTRACT-V1.md`.
+  - `../isolutions-textile-erp`, a second clone of the same repo on `feat/MR1-t09-t11-grid-tree-tabs`. It has the mobile report screens that `main` lacks, so the pack's Reports-screen findings are stale relative to #70 and #73.
+  - Do not open the WhatsApp images or other personal files in `../`.
+- **Biggest mismatches found (owner decisions, not resolved):**
+  1. Web ERP with the same transactions as desktop contradicts "no ERP writes in V1" (DECISIONS #04). It decides who owns the data.
+  2. AI is now "part of the V1 architecture" while the PRD puts AI features in M6. Read it as "design for AI now, release features by milestone", pending Sathvik (MD-01).
+  3. Crystal Reports cannot cover all four products equally.
+  4. Django/FastAPI in the cloud next to .NET on the desktop is a valid split; do not merge them.
+  5. Avoid duplicate documents: the spec's feature and ownership matrices, plus `SYSTEM-DESIGN.md`, `DEPLOYMENT-COST.md` and `BILLING.md`, already exist.
+  6. The prompt names `DECISION_REGISTER.md`; the real files are `MOBILE_DECISION_REGISTER.md` and `docs/DECISIONS.md`.
+- **Checks:** none run after Sathvik's "no CI/CD" instruction. A single local mobile run had finished before it: Jest 207/207, `tsc` exit 0, ESLint 0 errors and 1 unused-disable warning (`__tests__/device-gate-network.test.ts:106`), Prettier pass, on Node v25.8.1 (Node 24 required). Not CI. `rtk` is not installed; use plain read-only commands and do not install it. NOT RUN: CI on the 14 open PRs, any build or device test, vendor pricing.
+- **Not updated:** PROGRESS.md, TASKS.md and DECISIONS.md, because the discovery is unapproved and maps to no task ID. The graph was not refreshed (docs only).
+- **Exact next action:**
+  1. Run `/resume-development`, then `git fetch` and fast-forward `main` to `origin/main`.
+  2. Ask Sathvik three things, one at a time:
+     - Is the docs PR (`docs/mobile-discovery-and-handoff`) merged? If not, does it need changes after CI?
+     - Start four-product **step A**?
+     - Which first: step A, or review and merge the M3 chain starting at #66 (T07, which T08 to T11 build on)?
+  3. If step A is approved, follow the brief read-only and stop at the gate after step B.
+
 ## CHECKPOINT 19 Dec 2026, evening (Claude, T06.2 session): READ THIS FIRST
 Git and GitHub win over this text.
 - **#51 T06.1 merged** (`7363c1a`). It also carried commit `e4a66a3` (TRUNCATE of a grant table moves epochs), pushed to that branch by the other Claude session; Claude merged it without reviewing it first (content checked afterwards: valid, has a negative control, CI was green). T06.2 rewrote that migration for the per-tenant layout.
