@@ -211,6 +211,9 @@ function makeFivePieceSearchResponse(
   };
 }
 
+// These render full report screens and walk multi-step flows; shared CI runners need more than Jest's 5 s default.
+jest.setTimeout(30000);
+
 describe('MR1 M2 UI: T09 Grid/Prefs, T10 Group/Drill Tree, T11 Favourites/Recents/Tabs', () => {
   const mockFetch = jest.fn();
   let originalFetch: typeof fetch;

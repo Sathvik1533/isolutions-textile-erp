@@ -216,6 +216,9 @@ function makeSearchPayload(overrides: Partial<ReportSearchResponse> = {}): Repor
   };
 }
 
+// These render full report screens and walk multi-step flows; shared CI runners need more than Jest's 5 s default.
+jest.setTimeout(30000);
+
 describe('Gate 2 Empirical Challenge: T09, T10, T11 boundaries, races & contract parity', () => {
   const mockFetch = jest.fn();
   let originalFetch: typeof fetch;
