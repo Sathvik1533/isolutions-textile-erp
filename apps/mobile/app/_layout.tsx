@@ -24,6 +24,7 @@ function RootNavigator() {
         <Stack.Screen name="context" />
         <Stack.Screen name="no-access" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="reports/[id]" />
       </Stack>
     </>
   );

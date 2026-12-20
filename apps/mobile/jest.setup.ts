@@ -11,6 +11,10 @@ export const mockRouter = {
   canGoBack: jest.fn(() => false),
 };
 
+export const mockUseLocalSearchParams = jest.fn<Record<string, string | string[] | undefined>, []>(
+  () => ({}),
+);
+
 export const mockSecureStoreBacking = new Map<string, string>();
 
 export const mockSecureStore = {
@@ -37,6 +41,7 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => mockRouter,
     usePathname: () => '/',
+    useLocalSearchParams: mockUseLocalSearchParams,
     Redirect: ({ href }: { href: string }) =>
       mockReact.createElement(mockRn.View, { testID: 'redirect', accessibilityLabel: href }),
     Stack: Object.assign(
@@ -129,14 +134,21 @@ jest.mock('lucide-react-native', () => {
     Bot: createIcon('Bot'),
     Building2: createIcon('Building2'),
     Calendar: createIcon('Calendar'),
+    Check: createIcon('Check'),
+    ChevronDown: createIcon('ChevronDown'),
     ChevronRight: createIcon('ChevronRight'),
     Eye: createIcon('Eye'),
     EyeOff: createIcon('EyeOff'),
     FileBarChart2: createIcon('FileBarChart2'),
+    FileSpreadsheet: createIcon('FileSpreadsheet'),
+    FileText: createIcon('FileText'),
     GitBranch: createIcon('GitBranch'),
     Home: createIcon('Home'),
     Lock: createIcon('Lock'),
     Menu: createIcon('Menu'),
+    Printer: createIcon('Printer'),
+    RefreshCw: createIcon('RefreshCw'),
+    Search: createIcon('Search'),
     ShieldAlert: createIcon('ShieldAlert'),
     Store: createIcon('Store'),
     User: createIcon('User'),
