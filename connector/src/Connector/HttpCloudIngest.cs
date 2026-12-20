@@ -21,6 +21,8 @@ public sealed class RetryOptions
 public sealed class HttpCloudIngest(
     HttpClient http, RetryOptions? options = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Random? random = null) : ICloudIngest, ICloudControl
 {
+    /// <summary>The cloud refuses an incompatible connector with 426 (T14 slice 2), which stops the stream.</summary>
+    public const string VersionHeader = "X-Connector-Version";
     public static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private readonly RetryOptions options = options ?? new RetryOptions();
     private readonly Func<TimeSpan, CancellationToken, Task> delay = delay ?? Task.Delay;
@@ -72,6 +74,7 @@ public sealed class HttpCloudIngest(
             try
             {
                 using var message = request();
+                message.Headers.Add(VersionHeader, ConnectorCommands.Version);
                 response = await http.SendAsync(message, ct);
             }
             catch (HttpRequestException ex)

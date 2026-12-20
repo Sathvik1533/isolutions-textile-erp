@@ -20,7 +20,9 @@ def test_current_schema_is_accepted():
         db.require_schema_head("unused")
 
 
-@pytest.mark.parametrize("revision", ["old", "unknown", "0001", "0002", "0003", "0004", "0005", "0006", "0007\n", "", "\u0661"])
+@pytest.mark.parametrize(
+    "revision", ["old", "unknown", "0001", "0002", "0003", "0004", "0005", "0006", "0007\n", "", "\u0661"]
+)
 def test_any_unexpected_revision_is_refused(revision):
     with patch.object(db, "schema_revision", return_value=revision), pytest.raises(db.SchemaVersionError):
         db.require_schema_head("unused")

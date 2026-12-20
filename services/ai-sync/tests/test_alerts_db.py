@@ -70,6 +70,12 @@ def test_compatible_connector_is_served(db: str, version: str) -> None:
     assert response.status_code == 200, response.text
 
 
+def test_raising_the_minimum_refuses_older_connectors_of_the_same_major(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(commands, "MIN_CONNECTOR_VERSION", (1, 2, 0))
+    assert [commands.compatible(v) for v in ("1.1.9", "1.2.0", "1.10.0", "2.2.0")] == [False, True, True, False]
+    assert commands.upgrade_detail("1.1.9") == "connector 1.1.9 is not supported; install 1.2.0 or later"
+
+
 # Row 14: a refused poll is still a heartbeat, and the status says which version needs replacing.
 def test_refused_poll_records_heartbeat_and_version(db: str) -> None:
     site, tenant, secret = _site(db)
@@ -114,6 +120,10 @@ def test_sync_blocked_raised_from_last_error_and_cleared(db: str) -> None:
 
     alerts.evaluate(db, now=datetime.now(UTC))
     assert _open(db, site) == {"sync_blocked": blocked.error}
+    with psycopg.connect(db) as conn:  # a different failure while still blocked updates the open alert's detail
+        conn.execute("UPDATE aisync.sync_checkpoints SET last_error = 'another error' WHERE tenant_id = %s", (tenant,))
+    alerts.evaluate(db, now=datetime.now(UTC))
+    assert _open(db, site) == {"sync_blocked": "another error"}
 
     registry = MapperRegistry()
     registry.register(_InvoiceMapper())

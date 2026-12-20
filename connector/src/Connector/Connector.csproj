@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Sent as X-Connector-Version; the cloud refuses an incompatible connector with 426 (T14 slice 2). -->
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

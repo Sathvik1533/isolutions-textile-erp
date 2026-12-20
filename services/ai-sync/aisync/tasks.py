@@ -7,6 +7,7 @@ timing only, plus the request id of the call that queued the task so one request
 import logging
 import os
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from celery import shared_task
@@ -89,6 +90,14 @@ def sync_tenant(tenant_id: str) -> str:
     require_tenant_id(tenant_id)
     cfg = read_config(os.environ)
     return schedule.run_tenant(cfg.database_url, tenant_id, schedule.live_registry()).status
+
+
+@shared_task(name="aisync.alerts")
+def check_alerts() -> None:
+    """Beat tick (T14 slice 2): raise and clear site-scoped sync alerts. No autoretry: the next tick looks again."""
+    from aisync.sync import alerts
+
+    alerts.evaluate(read_config(os.environ).database_url, now=datetime.now(UTC))
 
 
 def _task_id(task_id: str | None) -> str:

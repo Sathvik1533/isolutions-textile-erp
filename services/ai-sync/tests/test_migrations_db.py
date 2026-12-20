@@ -98,7 +98,8 @@ def test_baseline_matches_legacy_and_round_trips(database):
     command(database, "downgrade", "base")
     command(database, "upgrade", "0001")
     assert snapshot(database) == before
-    command(database, "upgrade", "head")  # 0002 to 0007 (T13a, T13c, T14, T13d and T14 slice 2) add, then remove cleanly
+    # 0002 to 0007 (T13a, T13c, T14, T13d and T14 slice 2) add, then remove cleanly
+    command(database, "upgrade", "head")
     require_schema_head(database)
     assert snapshot(database) != before
     command(database, "downgrade", "0001")
