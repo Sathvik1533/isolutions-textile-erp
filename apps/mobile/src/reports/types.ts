@@ -1,0 +1,158 @@
+export type ReportParameterType = 'date_range' | 'select' | 'multi_select' | 'text';
+
+export type QuickRangeKey =
+  'today' | 'yesterday' | 'this_week' | 'this_month' | 'last_month' | 'this_financial_year';
+
+export interface CustomDateRangeValue {
+  readonly from: string;
+  readonly to: string;
+}
+
+export type DateRangeFilterValue = QuickRangeKey | CustomDateRangeValue;
+
+export type ReportFilterValue = DateRangeFilterValue | 'all' | readonly string[] | string | null;
+
+export type ReportFiltersMap = Readonly<Record<string, ReportFilterValue>>;
+
+export interface ReportCatalogueItem {
+  readonly id: string;
+  readonly name: string;
+  readonly version: number;
+}
+
+export interface ReportCatalogueGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly reports: readonly ReportCatalogueItem[];
+}
+
+export interface ReportCatalogueResponse {
+  readonly groups: readonly ReportCatalogueGroup[];
+}
+
+export interface ReportParameter {
+  readonly id: string;
+  readonly label: string;
+  readonly type: ReportParameterType;
+  readonly required: boolean;
+  readonly default: QuickRangeKey | string | readonly string[] | null;
+  readonly depends_on: readonly string[];
+}
+
+export type ReportColumnType = 'text' | 'decimal' | 'integer' | 'date';
+
+export interface ReportColumn {
+  readonly id: string;
+  readonly label: string;
+  readonly type: ReportColumnType;
+  readonly unit: string | null;
+  readonly visible: boolean;
+  readonly width: number | null;
+}
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface ReportSortRule {
+  readonly column: string;
+  readonly direction: SortDirection;
+}
+
+export interface ReportGridConfig {
+  readonly page_size: number;
+  readonly page_sizes: readonly number[];
+  readonly default_sort: readonly ReportSortRule[];
+}
+
+export type SummaryOp = 'count' | 'sum' | 'avg' | 'min' | 'max';
+
+export interface ReportSummaryDef {
+  readonly id: string;
+  readonly label: string;
+  readonly op: SummaryOp;
+  readonly column?: string;
+}
+
+export type ReportOutputType = 'excel' | 'pdf' | 'print';
+
+/** Exact client_view shape from core/reports/manifest.py (no data_source, permission, or parameter.filter). */
+export interface ReportManifest {
+  readonly id: string;
+  readonly version: number;
+  readonly name: string;
+  readonly group: { readonly id: string; readonly name: string };
+  readonly parameters: readonly ReportParameter[];
+  readonly columns: readonly ReportColumn[];
+  readonly grid: ReportGridConfig;
+  readonly group_by: readonly string[];
+  readonly summary: readonly ReportSummaryDef[];
+  readonly outputs: readonly ReportOutputType[];
+}
+
+export interface ReportOptionsRequest {
+  readonly parameter: string;
+  readonly filters: ReportFiltersMap;
+}
+
+export interface ReportOptionsResponse {
+  readonly values: readonly string[];
+  readonly truncated: boolean;
+}
+
+export interface ReportSearchRequest {
+  readonly search_seq: number;
+  readonly filters: ReportFiltersMap;
+  readonly page_size?: number;
+}
+
+export interface ReportSummaryCard {
+  readonly id: string;
+  readonly label: string;
+  readonly op: SummaryOp;
+  readonly column?: string;
+  readonly value: number | string | null;
+}
+
+export type ReportCellValue = string | number | null;
+
+export interface ReportResultRow {
+  readonly id: string;
+  readonly [columnId: string]: ReportCellValue;
+}
+
+export interface ReportSearchContext {
+  readonly company_id: string;
+  readonly branch_id: string;
+  readonly outlet_id: string | null;
+  readonly financial_year_id: string;
+}
+
+export interface ReportSearchResponse {
+  readonly snapshot_id: string;
+  readonly summary: readonly ReportSummaryCard[];
+  readonly total_rows: number;
+  readonly page_size: number;
+  readonly rows: readonly ReportResultRow[];
+  readonly report_id: string;
+  readonly manifest_version: number;
+  readonly context: ReportSearchContext;
+  readonly filters: ReportFiltersMap;
+  readonly watermark: string;
+  readonly expires_at: string;
+}
+
+export type ReportsTransportMode = 'mock' | 'live';
+
+export interface ReportsApiResult<T> {
+  readonly data: T;
+  readonly permissionEpoch: number | null;
+}
+
+export type MockReportEndpoint = 'catalogue' | 'manifest' | 'options' | 'search';
+
+export interface MockReportsErrorSpec {
+  readonly status: number;
+  readonly code: string;
+  readonly detail?: string;
+  readonly requestId?: string;
+  readonly retryable?: boolean;
+}

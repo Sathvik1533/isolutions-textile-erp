@@ -6,7 +6,6 @@ import { colors } from '@isolutions/design-tokens';
 import LoginScreen from '../app/index';
 import TabsLayout from '../app/(tabs)/_layout';
 import HomeTabScreen from '../app/(tabs)/index';
-import ReportsTabScreen from '../app/(tabs)/reports';
 import AiStudioTabScreen from '../app/(tabs)/ai';
 import MoreTabScreen from '../app/(tabs)/more';
 import { AuthProvider } from '../src/auth/AuthContext';
@@ -470,7 +469,7 @@ describe('Authenticated 4-tab shell (T04 Home /api/v1/me + More sign-out)', () =
     expect(screen.getByText('Temporarily unavailable. Try again shortly.')).toBeTruthy();
   });
 
-  it('renders Reports/AI placeholders and More Sign out + Sign out all devices', async () => {
+  it('renders AI placeholder and More Sign out + Sign out all devices', async () => {
     const access = makeFakeJwt({ sid: 'sid-more-1' });
     mockSecureStoreBacking.set(
       SESSION_STORAGE_KEY,
@@ -486,9 +485,6 @@ describe('Authenticated 4-tab shell (T04 Home /api/v1/me + More sign-out)', () =
     mockFetch
       .mockResolvedValueOnce(jsonResponse(204, ''))
       .mockResolvedValueOnce(jsonResponse(204, ''));
-
-    await renderWithProviders(<ReportsTabScreen />);
-    expect(screen.getByTestId('reports-empty-state')).toBeTruthy();
 
     await renderWithProviders(<AiStudioTabScreen />);
     expect(screen.getByTestId('ai-empty-state')).toBeTruthy();
