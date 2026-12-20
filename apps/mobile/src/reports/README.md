@@ -27,5 +27,5 @@ Deterministic reporting transport, state machines, open-tab workspace store, and
 2. **Default behavior when `EXPO_PUBLIC_REPORTS_MOCK` is unset**:
    - `NODE_ENV === 'test'` -> `'live'` (so Jest suites hit mocked `fetch` unless explicitly set to `'mock'`).
    - Release builds (`__DEV__ === false`) -> always `'live'` (never falls back to mock).
-   - Development (`__DEV__ === true`) or `EXPO_PUBLIC_DEVICE_GATE === '1'` -> `'mock'`.
+   - Development (`__DEV__ === true`) -> `'mock'`.
 3. Once backend PRs #66–#71 are merged into `main`, point `EXPO_PUBLIC_API_BASE_URL` at the live backend and set `EXPO_PUBLIC_REPORTS_MOCK=0` (or remove the dev mock default in `getReportsTransportMode()`). No UI or state module changes are required.

@@ -23,10 +23,10 @@ export interface MockSnapshotRecord {
   readonly expiresAt: number;
 }
 
-const BASE_MANIFESTS: Readonly<Record<string, ReportManifest>> = {
-  stock_pieces: STOCK_PIECES_MANIFEST,
-  dispatch_register: DISPATCH_REGISTER_MANIFEST,
-};
+const BASE_MANIFESTS = new Map<string, ReportManifest>([
+  ['stock_pieces', STOCK_PIECES_MANIFEST],
+  ['dispatch_register', DISPATCH_REGISTER_MANIFEST],
+]);
 
 let lastSeenSid: string | null = null;
 let permissionEpoch = 1;
@@ -102,7 +102,7 @@ export function setManifestOverride(reportId: string, manifest: ReportManifest |
 }
 
 export function getManifestById(reportId: string): ReportManifest | undefined {
-  return manifestOverrides.get(reportId) ?? BASE_MANIFESTS[reportId];
+  return manifestOverrides.get(reportId) ?? BASE_MANIFESTS.get(reportId);
 }
 
 export function makeProblemError(spec: MockReportsErrorSpec): ApiClientError {

@@ -177,7 +177,7 @@ function parseCentiUnits(raw: string | number | null | undefined): bigint {
     return 0n;
   }
   const str = String(raw).trim();
-  const match = /^(-)?(\d+)(?:\.(\d+))?$/.exec(str);
+  const match = str.match(/^(-)?(\d+)(?:\.(\d+))?$/);
   if (!match) {
     throw new Error(`Invalid decimal value in fixture: ${str}`);
   }
