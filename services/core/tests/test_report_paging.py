@@ -17,7 +17,8 @@ from typing import Any
 import pytest
 
 from tests.conftest import problem
-from tests.test_report_search import rep, search_manifest, srch  # noqa: F401  (fixtures)
+from tests.test_report_search import search_manifest, srch  # noqa: F401  (fixture)
+from tests.test_reports import rep  # noqa: F401  (fixture)
 
 COLS = ["piece_no", "quality", "design", "colour", "lot", "meters", "received_on"]
 
@@ -300,7 +301,7 @@ def test_invalid_preferences(pg, case):
 def test_preferences_follow_manifest_changes(pg):
     t = pg.clerk_ready()
     pg.ok_prefs(t, {"order": list(reversed(COLS)), "widths": {"lot": 80}, "visibility": {"colour": False}})
-    columns = [{"id": c, "label": c.title()} for c in COLS if c != "lot"]
+    columns: list[dict[str, Any]] = [{"id": c, "label": c.title()} for c in COLS if c != "lot"]
     columns.append({"id": "shade", "label": "Shade", "width": 90, "visible": False})
     pg.publish(search_manifest(version=2, columns=columns))
     body = pg.ok_prefs(t)
@@ -357,3 +358,20 @@ def test_preferences_and_pages_access(pg):
     pg.ta.save(update_fields=["routing_state"])
     problem(pg.prefs(t), 503, "TENANT_UNAVAILABLE")
     problem(pg.page(t, s["snapshot_id"], page_size=25, page=1), 503, "TENANT_UNAVAILABLE")
+
+
+@pytest.mark.parametrize("features", [{"resize": "no"}, {"zoom": True}, ["resize"], {"page_size": 1}])
+def test_manifest_feature_switches_are_validated(features):
+    from core.reports import manifest as mf
+
+    grid = {"page_size": 25, "page_sizes": [10, 25], "default_sort": [], "features": features}
+    with pytest.raises(mf.ManifestError):
+        mf.validate(search_manifest(grid=grid))
+    grid["features"] = {"freeze": False}
+    assert mf.validate(search_manifest(grid=grid))["grid"]["features"] == {
+        "resize": True,
+        "reorder": True,
+        "hide_show": True,
+        "freeze": False,
+        "page_size": True,
+    }

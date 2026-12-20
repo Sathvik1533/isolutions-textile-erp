@@ -1,4 +1,6 @@
-"""Reports tables, all in each tenant's own database (ADR-61): definitions (T07), pieces and snapshots (T08).
+"""Reports tables, all in each tenant's own database (ADR-61).
+
+Definitions (T07); pieces and snapshots (T08); grid preferences (T09).
 
 Definitions: one row per published manifest version, soft retire only (retired_at), never deleted.
 Links to control-plane rows carry ids only (no database FK).
@@ -83,4 +85,19 @@ class Snapshot(models.Model):
     class Meta:
         constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["user_id", "session_id", "report_id"], name="snapshot_one_per_report"),
+        ]
+
+
+class Preference(models.Model):
+    """Saved grid preferences, per user and report, the same on every device (T09). Only the parts the user set."""
+
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
+    user_id = models.UUIDField()
+    report_id = models.CharField(max_length=64)
+    saved = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["user_id", "report_id"], name="preference_one_per_report"),
         ]

@@ -21,6 +21,7 @@ PAGE_SIZES = frozenset({10, 25, 50, 100})
 OUTPUTS = ("excel", "pdf", "print")
 OPS = frozenset({"count", "sum", "avg", "min", "max"})
 NUMERIC = frozenset({"decimal", "integer"})
+FEATURES = ("resize", "reorder", "hide_show", "freeze", "page_size")  # grid switches, each default on (T09)
 
 
 class ManifestError(ValueError):
@@ -134,7 +135,10 @@ def _columns(raw: Any, source: DataSource) -> list[dict[str, Any]]:
 
 
 def _grid(raw: Any, columns: set[str]) -> dict[str, Any]:
-    g = _obj(raw, "grid", {"page_size", "page_sizes", "default_sort"})
+    g = _obj(raw, "grid", {"page_size", "page_sizes", "default_sort"}, frozenset({"features"}))
+    switches = _obj(g.get("features", {}), "grid.features", set(), frozenset(FEATURES))
+    if not all(isinstance(v, bool) for v in switches.values()):
+        raise _fail("grid.features")
     sizes = _list(g["page_sizes"], "grid.page_sizes", 1, len(PAGE_SIZES))
     if not all(type(s) is int and s in PAGE_SIZES for s in sizes):
         raise _fail("grid.page_sizes")
@@ -148,7 +152,12 @@ def _grid(raw: Any, columns: set[str]) -> dict[str, Any]:
             raise _fail(f"grid.default_sort.{i}")
         sort.append({"column": s["column"], "direction": s["direction"]})
     _unique([s["column"] for s in sort], "grid.default_sort")
-    return {"page_size": g["page_size"], "page_sizes": sorted(sizes), "default_sort": sort}
+    return {
+        "page_size": g["page_size"],
+        "page_sizes": sorted(sizes),
+        "default_sort": sort,
+        "features": {f: switches.get(f, True) for f in FEATURES},
+    }
 
 
 def _summary(raw: Any, source: DataSource, columns: set[str]) -> list[dict[str, Any]]:

@@ -9,7 +9,7 @@ come from the code-owned source registry, values are bound parameters (DECISIONS
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -24,7 +24,7 @@ from core import tenancy
 from core.identity.models import Tenant
 from core.orgctx.models import ContextSelection
 from core.orgctx.repository import tenant_scope
-from core.reports.models import Piece, ReportDefinition, Snapshot
+from core.reports.models import Piece, Preference, ReportDefinition, Snapshot
 
 
 class VersionConflict(Exception):
@@ -189,3 +189,85 @@ def replace_snapshot(snapshot: Snapshot, *, purge: int) -> None:
         expired = Snapshot.objects.using(db).filter(expires_at__lt=snapshot.watermark).values("id")[:purge]
         Snapshot.objects.using(db).filter(id__in=expired).delete()
         snapshot.save(using=db, force_insert=True)
+
+
+def load_snapshot(
+    tenant_id: uuid.UUID, snapshot_id: uuid.UUID, user_id: uuid.UUID, session_id: uuid.UUID
+) -> Snapshot | None:
+    """Only the owner's snapshot, in the same device session; anything else is None (callers answer 404)."""
+    with tenant_scope(tenant_id) as db:
+        found: Snapshot | None = (
+            Snapshot.objects.using(db).filter(pk=snapshot_id, user_id=user_id, session_id=session_id).first()
+        )
+    return found
+
+
+def live_rows(
+    tenant_id: uuid.UUID,
+    source: str,
+    sel: ContextSelection,
+    conditions: list[Q],
+    ids: list[uuid.UUID],
+    fields: list[str],
+) -> list[dict[str, Any]]:
+    """The rows among `ids` that still exist, are in scope and still match, in the order of `ids`."""
+    with tenant_scope(tenant_id) as db:
+        qs = _rows_query(db, source, tenant_id, sel, conditions).filter(id__in=ids)
+        by_id = {r["id"]: r for r in qs.values("id", *fields)}
+    return [by_id[i] for i in ids if i in by_id]
+
+
+def nearest_live(
+    tenant_id: uuid.UUID,
+    source: str,
+    sel: ContextSelection,
+    conditions: list[Q],
+    ids: list[uuid.UUID],
+    index: int,
+    chunk: int,
+) -> int | None:
+    """Position of ids[index] if still valid, else of the next valid row after it, else the previous one before it."""
+    with tenant_scope(tenant_id) as db:
+        qs = _rows_query(db, source, tenant_id, sel, conditions)
+
+        def live(part: list[uuid.UUID]) -> set[uuid.UUID]:
+            return set(qs.filter(id__in=part).values_list("id", flat=True))
+
+        for start in range(index, len(ids), chunk):
+            part = ids[start : start + chunk]
+            ok = live(part)
+            for j, row_id in enumerate(part):
+                if row_id in ok:
+                    return start + j
+        for end in range(index, 0, -chunk):
+            start = max(0, end - chunk)
+            part = ids[start:end]
+            ok = live(part)
+            for j in range(len(part) - 1, -1, -1):
+                if part[j] in ok:
+                    return start + j
+    return None
+
+
+def load_preferences(tenant_id: uuid.UUID, user_id: uuid.UUID, report_id: str) -> dict[str, Any]:
+    with tenant_scope(tenant_id) as db:
+        saved = (
+            Preference.objects.using(db).filter(user_id=user_id, report_id=report_id).values_list("saved", flat=True)
+        )
+        return dict(saved.first() or {})
+
+
+def update_preferences(
+    tenant_id: uuid.UUID, user_id: uuid.UUID, report_id: str, change: Callable[[dict[str, Any]], dict[str, Any]]
+) -> dict[str, Any]:
+    """Read, change and store in one transaction, one writer per user and report. `change` may raise: nothing stored."""
+    with tenant_scope(tenant_id) as db, connections[db].cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"report-preference:{user_id}:{report_id}"])
+        row = Preference.objects.using(db).filter(user_id=user_id, report_id=report_id).first()
+        saved = change(dict(row.saved) if row else {})
+        if row is None:
+            Preference.objects.using(db).create(tenant_id=tenant_id, user_id=user_id, report_id=report_id, saved=saved)
+        else:
+            row.saved = saved
+            row.save(using=db, update_fields=["saved", "updated_at"])
+    return saved

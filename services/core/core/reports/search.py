@@ -121,7 +121,7 @@ def _filters(m: dict[str, Any], raw: Any, sel: ContextSelection, *, defaults: bo
     return out
 
 
-def _conditions(m: dict[str, Any], resolved: dict[str, Any], only: set[str] | None = None) -> list[Q]:
+def conditions(m: dict[str, Any], resolved: dict[str, Any], only: set[str] | None = None) -> list[Q]:
     """ORM conditions. Field names come from the registry via the validated manifest; values are bound parameters."""
     out: list[Q] = []
     for p in m["parameters"]:
@@ -169,6 +169,19 @@ def _summary(m: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, An
     return out
 
 
+def page_size_of(m: dict[str, Any], raw: Any) -> int:
+    """An offered page size; only the default when the manifest turns the page-size choice off (T09)."""
+    grid = m["grid"]
+    offered = grid["page_sizes"] if grid["features"]["page_size"] else [grid["page_size"]]
+    if type(raw) is not int or raw not in offered:
+        raise _bad("page_size")
+    return raw
+
+
+def row_out(r: dict[str, Any], columns: list[str]) -> dict[str, Any]:
+    return {"id": str(r["id"]), **{c: _json(r[c]) for c in columns}}
+
+
 def _body(raw: Any, m: dict[str, Any]) -> tuple[int, Any, int]:
     if not isinstance(raw, dict) or not {"search_seq", "filters"} <= raw.keys() <= {
         "search_seq",
@@ -179,9 +192,7 @@ def _body(raw: Any, m: dict[str, Any]) -> tuple[int, Any, int]:
     seq = raw["search_seq"]
     if type(seq) is not int or not 1 <= seq <= 2**62:
         raise _bad("search_seq")
-    page_size = raw.get("page_size", m["grid"]["page_size"])
-    if type(page_size) is not int or page_size not in m["grid"]["page_sizes"]:
-        raise _bad("page_size")
+    page_size = page_size_of(m, raw.get("page_size", m["grid"]["page_size"]))
     return seq, raw["filters"], page_size
 
 
@@ -196,7 +207,7 @@ def run(
         tenant_id,
         m["data_source"],
         sel,
-        _conditions(m, resolved),
+        conditions(m, resolved),
         order_by=[("-" if s["direction"] == "desc" else "") + s["column"] for s in m["grid"]["default_sort"]],
         summary_fields=sorted({s["column"] for s in m["summary"] if "column" in s}),
         page_fields=columns,
@@ -236,7 +247,7 @@ def run(
         "summary": summary,
         "total_rows": len(found.rows),
         "page_size": page_size,
-        "rows": [{"id": str(r["id"]), **{c: _json(r[c]) for c in columns}} for r in found.page],
+        "rows": [row_out(r, columns) for r in found.page],
         "report_id": m["id"],
         "manifest_version": m["version"],
         "context": context,
@@ -262,7 +273,7 @@ def options(
         m["data_source"],
         sel,
         target["filter"],
-        _conditions(m, resolved, set(target["depends_on"])),
+        conditions(m, resolved, set(target["depends_on"])),
         MAX_OPTIONS,
     )
     return {"values": [_json(v) for v in values[:MAX_OPTIONS]], "truncated": len(values) > MAX_OPTIONS}
