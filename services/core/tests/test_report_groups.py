@@ -165,6 +165,17 @@ def test_drill_pages_group_pieces(grp):
     problem(grp.drill(t, sid, key, page=2), 400, "VALIDATION_ERROR")
 
 
+def test_group_pieces_follow_snapshot_order_not_storage_order(grp):
+    for no in ("P004", "P003", "P002", "P001"):  # stored newest-first; the snapshot sorts by piece_no
+        grp.piece(no)
+    t = grp.ready_groups()
+    sid = grp.ok(t)["snapshot_id"]
+    body = grp.ok_group(t, sid, ["lot"])
+    want = ["P001", "P002", "P003", "P004"]
+    assert [p["piece_no"] for p in body["groups"][0]["pieces"]] == want
+    assert [r["piece_no"] for r in grp.ok_drill(t, sid, body["groups"][0]["key"])["rows"]] == want
+
+
 # ---------------------------------------------------------------- 5: live re-check
 def test_groups_recheck_rows_live(grp):
     from core.reports.models import Piece
@@ -174,6 +185,7 @@ def test_groups_recheck_rows_live(grp):
     s = grp.ok(t, {"quality": ["Cotton 60", "Rayon 40", "Cotton 80", "Polyester", "Linen"]})
     Piece.objects.using(grp.db).filter(piece_no="P002").delete()
     Piece.objects.using(grp.db).filter(piece_no="P003").update(quality="Silk")  # no longer matches the search
+    grp.piece("P999", lot="007", quality="Cotton 60")  # matches, but arrived after the Search: not in the snapshot
     body = grp.ok_group(t, s["snapshot_id"], ["lot"])
     assert [summary_values(g)[:2] for g in body["groups"]] == [[1, "101.50"], [1, "109.00"], [1, "120.25"]]
     assert summary_values(body) == [3, "330.75", "110.25", "120.25"]  # still adds up
@@ -229,7 +241,21 @@ BAD_DRILLS: list[tuple[str, dict[str, Any]]] = [
     ("missing page", {"page": None}),
     ("page past the end", {"page": 2}),
     ("unknown key", {"dimensions": ["lot"]}),
+    ("forged key, not a grouping column", {"group_key": "FORGE:meters=1"}),
+    ("forged key, value not text", {"group_key": "FORGE:lot=5"}),
+    ("forged key, repeated dimension", {"group_key": "FORGE:lot=007,lot=010"}),
 ]
+
+
+def forge(spec: str) -> str:
+    """White-box: build a key in the server's format to prove decoded keys are validated like any input."""
+    import base64
+    import json
+
+    pairs = [
+        [d, int(v) if v.isdigit() and not v.startswith("0") else v] for d, v in (p.split("=") for p in spec.split(","))
+    ]
+    return base64.urlsafe_b64encode(json.dumps(pairs).encode()).decode().rstrip("=")
 
 
 @pytest.mark.parametrize("case", BAD_DRILLS, ids=[c[0] for c in BAD_DRILLS])
@@ -241,6 +267,8 @@ def test_invalid_drill_requests(grp, case):
     body = {"group_key": key, "page_size": 10, "page": 1}
     body.update(case[1])
     body = {k: v for k, v in body.items() if v is not None}
+    if isinstance(body["group_key"], str) and body["group_key"].startswith("FORGE:"):
+        body["group_key"] = forge(body["group_key"][6:])
     problem(grp.call(t, "post", f"/api/v1/snapshots/{s['snapshot_id']}/drill", body), 400, "VALIDATION_ERROR")
 
 

@@ -1,4 +1,4 @@
-"""Report API views (T07 to T09): thin. Context first (live), then the rules in service.py and search.py."""
+"""Report API views (T07 to T10): thin. Context first (live), then the rules in service.py and search.py."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from core.identity.permissions import AUTH_DB_ERRORS
 from core.identity.views import CoreAPIView
 from core.orgctx.service import require_context, session_of
 from core.problems import Problem
-from core.reports import grid, search, service
+from core.reports import grid, groups, search, service
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -96,6 +96,26 @@ class ReportPreferencesView(CoreAPIView):
         require_context(request)
         try:
             body = grid.update_preferences(request.user, request.tenant_id, report_id, request.data)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
+        return Response(body, headers=NO_STORE)
+
+
+class SnapshotGroupView(CoreAPIView):
+    def post(self, request: Request, snapshot_id: str) -> Response:
+        sel = require_context(request)
+        try:
+            body = groups.group(request.user, request.tenant_id, session_of(request), sel, snapshot_id, request.data)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
+        return Response(body, headers=NO_STORE)
+
+
+class SnapshotDrillView(CoreAPIView):
+    def post(self, request: Request, snapshot_id: str) -> Response:
+        sel = require_context(request)
+        try:
+            body = groups.drill(request.user, request.tenant_id, session_of(request), sel, snapshot_id, request.data)
         except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
             raise _problem(exc) from None
         return Response(body, headers=NO_STORE)

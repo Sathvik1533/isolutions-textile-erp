@@ -17,6 +17,7 @@ from django.utils import timezone
 from core.identity.models import IdentityUser
 from core.orgctx.models import ContextSelection
 from core.reports import repository, search, service
+from core.reports.models import Snapshot
 
 CHUNK = 500  # ids checked per query when looking for the nearest valid current record
 MAX_FROZEN = 3
@@ -44,14 +45,10 @@ def _uuid(raw: Any) -> uuid.UUID | None:
         return None
 
 
-def page(
-    user: IdentityUser,
-    tenant_id: uuid.UUID,
-    session_id: uuid.UUID,
-    sel: ContextSelection,
-    snapshot_id: str,
-    raw: Any,
-) -> dict[str, Any]:
+def open_snapshot(
+    user: IdentityUser, tenant_id: uuid.UUID, session_id: uuid.UUID, sel: ContextSelection, snapshot_id: str
+) -> tuple[Snapshot, dict[str, Any]]:
+    """The owner's snapshot (same session) and its manifest, re-checked live; shared by page, group and drill."""
     sid = _uuid(snapshot_id)
     snap = repository.load_snapshot(tenant_id, sid, user.pk, session_id) if sid else None
     if snap is None:
@@ -64,6 +61,18 @@ def page(
         or scope != (snap.company_id, snap.branch_id, snap.outlet_id, snap.financial_year_id)
     ):
         raise StaleSnapshot  # the client runs Search again
+    return snap, m
+
+
+def page(
+    user: IdentityUser,
+    tenant_id: uuid.UUID,
+    session_id: uuid.UUID,
+    sel: ContextSelection,
+    snapshot_id: str,
+    raw: Any,
+) -> dict[str, Any]:
+    snap, m = open_snapshot(user, tenant_id, session_id, sel, snapshot_id)
     if not isinstance(raw, dict) or "page_size" not in raw or len(raw.keys() & {"page", "around"}) != 1:
         raise _bad("body")
     if not raw.keys() <= {"page_size", "page", "around"}:
