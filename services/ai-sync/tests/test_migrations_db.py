@@ -91,13 +91,19 @@ def test_baseline_matches_legacy_and_round_trips(database):
     # Adopt populated legacy tables without erasing their data.
     with psycopg.connect(database) as conn:
         conn.execute("INSERT INTO aisync.mock_effects (tenant_id,idempotency_key) VALUES ('fixture','retained')")
-    ensure_schema(database)
+    command(database, "upgrade", "0001")
     assert snapshot(database) == before  # empty information_schema / grants diff
     with psycopg.connect(database) as conn:
         assert conn.execute("SELECT count(*) FROM aisync.mock_effects").fetchone() == (1,)
     command(database, "downgrade", "base")
-    command(database, "upgrade", "head")
+    command(database, "upgrade", "0001")
     assert snapshot(database) == before
+    command(database, "upgrade", "head")  # 0002 (T13a sync tables) adds, then removes cleanly
+    require_schema_head(database)
+    assert snapshot(database) != before
+    command(database, "downgrade", "0001")
+    assert snapshot(database) == before
+    command(database, "upgrade", "head")
     require_schema_head(database)
 
 
