@@ -24,7 +24,7 @@ from core import tenancy
 from core.identity.models import Tenant
 from core.orgctx.models import ContextSelection
 from core.orgctx.repository import tenant_scope
-from core.reports.models import Piece, Preference, ReportDefinition, Snapshot
+from core.reports.models import Favourite, Piece, Preference, Recent, ReportDefinition, Snapshot
 
 
 class VersionConflict(Exception):
@@ -201,14 +201,23 @@ def option_values(
 def replace_snapshot(snapshot: Snapshot, *, purge: int) -> None:
     """Store the snapshot unless a search with an equal or higher search_seq already stored one (late response).
 
-    Serialised per user, session and report; also deletes up to `purge` expired snapshots of the tenant.
+    Serialised per user, session, report and context (T11: each context keeps its own result); also deletes up to
+    `purge` expired snapshots of the tenant.
     """
+    slot = {
+        "user_id": snapshot.user_id,
+        "session_id": snapshot.session_id,
+        "report_id": snapshot.report_id,
+        "company_id": snapshot.company_id,
+        "branch_id": snapshot.branch_id,
+        "outlet_id": snapshot.outlet_id,
+        "financial_year_id": snapshot.financial_year_id,
+    }
     with tenant_scope(snapshot.tenant_id) as db, connections[db].cursor() as cursor:
-        key = f"report-snapshot:{snapshot.user_id}:{snapshot.session_id}:{snapshot.report_id}"
-        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [key])
-        mine = Snapshot.objects.using(db).filter(
-            user_id=snapshot.user_id, session_id=snapshot.session_id, report_id=snapshot.report_id
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s))", ["report-snapshot:" + ":".join(map(str, slot.values()))]
         )
+        mine = Snapshot.objects.using(db).filter(**slot)  # outlet_id=None matches IS NULL
         stored = mine.values_list("search_seq", flat=True).first()
         if stored is not None and stored >= snapshot.search_seq:
             raise Superseded
@@ -340,3 +349,43 @@ def group_rows(
     with tenant_scope(tenant_id) as db:
         qs = _rows_query(db, source, tenant_id, sel, [*conditions, _in_ids(ids), in_groups])
         return list(qs.values("id", *dict.fromkeys(fields)))
+
+
+def star(tenant_id: uuid.UUID, user_id: uuid.UUID, company_id: uuid.UUID, report_id: str) -> None:
+    """Idempotent: starring again keeps the first place (ON CONFLICT DO NOTHING, safe under concurrent taps)."""
+    row = Favourite(tenant_id=tenant_id, user_id=user_id, company_id=company_id, report_id=report_id)
+    with tenant_scope(tenant_id) as db:
+        Favourite.objects.using(db).bulk_create([row], ignore_conflicts=True)
+
+
+def unstar(tenant_id: uuid.UUID, user_id: uuid.UUID, company_id: uuid.UUID, report_id: str) -> None:
+    with tenant_scope(tenant_id) as db:
+        Favourite.objects.using(db).filter(user_id=user_id, company_id=company_id, report_id=report_id).delete()
+
+
+def record_opened(tenant_id: uuid.UUID, user_id: uuid.UUID, company_id: uuid.UUID, report_id: str, keep: int) -> None:
+    """Move the report to the top of the user's recents in this company; keep only the newest `keep`."""
+    with tenant_scope(tenant_id) as db, connections[db].cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"report-recent:{user_id}:{company_id}"])
+        now = timezone.now()
+        Recent.objects.using(db).update_or_create(
+            user_id=user_id,
+            company_id=company_id,
+            report_id=report_id,
+            defaults={"opened_at": now},
+            create_defaults={"tenant_id": tenant_id, "opened_at": now},
+        )
+        mine = Recent.objects.using(db).filter(user_id=user_id, company_id=company_id)
+        newest = mine.order_by("-opened_at", "-id").values("id")[:keep]
+        mine.exclude(id__in=newest).delete()
+
+
+def shortcuts(tenant_id: uuid.UUID, user_id: uuid.UUID, company_id: uuid.UUID) -> tuple[list[str], list[str]]:
+    """Stored favourite ids (starred order) and recent ids (newest first), before any permission filter."""
+    with tenant_scope(tenant_id) as db:
+        favourites = Favourite.objects.using(db).filter(user_id=user_id, company_id=company_id)
+        recents = Recent.objects.using(db).filter(user_id=user_id, company_id=company_id)
+        return (
+            list(favourites.order_by("created_at", "id").values_list("report_id", flat=True)),
+            list(recents.order_by("-opened_at", "-id").values_list("report_id", flat=True)),
+        )

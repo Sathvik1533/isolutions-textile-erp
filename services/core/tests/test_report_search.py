@@ -4,7 +4,7 @@ Source of truth: docs/briefs/T08.md (14 rows). Contract defined here:
   POST /api/v1/reports/{id}/search   {"search_seq": n, "filters": {param_id: value}, "page_size": n}
   POST /api/v1/reports/{id}/options  {"parameter": param_id, "filters": {param_id: value}}
   core.reports.models.Piece          provisional synthetic piece rows (TEMP, #63), read-only for the runtime role
-  core.reports.models.Snapshot       one stored ordered result per user, device session and report
+  core.reports.models.Snapshot       one stored ordered result per user, device session, report and context (T11)
 """
 
 from __future__ import annotations

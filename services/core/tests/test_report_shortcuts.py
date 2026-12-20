@@ -204,7 +204,12 @@ def test_shortcut_access(sc):
     assert Favourite.objects.using(sc.db_b).count() == 0
     assert Recent.objects.using(sc.db_b).count() == 0
     row = Favourite.objects.using(sc.db).get()
-    assert (row.tenant_id, row.user_id, row.company_id, row.report_id) == (sc.ta.pk, sc.clerk.pk, sc.a1.pk, "stock_pieces")
+    assert (row.tenant_id, row.user_id, row.company_id, row.report_id) == (
+        sc.ta.pk,
+        sc.clerk.pk,
+        sc.a1.pk,
+        "stock_pieces",
+    )
     sc.ta.routing_state = "suspended"
     sc.ta.save(update_fields=["routing_state"])
     problem(sc.star(t, "stock_pieces"), 503, "TENANT_UNAVAILABLE")
