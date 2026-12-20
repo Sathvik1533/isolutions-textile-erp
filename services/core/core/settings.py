@@ -18,7 +18,7 @@ DATABASE_ROUTERS = ["core.tenancy.TenantRouter"]
 TENANT_ROUTING = _cfg.tenant_routing
 
 # Minimal on purpose: no admin, sessions or django.contrib.auth apps (less attack surface).
-INSTALLED_APPS = ["rest_framework", "core.identity", "core.orgctx", "core.reports"]
+INSTALLED_APPS = ["django.contrib.postgres", "rest_framework", "core.identity", "core.orgctx", "core.reports"]
 MIDDLEWARE = [
     "core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
@@ -29,6 +29,8 @@ WSGI_APPLICATION = "core.wsgi.application"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
 TIME_ZONE = "UTC"
+# Business day for report quick ranges ("today", "this_month"); storage stays UTC. Per company later if needed.
+REPORT_TIME_ZONE = "Asia/Kolkata"
 
 # Deny by default: a DRF view that forgets its permission class is refused, never open (ADR-37 verifier).
 REST_FRAMEWORK = {

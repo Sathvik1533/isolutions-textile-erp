@@ -1,12 +1,15 @@
-"""Report definitions (T07): one row per published manifest version, in each tenant's own database (ADR-61).
+"""Reports tables, all in each tenant's own database (ADR-61): definitions (T07), pieces and snapshots (T08).
 
-Soft retire only (retired_at); rows are never deleted. Links to control-plane rows carry ids only (no database FK).
+Definitions: one row per published manifest version, soft retire only (retired_at), never deleted.
+Links to control-plane rows carry ids only (no database FK).
 """
 
 from __future__ import annotations
 
+import uuid
 from typing import ClassVar
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
 
@@ -23,4 +26,61 @@ class ReportDefinition(models.Model):
         constraints: ClassVar[list[models.BaseConstraint]] = [
             models.UniqueConstraint(fields=["tenant", "report_id", "version"], name="report_definition_version"),
             models.CheckConstraint(condition=models.Q(version__gte=1), name="report_definition_version_positive"),
+        ]
+
+
+class Piece(models.Model):
+    """PROVISIONAL synthetic stock piece (TEMP, DECISIONS #63): the rows behind the `piece_stock` source (T08).
+
+    Not the Desktop ERP schema; T13b maps the synced ERP pieces onto it. Read-only for the runtime role.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
+    company = models.ForeignKey("orgctx.Company", on_delete=models.CASCADE)
+    branch = models.ForeignKey("orgctx.Branch", on_delete=models.CASCADE)
+    outlet = models.ForeignKey("orgctx.Outlet", null=True, blank=True, on_delete=models.CASCADE)
+    piece_no = models.CharField(max_length=32)  # text: leading zeros are data
+    quality = models.CharField(max_length=100)
+    design = models.CharField(max_length=100)
+    colour = models.CharField(max_length=100)
+    lot = models.CharField(max_length=32)
+    shade = models.CharField(max_length=32)
+    party = models.CharField(max_length=100)
+    meters = models.DecimalField(max_digits=12, decimal_places=2)
+    received_on = models.DateField()
+
+    class Meta:
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(fields=["tenant", "company", "branch", "received_on"], name="piece_scope_received"),
+        ]
+
+
+class Snapshot(models.Model):
+    """A successful Search: the ordered result ids, frozen (T08). One per user, device session and report.
+
+    Context ids are plain values (the snapshot records what was searched, it does not follow later edits).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.DO_NOTHING, db_constraint=False)
+    user_id = models.UUIDField()
+    session_id = models.UUIDField()
+    report_id = models.CharField(max_length=64)
+    manifest_version = models.PositiveIntegerField()
+    search_seq = models.BigIntegerField()
+    company_id = models.UUIDField()
+    branch_id = models.UUIDField()
+    outlet_id = models.UUIDField(null=True)
+    financial_year_id = models.UUIDField()
+    filters = models.JSONField()
+    row_ids = ArrayField(models.UUIDField())
+    summary = models.JSONField()
+    watermark = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(fields=["user_id", "session_id", "report_id"], name="snapshot_one_per_report"),
         ]

@@ -1,4 +1,4 @@
-"""Report API views (T07): thin. Context first (live), then the catalogue rules in service.py."""
+"""Report API views (T07, T08): thin. Context first (live), then the rules in service.py and search.py."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from rest_framework.response import Response
 
 from core.identity.permissions import AUTH_DB_ERRORS
 from core.identity.views import CoreAPIView
-from core.orgctx.service import require_context
+from core.orgctx.service import require_context, session_of
 from core.problems import Problem
-from core.reports import service
+from core.reports import search, service
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -33,4 +33,40 @@ class ReportManifestView(CoreAPIView):
             raise Problem(404, "NOT_FOUND") from None
         except AUTH_DB_ERRORS:
             raise Problem(503, "AUTH_UNAVAILABLE") from None
+        return Response(body, headers=NO_STORE)
+
+
+SEARCH_ERRORS: dict[type[Exception], tuple[int, str]] = {
+    service.NotFound: (404, "NOT_FOUND"),
+    search.Invalid: (400, "VALIDATION_ERROR"),
+    search.Superseded: (409, "SEARCH_SUPERSEDED"),
+    search.TooManyRows: (422, "RESULT_LIMIT"),
+    search.SearchTimeout: (503, "SEARCH_TIMEOUT"),
+}
+
+
+def _problem(exc: Exception) -> Problem:
+    for kind, (status, code) in SEARCH_ERRORS.items():
+        if isinstance(exc, kind):
+            return Problem(status, code)
+    return Problem(503, "AUTH_UNAVAILABLE")  # AUTH_DB_ERRORS: grants could not be read
+
+
+class ReportSearchView(CoreAPIView):
+    def post(self, request: Request, report_id: str) -> Response:
+        sel = require_context(request)
+        try:
+            body = search.run(request.user, request.tenant_id, session_of(request), sel, report_id, request.data)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
+        return Response(body, headers=NO_STORE)
+
+
+class ReportOptionsView(CoreAPIView):
+    def post(self, request: Request, report_id: str) -> Response:
+        sel = require_context(request)
+        try:
+            body = search.options(request.user, request.tenant_id, sel, report_id, request.data)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
         return Response(body, headers=NO_STORE)

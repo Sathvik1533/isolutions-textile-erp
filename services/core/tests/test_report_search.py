@@ -112,7 +112,9 @@ def srch(rep: Any) -> Any:  # noqa: F811
         for no, q, d, c, lot, party, m, day in FIVE:
             piece(no, q, d, c, lot, party, m, day)
 
-    def search(t: str, filters: Any = None, *, seq: int | None = None, report: str = "stock_pieces", **body: Any) -> Any:
+    def search(
+        t: str, filters: Any = None, *, seq: int | None = None, report: str = "stock_pieces", **body: Any
+    ) -> Any:
         payload = {"search_seq": next(seqs) if seq is None else seq, "filters": {} if filters is None else filters}
         payload.update(body)
         return rep.call(t, "post", f"/api/v1/reports/{report}/search", payload)
@@ -244,6 +246,25 @@ def test_search_is_scoped_to_context_and_tenant(srch):
     srch.grant(srch.other, tenant=srch.tb)
     tb = srch.ready_other()
     assert srch.pieces(srch.ok(tb, {"received": {"from": "2025-01-01", "to": "2026-12-31"}})) == ["B-ONLY"]
+
+
+def test_search_without_outlets_is_scoped_to_company_and_branch(srch):
+    """Organizations that do not use outlets select company and branch only: those alone must scope the rows."""
+    from core.identity.models import Tenant
+
+    Tenant.objects.filter(pk=srch.ta.pk).update(outlets_enabled=False)
+    srch.piece("MINE", outlet=None)
+    srch.piece("SAME-BRANCH-OTHER-OUTLET", outlet=srch.o2)
+    srch.piece("X-OTHER-BRANCH", branch=srch.b2, outlet=None)
+    srch.piece("X-OTHER-COMPANY", company=srch.a2, branch=srch.b3, outlet=None)
+    srch.grant(srch.clerk)
+    srch.publish(search_manifest())
+    t = srch.token(srch.clerk)
+    r = srch.call(t, "put", "/api/v1/context", srch.full(srch.a1, srch.b1, None, srch.y1[0]))
+    assert r.status_code == 200, r.content
+    body = srch.ok(t)
+    assert srch.pieces(body) == ["MINE", "SAME-BRANCH-OTHER-OUTLET"]
+    assert body["context"]["outlet_id"] is None
 
 
 # ---------------------------------------------------------------- 4: permission and context
@@ -460,7 +481,9 @@ def test_filter_options(srch, monkeypatch):
     for bad in ("piece", "received", "nope"):
         problem(options(bad), 400, "VALIDATION_ERROR")
     problem(options("design", {"quality": "Cotton 60"}), 400, "VALIDATION_ERROR")
-    problem(srch.call(t, "post", "/api/v1/reports/stock_pieces/options", {"parameter": "design"}), 400, "VALIDATION_ERROR")
+    problem(
+        srch.call(t, "post", "/api/v1/reports/stock_pieces/options", {"parameter": "design"}), 400, "VALIDATION_ERROR"
+    )
     problem(options("design", report="no_such_report"), 404, "NOT_FOUND")
     monkeypatch.setattr(search, "MAX_OPTIONS", 2)
     assert options("design").json() == {"values": ["D101", "D102"], "truncated": True}
@@ -495,3 +518,10 @@ def test_expired_snapshots_are_purged(srch):
         )
     body = srch.ok(t)
     assert [str(s.pk) for s in srch.snapshots()] == [body["snapshot_id"]]
+
+
+def test_average_rounds_half_up_to_column_scale(srch):
+    srch.piece("R1", meters="10.00")
+    srch.piece("R2", meters="10.01")  # average 10.005: half-up gives 10.01 (half-even or truncation would give 10.00)
+    body = srch.ok(srch.clerk_ready())
+    assert [s["value"] for s in body["summary"]] == [2, "20.01", "10.01", "10.01"]

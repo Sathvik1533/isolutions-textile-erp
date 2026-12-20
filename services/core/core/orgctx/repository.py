@@ -142,7 +142,10 @@ def save_selection(
 def load_selection(user_id: uuid.UUID, tenant_id: uuid.UUID, session_id: uuid.UUID) -> ContextSelection | None:
     with tenant_scope(tenant_id) as db:
         found: ContextSelection | None = (
-            ContextSelection.objects.using(db).filter(user_id=user_id, session_id=session_id).first()
+            ContextSelection.objects.using(db)
+            .select_related("financial_year")  # report quick ranges need its dates (T08)
+            .filter(user_id=user_id, session_id=session_id)
+            .first()
         )
     return found
 

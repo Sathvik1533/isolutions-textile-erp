@@ -28,6 +28,9 @@ MESSAGES: dict[str, str] = {
     "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
     "TENANT_BUSY": "Your company's data is busy right now. Please try again in a moment.",
     "TENANT_UNAVAILABLE": "Your company's data is not available right now. Contact your administrator.",
+    "SEARCH_SUPERSEDED": "A newer search replaced this one.",
+    "RESULT_LIMIT": "Too many records match. Narrow the date range or filters and search again.",
+    "SEARCH_TIMEOUT": "The search took too long. Please search again.",
 }
 
 

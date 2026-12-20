@@ -1,7 +1,9 @@
-"""Database access for report definitions. The ONLY module that queries reports tables.
+"""Database access for reports. The ONLY module that queries reports tables.
 
-Reads run as the tenant's runtime role inside `tenant_scope` (row-level security, SELECT only). Publishing and
-retiring are operator actions on the tenant's admin alias, still with app.tenant_id set so FORCE RLS holds.
+Reads run as the tenant's runtime role inside `tenant_scope` (row-level security). Definitions and pieces are
+read-only for it; snapshots are inserted and deleted, never updated. Publishing and retiring are operator actions on
+the tenant's admin alias, still with app.tenant_id set so FORCE RLS holds. Search queries are ORM only: field names
+come from the code-owned source registry, values are bound parameters (DECISIONS #63, never SQL text).
 """
 
 from __future__ import annotations
@@ -9,16 +11,20 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from django.db import IntegrityError, connections, transaction
-from django.db.models import Max
+import psycopg
+from django.db import IntegrityError, OperationalError, connections, transaction
+from django.db.models import Max, Model, Q, QuerySet
 from django.utils import timezone
 
 from core import tenancy
 from core.identity.models import Tenant
+from core.orgctx.models import ContextSelection
 from core.orgctx.repository import tenant_scope
-from core.reports.models import ReportDefinition
+from core.reports.models import Piece, ReportDefinition, Snapshot
 
 
 class VersionConflict(Exception):
@@ -27,6 +33,17 @@ class VersionConflict(Exception):
 
 class UnknownReport(Exception):
     pass
+
+
+class SearchTimeout(Exception):
+    pass
+
+
+class Superseded(Exception):
+    pass
+
+
+MODELS: dict[str, type[Model]] = {"piece_stock": Piece}  # source name -> its vetted backing table
 
 
 def current_definitions(tenant_id: uuid.UUID) -> list[dict[str, Any]]:
@@ -91,3 +108,84 @@ def retire(tenant: Tenant, report_id: str) -> None:
         if not rows.exists():
             raise UnknownReport
         rows.filter(retired_at__isnull=True).update(retired_at=timezone.now())
+
+
+def decimal_places(source: str, field: str) -> int:
+    return int(MODELS[source]._meta.get_field(field).decimal_places)
+
+
+def _rows_query(
+    db: str, source: str, tenant_id: uuid.UUID, sel: ContextSelection, conditions: list[Q]
+) -> QuerySet[Any]:
+    """Rows of the selected company and branch (and outlet when one is selected), narrowed by validated filters."""
+    scope = Q(tenant_id=tenant_id, company_id=sel.company_id, branch_id=sel.branch_id)
+    if sel.outlet_id is not None:
+        scope &= Q(outlet_id=sel.outlet_id)
+    return MODELS[source].objects.using(db).filter(scope, *conditions)
+
+
+@dataclass(frozen=True)
+class Found:
+    rows: list[dict[str, Any]]  # id plus the summary fields, in result order, at most limit + 1
+    page: list[dict[str, Any]]  # id plus the page fields for the first page_size rows, same order
+    watermark: datetime
+
+
+def search(
+    tenant_id: uuid.UUID,
+    source: str,
+    sel: ContextSelection,
+    conditions: list[Q],
+    *,
+    order_by: list[str],
+    summary_fields: list[str],
+    page_fields: list[str],
+    page_size: int,
+    limit: int,
+    timeout_ms: int,
+) -> Found:
+    """One read transaction under a statement deadline: ordered ids with the summary fields, then the first page."""
+    try:
+        with tenant_scope(tenant_id) as db, connections[db].cursor() as cursor:
+            cursor.execute("SELECT set_config('statement_timeout', %s, true), now()", [f"{timeout_ms}ms"])
+            watermark = cursor.fetchone()[1]
+            qs = _rows_query(db, source, tenant_id, sel, conditions)
+            rows = list(qs.order_by(*order_by, "id").values("id", *summary_fields)[: limit + 1])
+            first = [r["id"] for r in rows[:page_size]]
+            by_id = {
+                r["id"]: r for r in MODELS[source].objects.using(db).filter(id__in=first).values("id", *page_fields)
+            }
+    except OperationalError as exc:
+        if isinstance(exc.__cause__, psycopg.errors.QueryCanceled):
+            raise SearchTimeout from None
+        raise
+    return Found(rows=rows, page=[by_id[i] for i in first if i in by_id], watermark=watermark)
+
+
+def option_values(
+    tenant_id: uuid.UUID, source: str, sel: ContextSelection, field: str, conditions: list[Q], limit: int
+) -> list[Any]:
+    """Distinct values of one field in scope, sorted, at most limit + 1 (the caller reports truncation)."""
+    with tenant_scope(tenant_id) as db:
+        qs = _rows_query(db, source, tenant_id, sel, conditions)
+        return list(qs.order_by(field).values_list(field, flat=True).distinct()[: limit + 1])
+
+
+def replace_snapshot(snapshot: Snapshot, *, purge: int) -> None:
+    """Store the snapshot unless a search with an equal or higher search_seq already stored one (late response).
+
+    Serialised per user, session and report; also deletes up to `purge` expired snapshots of the tenant.
+    """
+    with tenant_scope(snapshot.tenant_id) as db, connections[db].cursor() as cursor:
+        key = f"report-snapshot:{snapshot.user_id}:{snapshot.session_id}:{snapshot.report_id}"
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [key])
+        mine = Snapshot.objects.using(db).filter(
+            user_id=snapshot.user_id, session_id=snapshot.session_id, report_id=snapshot.report_id
+        )
+        stored = mine.values_list("search_seq", flat=True).first()
+        if stored is not None and stored >= snapshot.search_seq:
+            raise Superseded
+        mine.delete()
+        expired = Snapshot.objects.using(db).filter(expires_at__lt=snapshot.watermark).values("id")[:purge]
+        Snapshot.objects.using(db).filter(id__in=expired).delete()
+        snapshot.save(using=db, force_insert=True)

@@ -44,11 +44,16 @@ def catalogue(user: IdentityUser, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
     return list(groups.values())
 
 
-def manifest_for(user: IdentityUser, tenant_id: uuid.UUID, report_id: str) -> dict[str, Any]:
+def visible_manifest(user: IdentityUser, tenant_id: uuid.UUID, report_id: str) -> dict[str, Any]:
+    """The full validated manifest, only if this user holds its permission now. Server-side use only."""
     if not mf.REPORT_ID.fullmatch(report_id):
         raise NotFound
     row = repository.current_definition(tenant_id, report_id)
     m = _valid(row) if row else None
     if m is None or m["permission"] not in _granted(user, tenant_id):
         raise NotFound  # unknown, retired, stale and unauthorised look the same
-    return mf.client_view(m)
+    return m
+
+
+def manifest_for(user: IdentityUser, tenant_id: uuid.UUID, report_id: str) -> dict[str, Any]:
+    return mf.client_view(visible_manifest(user, tenant_id, report_id))
