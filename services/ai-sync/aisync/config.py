@@ -30,6 +30,7 @@ VISIBILITY_TIMEOUT_PROD_MIN = 420
 VISIBILITY_TIMEOUT_LOCAL_MIN = 15
 VISIBILITY_TIMEOUT_MAX = 3600
 VISIBILITY_TIMEOUT_DEFAULT = 600
+SYNC_INTERVAL = (30, 5, 3600)  # (default, min, max) seconds between scheduled sync ticks (T13d)
 
 
 class ConfigError(RuntimeError):
@@ -46,6 +47,7 @@ class Config:
     ai_spend_cap_inr: int
     worker_concurrency: int
     visibility_timeout_seconds: int
+    sync_interval_seconds: int
 
 
 def _bounded_int(environ: Mapping[str, str], name: str, bounds: tuple[int, int, int]) -> int:
@@ -128,4 +130,5 @@ def read_config(environ: Mapping[str, str]) -> Config:
                 VISIBILITY_TIMEOUT_MAX,
             ),
         ),
+        sync_interval_seconds=_bounded_int(environ, "AISYNC_SYNC_INTERVAL_SECONDS", SYNC_INTERVAL),
     )

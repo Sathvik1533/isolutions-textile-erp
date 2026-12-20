@@ -246,3 +246,71 @@ def test_test_only_knobs_still_work_in_ci(app):
                 kwargs={"idempotency_key": KEY, "text": "x", "tenant_id": "tenant-a", "fail_times": 1}
             ).get()
         claim.assert_not_called()
+
+
+# ---------------------------------------------------------------- T13d: scheduled sync (docs/briefs/T13D.md rows 8, 9)
+ENV = {
+    "APP_ENV": "ci",
+    "VALKEY_BROKER_URL": "redis://:change-me-test@127.0.0.1:1/0",
+    "DATABASE_URL": "postgresql://aisync_app:change-me-test@127.0.0.1:1/erp_test",
+}
+
+
+def test_beat_schedule_and_worker_args(app):
+    from aisync.__main__ import worker_args
+
+    entry = app.conf.beat_schedule["aisync.sync_due"]
+    assert entry == {"task": "aisync.sync_due", "schedule": 30.0, "options": {"expires": 30}}
+    args = worker_args(CFG, app.conf.task_default_queue)
+    assert args[0] == "worker" and "--beat" in args
+    assert "--schedule=/tmp/aisync-beat-schedule" in args  # the only writable path in the read-only container
+    assert f"--queues={app.conf.task_default_queue}" in args and "--concurrency=1" in args
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, 30), ("5", 5), ("3600", 3600)])
+def test_sync_interval_bounds(value, expected):
+    env = dict(ENV) if value is None else {**ENV, "AISYNC_SYNC_INTERVAL_SECONDS": value}
+    cfg = read_config(env)
+    assert cfg.sync_interval_seconds == expected
+    entry = celery_app.make_celery(cfg).conf.beat_schedule["aisync.sync_due"]
+    assert (entry["schedule"], entry["options"]["expires"]) == (float(expected), expected)
+
+
+@pytest.mark.parametrize("value", ["4", "3601", "soon", "-30"])
+def test_sync_interval_out_of_bounds_is_refused(value):
+    from aisync.config import ConfigError
+
+    with pytest.raises(ConfigError, match="AISYNC_SYNC_INTERVAL_SECONDS"):
+        read_config({**ENV, "AISYNC_SYNC_INTERVAL_SECONDS": value})
+
+
+def test_sync_due_fans_out(app, monkeypatch):
+    from aisync.sync import schedule
+
+    for k, v in {**ENV, "AISYNC_SYNC_INTERVAL_SECONDS": "45"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(
+        schedule, "due_tenants", lambda url: ["tenant-a", "tenant-b"] if url == ENV["DATABASE_URL"] else []
+    )
+    sent = []
+    monkeypatch.setattr(tasks.sync_tenant, "apply_async", lambda args, **kw: sent.append((args, kw)))
+    assert tasks.sync_due() == 2
+    assert sent == [(("tenant-a",), {"expires": 45}), (("tenant-b",), {"expires": 45})]
+
+
+def test_sync_tenant_uses_live_registry(app, monkeypatch):
+    from aisync.sync import schedule
+
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    seen: dict[str, object] = {}
+
+    def fake(url, tenant_id, registry):
+        seen.update(url=url, tenant=tenant_id, mappers=dict(registry._mappers))
+        return schedule.Run(tenant_id, "blocked", error="no mapping")
+
+    monkeypatch.setattr(schedule, "run_tenant", fake)
+    assert tasks.sync_tenant("tenant-a") == "blocked"
+    assert seen == {"url": ENV["DATABASE_URL"], "tenant": "tenant-a", "mappers": {}}  # empty until T13b
+    with pytest.raises(ValueError):
+        tasks.sync_tenant("")  # no default tenant (DECISIONS #43)

@@ -68,6 +68,29 @@ def mock_ai(
     )
 
 
+@shared_task(name="aisync.sync_due")
+def sync_due() -> int:
+    """Beat tick (T13d): queue one sync run per tenant with unapplied records. A run that cannot start in time expires,
+    so a busy worker never works through a backlog of stale ticks."""
+    from aisync.sync import schedule
+
+    cfg = read_config(os.environ)
+    tenants = schedule.due_tenants(cfg.database_url)
+    for tenant in tenants:
+        sync_tenant.apply_async((tenant,), expires=cfg.sync_interval_seconds)
+    return len(tenants)
+
+
+@shared_task(name="aisync.sync_tenant")
+def sync_tenant(tenant_id: str) -> str:
+    """No autoretry: a failed or blocked run is recorded, and the next tick tries again."""
+    from aisync.sync import schedule
+
+    require_tenant_id(tenant_id)
+    cfg = read_config(os.environ)
+    return schedule.run_tenant(cfg.database_url, tenant_id, schedule.live_registry()).status
+
+
 def _task_id(task_id: str | None) -> str:
     return task_id or "-"
 
