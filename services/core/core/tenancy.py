@@ -201,6 +201,8 @@ def migrate_tenant(db: str) -> None:
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}",
             "GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {}",
             "REVOKE INSERT, UPDATE, DELETE ON django_migrations, orgctx_userepoch, reports_reportdefinition FROM {}",
+            "REVOKE INSERT, UPDATE, DELETE ON reports_piece FROM {}",  # filled by the sync (T13b), never by requests
+            "REVOKE UPDATE ON reports_snapshot FROM {}",  # a snapshot is replaced whole, never edited
         ):
             c.execute(sql.SQL(statement).format(ident).as_string(c.connection))
     connections[alias].close()
