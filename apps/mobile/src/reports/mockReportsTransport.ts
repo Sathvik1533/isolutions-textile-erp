@@ -39,10 +39,10 @@ const QUICK_RANGES: ReadonlySet<string> = new Set<QuickRangeKey>([
   'this_financial_year',
 ]);
 
-const MANIFESTS: Readonly<Record<string, ReportManifest>> = {
-  stock_pieces: STOCK_PIECES_MANIFEST,
-  dispatch_register: DISPATCH_REGISTER_MANIFEST,
-};
+const MANIFESTS = new Map<string, ReportManifest>([
+  ['stock_pieces', STOCK_PIECES_MANIFEST],
+  ['dispatch_register', DISPATCH_REGISTER_MANIFEST],
+]);
 
 const PARAM_TO_ROW_FIELD: Readonly<Record<string, string>> = {
   received: 'received_on',
@@ -317,7 +317,7 @@ function parseCentiUnits(raw: string | number | null | undefined): bigint {
     return 0n;
   }
   const str = String(raw).trim();
-  const match = /^(-)?(\d+)(?:\.(\d+))?$/.exec(str);
+  const match = str.match(/^(-)?(\d+)(?:\.(\d+))?$/);
   if (!match) {
     throw new Error(`Invalid decimal value in fixture: ${str}`);
   }
@@ -521,7 +521,7 @@ export const mockReportsTransport = {
   async getManifest(reportId: string): Promise<ReportsApiResult<ReportManifest>> {
     currentSessionSid();
     consumeNextError('manifest');
-    const manifest = MANIFESTS[reportId];
+    const manifest = MANIFESTS.get(reportId);
     if (!manifest) {
       throw notFoundError(`Report ${reportId} not found`);
     }
@@ -537,7 +537,7 @@ export const mockReportsTransport = {
   ): Promise<ReportsApiResult<ReportOptionsResponse>> {
     currentSessionSid();
     consumeNextError('options');
-    const manifest = MANIFESTS[reportId];
+    const manifest = MANIFESTS.get(reportId);
     if (!manifest) {
       throw notFoundError(`Report ${reportId} not found`);
     }
@@ -583,7 +583,7 @@ export const mockReportsTransport = {
   ): Promise<ReportsApiResult<ReportSearchResponse>> {
     const sid = currentSessionSid();
     consumeNextError('search');
-    const manifest = MANIFESTS[reportId];
+    const manifest = MANIFESTS.get(reportId);
     if (!manifest) {
       throw notFoundError(`Report ${reportId} not found`);
     }

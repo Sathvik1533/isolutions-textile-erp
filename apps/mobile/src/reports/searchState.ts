@@ -231,6 +231,7 @@ export function applySearchSuccess(
   responseSeq: number,
   payload: ReportSearchResponse,
   responseEpoch: number | null,
+  filtersUnchanged = true,
 ): ReportSearchState {
   if (responseSeq !== state.latestSearchSeq) {
     return state;
@@ -255,7 +256,7 @@ export function applySearchSuccess(
     hasSearched: true,
     error: null,
     result: payload,
-    outputsEnabled: payload.total_rows > 0,
+    outputsEnabled: filtersUnchanged && payload.total_rows > 0,
     latestPermissionEpoch: nextLatestEpoch,
     snapshotEpoch: nextSnapshotEpoch,
   };
@@ -277,10 +278,17 @@ export function applySearchSuperseded(
   };
 }
 
+const PERMISSION_DENIED_CODES = new Set([
+  'PERMISSION_DENIED',
+  'CONTEXT_REVOKED',
+  'CONTEXT_NO_ACCESS',
+]);
+
 export function applySearchFailure(
   state: ReportSearchState,
   responseSeq: number,
   err: {
+    readonly status?: number;
     readonly code: string;
     readonly requestId?: string;
     readonly retryable?: boolean;
@@ -290,10 +298,14 @@ export function applySearchFailure(
     return state;
   }
   const detailPrompt = err.code === 'RESULT_LIMIT' ? REPORT_COPY.RESULT_LIMIT_PROMPT : undefined;
+  const clearSnapshot = err.status === 403 || PERMISSION_DENIED_CODES.has(err.code);
 
   return {
     ...state,
     isSearching: false,
+    hasSearched: clearSnapshot ? false : state.hasSearched,
+    result: clearSnapshot ? null : state.result,
+    snapshotEpoch: clearSnapshot ? null : state.snapshotEpoch,
     outputsEnabled: false,
     error: {
       code: err.code,
@@ -302,6 +314,33 @@ export function applySearchFailure(
       requestId: err.requestId,
       retryable: Boolean(err.retryable),
     },
+  };
+}
+
+export function isSnapshotExpired(
+  result: ReportSearchResponse | null,
+  nowMs = Date.now(),
+): boolean {
+  if (!result) {
+    return false;
+  }
+  const expiresAtMs = Date.parse(result.expires_at);
+  if (!Number.isFinite(expiresAtMs)) {
+    return false;
+  }
+  return expiresAtMs <= nowMs;
+}
+
+export function expireSearchSnapshot(state: ReportSearchState): ReportSearchState {
+  if (!state.result && !state.outputsEnabled && !state.hasSearched) {
+    return state;
+  }
+  return {
+    ...state,
+    hasSearched: false,
+    result: null,
+    outputsEnabled: false,
+    snapshotEpoch: null,
   };
 }
 

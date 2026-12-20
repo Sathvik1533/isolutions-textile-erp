@@ -43,7 +43,7 @@ export function getReportsTransportMode(): ReportsTransportMode {
     return 'live';
   }
   const isDev = typeof __DEV__ === 'boolean' && __DEV__;
-  if (isDev || process.env.EXPO_PUBLIC_DEVICE_GATE === '1') {
+  if (isDev) {
     return 'mock';
   }
   return 'live';
@@ -106,14 +106,14 @@ async function parseJsonOrThrow<T>(
   }
 }
 
-async function terminateSessionAndContext(): Promise<void> {
-  if (sessionManager.getSession() !== null) {
+async function terminateSessionAndContext(initiatingSid: string | null): Promise<void> {
+  if (initiatingSid !== null && (sessionManager.getSession()?.sid ?? null) === initiatingSid) {
     await sessionManager.logout().catch(() => {});
+    contextManager.resetContextState();
   }
-  contextManager.resetContextState();
 }
 
-async function ensureFreshAccessIfNearExpiry(): Promise<void> {
+async function ensureFreshAccessIfNearExpiry(initiatingSid: string | null): Promise<void> {
   const session = sessionManager.getSession();
   if (!session || !session.access) {
     return;
@@ -122,14 +122,15 @@ async function ensureFreshAccessIfNearExpiry(): Promise<void> {
     try {
       await sessionManager.refreshOnce(session.access);
     } catch (err) {
-      await terminateSessionAndContext();
+      await terminateSessionAndContext(initiatingSid);
       throw toApiClientError(err);
     }
   }
 }
 
 async function performLiveGet<T>(path: string, label: string): Promise<ReportsApiResult<T>> {
-  await ensureFreshAccessIfNearExpiry();
+  const initiatingSid = sessionManager.getSession()?.sid ?? null;
+  await ensureFreshAccessIfNearExpiry(initiatingSid);
 
   let response: Response;
   try {
@@ -139,7 +140,7 @@ async function performLiveGet<T>(path: string, label: string): Promise<ReportsAp
   }
 
   if (response.status === 401) {
-    await terminateSessionAndContext();
+    await terminateSessionAndContext(initiatingSid);
   }
 
   if (!response.ok) {
@@ -158,11 +159,12 @@ async function performLiveReadPost<T>(
   body: unknown,
   label: string,
 ): Promise<ReportsApiResult<T>> {
-  await ensureFreshAccessIfNearExpiry();
+  const initiatingSid = sessionManager.getSession()?.sid ?? null;
+  await ensureFreshAccessIfNearExpiry(initiatingSid);
 
   const session = sessionManager.getSession();
-  if (!session || !session.access) {
-    await terminateSessionAndContext();
+  if (!session || !session.access || (initiatingSid !== null && session.sid !== initiatingSid)) {
+    await terminateSessionAndContext(initiatingSid);
     throw new ApiClientError({
       status: 401,
       code: 'AUTH_SESSION_ENDED',
@@ -191,8 +193,12 @@ async function performLiveReadPost<T>(
       try {
         freshAccess = await sessionManager.refreshOnce(usedAccess);
       } catch (err) {
-        await terminateSessionAndContext();
+        await terminateSessionAndContext(initiatingSid);
         throw toApiClientError(err);
+      }
+
+      if ((sessionManager.getSession()?.sid ?? null) !== initiatingSid) {
+        throw problem;
       }
 
       const retried = await apiClient.rawAuthorizedRequest(path, freshAccess, requestInit);
@@ -200,19 +206,22 @@ async function performLiveReadPost<T>(
       requestId = retried.requestId;
 
       if (response.status === 401) {
-        await terminateSessionAndContext();
+        await terminateSessionAndContext(initiatingSid);
         throw await parseProblemResponse(response, requestId);
       }
     } else {
-      await terminateSessionAndContext();
+      await terminateSessionAndContext(initiatingSid);
       throw problem;
     }
   }
 
   if (response.status === 403) {
     const problem = await parseProblemResponse(response, requestId);
-    if (CONTEXT_403_CODES.has(problem.code)) {
-      void contextManager.loadInitialContext(sessionManager.getSession()?.sid);
+    if (
+      CONTEXT_403_CODES.has(problem.code) &&
+      (initiatingSid === null || (sessionManager.getSession()?.sid ?? null) === initiatingSid)
+    ) {
+      void contextManager.recoverFromContextProblem(problem.code);
     }
     throw problem;
   }

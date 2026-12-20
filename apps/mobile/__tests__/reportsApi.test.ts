@@ -11,9 +11,11 @@ import {
   applySearchSuperseded,
   beginSearch,
   createInitialSearchState,
+  expireSearchSnapshot,
   getTransitiveDependents,
   initFilterValues,
   invalidateOutputsOnFilterChange,
+  isSnapshotExpired,
   normalizeSearchFilters,
   REPORT_COPY,
   reportSearchSeqStore,
@@ -108,7 +110,7 @@ function makeSearchPayload(overrides: Partial<ReportSearchResponse> = {}): Repor
     },
     filters: { received: 'this_financial_year', quality: 'all' },
     watermark: '2025-07-05T12:00:00Z',
-    expires_at: '2025-07-05T12:30:00Z',
+    expires_at: new Date(Date.now() + 1_800_000).toISOString(),
     ...overrides,
   };
 }
@@ -179,6 +181,15 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
       expect(paramTypes).toContain('text');
 
       await expect(reportsApi.getManifest('nonexistent_report')).rejects.toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
+
+      await expect(reportsApi.getManifest('toString')).rejects.toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
+      await expect(reportsApi.getManifest('__proto__')).rejects.toMatchObject({
         status: 404,
         code: 'NOT_FOUND',
       });
@@ -536,6 +547,153 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
         requestId: 'req-503',
       });
     });
+
+    it('aborts 401 retry and does not send session B token if session changes before retry', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-old-a', 300);
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'selected',
+          company: 'c1',
+          branch: 'b1',
+          outlet: null,
+          financial_year: 'fy1',
+        }),
+      );
+      await contextManager.loadInitialContext('sid-old-a');
+      mockFetch.mockClear();
+
+      const accessB = makeFakeJwt({ sid: 'sid-new-b', seq: 1 });
+      let searchCallCount = 0;
+
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/auth/login')) {
+          return jsonResponse(200, {
+            access: accessB,
+            refresh: 'ref-new-b',
+            token_type: 'Bearer',
+            expires_in: 300,
+          });
+        }
+        if (url.endsWith('/search')) {
+          searchCallCount += 1;
+          const headers = new Headers({
+            'content-type': 'application/problem+json',
+            'X-Request-ID': 'req-401-stale-retry',
+          });
+          const resObj = {
+            ok: false,
+            status: 401,
+            headers,
+            json: async () => {
+              await sessionManager.login('userb', 'pw');
+              return {
+                type: 'https://api.isolutions.example/problems/auth_token_invalid',
+                title: 'AUTH_TOKEN_INVALID',
+                status: 401,
+                code: 'AUTH_TOKEN_INVALID',
+                detail: 'Expired',
+                request_id: 'req-401-stale-retry',
+                retryable: false,
+              };
+            },
+            clone() {
+              return resObj;
+            },
+          };
+          return resObj as unknown as Response;
+        }
+        return problemResponse(404, 'NOT_FOUND');
+      });
+
+      await expect(
+        reportsApi.search('stock_pieces', {
+          search_seq: 1,
+          filters: { received: 'this_financial_year' },
+        }),
+      ).rejects.toMatchObject({
+        status: 401,
+        code: 'AUTH_TOKEN_INVALID',
+      });
+
+      expect(searchCallCount).toBe(1);
+      expect(sessionManager.getSession()?.sid).toBe('sid-new-b');
+      expect(contextManager.getSnapshot().status).toBe('selected');
+    });
+
+    it('does not log out session B or reset context on terminal 401 from stale session A', async () => {
+      await seedAuthenticatedSession(mockFetch, 'sid-stale-term-a', 300);
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          state: 'selected',
+          company: 'c1',
+          branch: 'b1',
+          outlet: null,
+          financial_year: 'fy1',
+        }),
+      );
+      await contextManager.loadInitialContext('sid-stale-term-a');
+      mockFetch.mockClear();
+
+      const accessB = makeFakeJwt({ sid: 'sid-active-b', seq: 1 });
+      let logoutCalls = 0;
+
+      mockFetch.mockImplementation(async (url: string) => {
+        if (url.endsWith('/api/v1/auth/login')) {
+          return jsonResponse(200, {
+            access: accessB,
+            refresh: 'ref-active-b',
+            token_type: 'Bearer',
+            expires_in: 300,
+          });
+        }
+        if (url.endsWith('/api/v1/auth/logout')) {
+          logoutCalls += 1;
+          return jsonResponse(204, '');
+        }
+        if (url.endsWith('/search')) {
+          const headers = new Headers({
+            'content-type': 'application/problem+json',
+            'X-Request-ID': 'req-401-stale-term',
+          });
+          const resObj = {
+            ok: false,
+            status: 401,
+            headers,
+            json: async () => {
+              await sessionManager.login('userb', 'pw');
+              return {
+                type: 'https://api.isolutions.example/problems/auth_required',
+                title: 'AUTH_REQUIRED',
+                status: 401,
+                code: 'AUTH_REQUIRED',
+                detail: 'Session ended',
+                request_id: 'req-401-stale-term',
+                retryable: false,
+              };
+            },
+            clone() {
+              return resObj;
+            },
+          };
+          return resObj as unknown as Response;
+        }
+        return problemResponse(404, 'NOT_FOUND');
+      });
+
+      await expect(
+        reportsApi.search('stock_pieces', {
+          search_seq: 1,
+          filters: { received: 'this_financial_year' },
+        }),
+      ).rejects.toMatchObject({
+        status: 401,
+        code: 'AUTH_REQUIRED',
+      });
+
+      expect(logoutCalls).toBe(0);
+      expect(sessionManager.getSession()?.sid).toBe('sid-active-b');
+      expect(contextManager.getSnapshot().status).toBe('selected');
+    });
   });
 
   describe('getReportsTransportMode release-mode safety', () => {
@@ -574,12 +732,22 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
       setReportsTransportMode(null);
     });
 
-    it('never falls back to mock in release builds (__DEV__ === false) when env var is unset', () => {
+    it('never falls back to mock in release builds (__DEV__ === false) even when EXPO_PUBLIC_DEVICE_GATE=1', () => {
       globals.__DEV__ = false;
       env.NODE_ENV = 'production';
       delete env.EXPO_PUBLIC_REPORTS_MOCK;
       delete env.EXPO_PUBLIC_DEVICE_GATE;
 
+      expect(getReportsTransportMode()).toBe('live');
+
+      env.EXPO_PUBLIC_DEVICE_GATE = '1';
+      expect(getReportsTransportMode()).toBe('live');
+
+      // Failing control: explicit EXPO_PUBLIC_REPORTS_MOCK=1 activates mock; 0 forces live
+      env.EXPO_PUBLIC_REPORTS_MOCK = '1';
+      expect(getReportsTransportMode()).toBe('mock');
+
+      env.EXPO_PUBLIC_REPORTS_MOCK = '0';
       expect(getReportsTransportMode()).toBe('live');
     });
 
@@ -791,6 +959,88 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
       expect(state.outputsEnabled).toBe(true);
       state = invalidateOutputsOnFilterChange(state);
       expect(state.outputsEnabled).toBe(false);
+    });
+
+    it('clears displayed snapshot on 403 / permission-denied search failures while respecting responseSeq', () => {
+      let state = createInitialSearchState();
+      state = beginSearch(state, 1).state;
+      state = applySearchSuccess(state, 1, makeSearchPayload({ snapshot_id: 'snap-perm' }), 2);
+      expect(state.result?.snapshot_id).toBe('snap-perm');
+      expect(state.outputsEnabled).toBe(true);
+      expect(state.snapshotEpoch).toBe(2);
+
+      // Obsolete seq 0 403 must NOT clear newer result
+      state = beginSearch(state, 2).state;
+      const afterObsolete403 = applySearchFailure(state, 1, {
+        status: 403,
+        code: 'PERMISSION_DENIED',
+        requestId: 'req-old-403',
+        retryable: false,
+      });
+      expect(afterObsolete403).toBe(state);
+      expect(afterObsolete403.result?.snapshot_id).toBe('snap-perm');
+
+      // Active seq 2 403 clears result, hasSearched, snapshotEpoch, outputsEnabled
+      const afterActive403 = applySearchFailure(state, 2, {
+        status: 403,
+        code: 'PERMISSION_DENIED',
+        requestId: 'req-403',
+        retryable: false,
+      });
+      expect(afterActive403.result).toBeNull();
+      expect(afterActive403.hasSearched).toBe(false);
+      expect(afterActive403.snapshotEpoch).toBeNull();
+      expect(afterActive403.outputsEnabled).toBe(false);
+      expect(afterActive403.error?.code).toBe('PERMISSION_DENIED');
+
+      // Also clears for CONTEXT_REVOKED and CONTEXT_NO_ACCESS without explicit status
+      let stateRevoked = beginSearch(createInitialSearchState(), 1).state;
+      stateRevoked = applySearchSuccess(stateRevoked, 1, makeSearchPayload(), 1);
+      stateRevoked = beginSearch(stateRevoked, 2).state;
+      stateRevoked = applySearchFailure(stateRevoked, 2, {
+        code: 'CONTEXT_REVOKED',
+        retryable: false,
+      });
+      expect(stateRevoked.result).toBeNull();
+      expect(stateRevoked.hasSearched).toBe(false);
+      expect(stateRevoked.snapshotEpoch).toBeNull();
+      expect(stateRevoked.outputsEnabled).toBe(false);
+    });
+
+    it('keeps outputsEnabled false when filters changed while search was in-flight', () => {
+      let state = createInitialSearchState();
+      state = beginSearch(state, 1).state;
+      state = applySearchSuccess(state, 1, makeSearchPayload({ total_rows: 5 }), 1, false);
+      expect(state.result?.total_rows).toBe(5);
+      expect(state.hasSearched).toBe(true);
+      expect(state.outputsEnabled).toBe(false);
+    });
+
+    it('detects snapshot expiry via isSnapshotExpired and clears snapshot via expireSearchSnapshot', () => {
+      const now = Date.now();
+      const validPayload = makeSearchPayload({
+        expires_at: new Date(now + 60_000).toISOString(),
+      });
+      const expiredPayload = makeSearchPayload({
+        expires_at: new Date(now - 1_000).toISOString(),
+      });
+      const exactBoundaryPayload = makeSearchPayload({
+        expires_at: new Date(now).toISOString(),
+      });
+
+      expect(isSnapshotExpired(null, now)).toBe(false);
+      expect(isSnapshotExpired(validPayload, now)).toBe(false);
+      expect(isSnapshotExpired(expiredPayload, now)).toBe(true);
+      expect(isSnapshotExpired(exactBoundaryPayload, now)).toBe(true);
+
+      let state = createInitialSearchState();
+      state = beginSearch(state, 1).state;
+      state = applySearchSuccess(state, 1, expiredPayload, 2);
+      const expiredState = expireSearchSnapshot(state);
+      expect(expiredState.result).toBeNull();
+      expect(expiredState.hasSearched).toBe(false);
+      expect(expiredState.outputsEnabled).toBe(false);
+      expect(expiredState.snapshotEpoch).toBeNull();
     });
   });
 });

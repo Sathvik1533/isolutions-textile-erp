@@ -198,7 +198,7 @@ function makeSearchPayload(overrides: Partial<ReportSearchResponse> = {}): Repor
     },
     filters: { received: 'this_financial_year', quality: 'all' },
     watermark: '2025-07-05T12:00:00Z',
-    expires_at: '2025-07-05T12:30:00Z',
+    expires_at: new Date(Date.now() + 1_800_000).toISOString(),
     ...overrides,
   };
 }
@@ -387,11 +387,10 @@ describe('MR1 Gate 2 Challenge Probes & Edge Cases', () => {
       expect(r2.data.values).toEqual(['Cotton 60']);
       expect(refreshCount).toBe(1);
 
-      // 403 CONTEXT_REVOKED on read-POST triggers loadInitialContext
+      // 403 CONTEXT_REVOKED on read-POST triggers recoverFromContextProblem -> restartRootOptions(true, false)
       mockFetch.mockReset();
       mockFetch
         .mockResolvedValueOnce(problemResponse(403, 'CONTEXT_REVOKED', 'Revoked', 'req-403-rev'))
-        .mockResolvedValueOnce(jsonResponse(200, { state: 'none' }))
         .mockResolvedValueOnce(
           jsonResponse(200, {
             state: 'ok',
@@ -412,6 +411,7 @@ describe('MR1 Gate 2 Challenge Probes & Edge Cases', () => {
 
       await waitFor(() => {
         expect(contextManager.getSnapshot().status).toBe('needs_selection');
+        expect(contextManager.getSnapshot().revokedNotice).toBe(true);
       });
     });
 

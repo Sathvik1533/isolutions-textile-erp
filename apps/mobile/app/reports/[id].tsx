@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,9 +20,12 @@ import {
   applySearchSuperseded,
   beginSearch,
   createInitialSearchState,
+  expireSearchSnapshot,
+  getReportsTransportMode,
   getTransitiveDependents,
   initFilterValues,
   invalidateOutputsOnFilterChange,
+  isSnapshotExpired,
   normalizeSearchFilters,
   REPORT_COPY,
   reportSearchSeqStore,
@@ -40,6 +43,8 @@ import {
 import { triggerHaptic } from '@/theme/haptics';
 import { getPlatformAdapter } from '@/theme/platform';
 import { useTheme } from '@/theme/ThemeContext';
+
+const MAX_EXPIRY_TIMER_MS = 2_147_483_647;
 
 type ManifestLoadState =
   | { readonly kind: 'loading' }
@@ -110,6 +115,7 @@ export default function ReportDetailScreen() {
   const orgContext = useOrgContext();
   const { palette, tokens, reduceMotion } = useTheme();
   const platformAdapter = getPlatformAdapter();
+  const isMockMode = getReportsTransportMode() === 'mock';
 
   const sessionSid = auth.session?.sid ?? 'anonymous';
   const resultsListRef = useRef<FlatList<ReportResultRow> | null>(null);
@@ -119,6 +125,7 @@ export default function ReportDetailScreen() {
   const optionsReqSeqRef = useRef<Record<string, number>>({});
   const isSearchingRef = useRef(false);
   const activeSearchSeqRef = useRef(0);
+  const filterRevisionRef = useRef(0);
 
   const [manifestState, setManifestState] = useState<ManifestLoadState>({ kind: 'loading' });
   const [manifestReloadTick, setManifestReloadTick] = useState(0);
@@ -137,11 +144,9 @@ export default function ReportDetailScreen() {
 
   const updateSearchState = useCallback(
     (updater: (prev: ReportSearchState) => ReportSearchState) => {
-      setSearchState((prev) => {
-        const next = updater(prev);
-        searchStateRef.current = next;
-        return next;
-      });
+      const next = updater(searchStateRef.current);
+      searchStateRef.current = next;
+      setSearchState(next);
     },
     [],
   );
@@ -178,10 +183,10 @@ export default function ReportDetailScreen() {
       setOptionsByParam((prev) => ({
         ...prev,
         [param.id]: {
-          values: prev[param.id]?.values ?? [],
+          values: [],
           loading: true,
           error: null,
-          truncated: prev[param.id]?.truncated ?? false,
+          truncated: false,
         },
       }));
 
@@ -205,6 +210,15 @@ export default function ReportDetailScreen() {
             loadSeq !== manifestLoadSeqRef.current ||
             activeReportIdRef.current !== manifest.id ||
             optionsReqSeqRef.current[param.id] !== nextSeq
+          ) {
+            return;
+          }
+
+          const latestEpoch = searchStateRef.current.latestPermissionEpoch;
+          if (
+            res.permissionEpoch !== null &&
+            latestEpoch !== null &&
+            res.permissionEpoch < latestEpoch
           ) {
             return;
           }
@@ -233,7 +247,7 @@ export default function ReportDetailScreen() {
           setOptionsByParam((prev) => ({
             ...prev,
             [param.id]: {
-              values: prev[param.id]?.values ?? [],
+              values: [],
               loading: false,
               error: 'Unable to load options.',
               truncated: false,
@@ -281,6 +295,7 @@ export default function ReportDetailScreen() {
     const loadSeq = ++manifestLoadSeqRef.current;
     isSearchingRef.current = false;
     activeSearchSeqRef.current = 0;
+    filterRevisionRef.current = 0;
 
     const initialSeq = reportSearchSeqStore.getLatestSearchSeq(sessionSid, reportId);
     const resetState = createInitialSearchState(initialSeq);
@@ -335,6 +350,7 @@ export default function ReportDetailScreen() {
       const manifest = manifestState.manifest;
 
       setOutputNotice(null);
+      filterRevisionRef.current += 1;
       const changedParam = manifest.parameters.find((p) => p.id === paramId);
       if (changedParam?.type === 'date_range') {
         setShowDateErrors(false);
@@ -411,6 +427,7 @@ export default function ReportDetailScreen() {
 
     const loadSeq = manifestLoadSeqRef.current;
     const seq = reportSearchSeqStore.nextSearchSeq(sessionSid, manifest.id);
+    const submittedFilterRevision = filterRevisionRef.current;
     const began = beginSearch(searchStateRef.current, seq);
     if (!began.started) {
       return;
@@ -442,11 +459,21 @@ export default function ReportDetailScreen() {
         }
 
         const prevState = searchStateRef.current;
-        const nextState = applySearchSuccess(prevState, seq, res.data, res.permissionEpoch);
-        searchStateRef.current = nextState;
-        setSearchState(nextState);
+        const filtersUnchanged = submittedFilterRevision === filterRevisionRef.current;
+        const nextState = applySearchSuccess(
+          prevState,
+          seq,
+          res.data,
+          res.permissionEpoch,
+          filtersUnchanged,
+        );
+        const finalState = isSnapshotExpired(nextState.result)
+          ? expireSearchSnapshot(nextState)
+          : nextState;
+        searchStateRef.current = finalState;
+        setSearchState(finalState);
 
-        if (nextState !== prevState && nextState.result === res.data) {
+        if (finalState !== prevState && finalState.result === res.data) {
           void triggerHaptic('success');
           resultsListRef.current?.scrollToOffset({
             offset: 0,
@@ -474,14 +501,70 @@ export default function ReportDetailScreen() {
           return;
         }
 
+        const status = err instanceof ApiClientError ? err.status : undefined;
         const code = err instanceof ApiClientError ? err.code : 'INTERNAL_ERROR';
         const requestId = err instanceof ApiClientError ? err.requestId : undefined;
         const retryable = err instanceof ApiClientError ? err.retryable : false;
 
         void triggerHaptic('error');
-        updateSearchState((prev) => applySearchFailure(prev, seq, { code, requestId, retryable }));
+        updateSearchState((prev) =>
+          applySearchFailure(prev, seq, { status, code, requestId, retryable }),
+        );
       });
   }, [manifestState, sessionSid, reduceMotion, updateSearchState]);
+
+  useEffect(() => {
+    const result = searchState.result;
+    if (!result) {
+      return;
+    }
+    const expiresAtMs = Date.parse(result.expires_at);
+    if (!Number.isFinite(expiresAtMs)) {
+      return;
+    }
+
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const scheduleCheck = () => {
+      if (cancelled) {
+        return;
+      }
+      const remainingMs = expiresAtMs - Date.now();
+      if (remainingMs <= 0) {
+        updateSearchState((prev) => (prev.result === result ? expireSearchSnapshot(prev) : prev));
+        return;
+      }
+      timerId = setTimeout(
+        () => {
+          scheduleCheck();
+        },
+        Math.min(remainingMs, MAX_EXPIRY_TIMER_MS),
+      );
+    };
+
+    scheduleCheck();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
+    };
+  }, [searchState.result, updateSearchState]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && isSnapshotExpired(searchStateRef.current.result)) {
+        updateSearchState((prev) =>
+          isSnapshotExpired(prev.result) ? expireSearchSnapshot(prev) : prev,
+        );
+      }
+    });
+    return () => {
+      subscription?.remove();
+    };
+  }, [updateSearchState]);
 
   const handlePressOutput = useCallback((_output: ReportOutputType) => {
     setOutputNotice(REPORT_COPY.OUTPUT_PENDING_NOTICE);
@@ -648,11 +731,25 @@ export default function ReportDetailScreen() {
   }
 
   const manifest = manifestState.manifest;
+  const displaySearchState = isSnapshotExpired(searchState.result)
+    ? expireSearchSnapshot(searchState)
+    : searchState;
   const rows: readonly ReportResultRow[] =
-    searchState.result && searchState.result.total_rows > 0 ? searchState.result.rows : [];
+    displaySearchState.result && displaySearchState.result.total_rows > 0
+      ? displaySearchState.result.rows
+      : [];
 
   const listHeader = (
     <View style={{ gap: tokens.spacing.base, marginBottom: tokens.spacing.sm }}>
+      {isMockMode ? (
+        <StateBanner
+          testID="reports-mock-banner"
+          tone="info"
+          title="Sample report data"
+          message="Mock reports mode is active. Showing local sample data."
+        />
+      ) : null}
+
       <ReportFilterRows
         parameters={manifest.parameters}
         filters={filters}
@@ -665,15 +762,15 @@ export default function ReportDetailScreen() {
       <Button
         testID="report-search-button"
         variant="primary"
-        label={searchState.isSearching ? REPORT_COPY.SEARCHING : 'Search'}
-        loading={searchState.isSearching}
-        disabled={searchState.isSearching}
+        label={displaySearchState.isSearching ? REPORT_COPY.SEARCHING : 'Search'}
+        loading={displaySearchState.isSearching}
+        disabled={displaySearchState.isSearching}
         onPress={handleSearch}
       />
 
       <ReportResultsHeaderSection
         manifest={manifest}
-        searchState={searchState}
+        searchState={displaySearchState}
         outputNotice={outputNotice}
         onPressOutput={handlePressOutput}
       />

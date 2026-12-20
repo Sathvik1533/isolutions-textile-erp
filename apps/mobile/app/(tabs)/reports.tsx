@@ -11,7 +11,12 @@ import { mapAuthError } from '@/auth/sessionManager';
 import { SkeletonGate } from '@/components/SkeletonGate';
 import { StateBanner } from '@/components/StateBanner';
 import { useOrgContext } from '@/context';
-import { reportsApi, type ReportCatalogueGroup, type ReportCatalogueItem } from '@/reports';
+import {
+  getReportsTransportMode,
+  reportsApi,
+  type ReportCatalogueGroup,
+  type ReportCatalogueItem,
+} from '@/reports';
 import { triggerHaptic } from '@/theme/haptics';
 import { getPlatformAdapter } from '@/theme/platform';
 import { useTheme } from '@/theme/ThemeContext';
@@ -60,6 +65,7 @@ export default function ReportsTabScreen() {
   const orgContext = useOrgContext();
   const { palette, tokens } = useTheme();
   const platformAdapter = getPlatformAdapter();
+  const isMockMode = getReportsTransportMode() === 'mock';
   const [loadState, setLoadState] = useState<CatalogueLoadState>({ kind: 'loading' });
   const [reloadTick, setReloadTick] = useState(0);
   const requestSeqRef = useRef(0);
@@ -186,6 +192,14 @@ export default function ReportsTabScreen() {
             >
               Select a report to configure filters and search.
             </Text>
+            {isMockMode ? (
+              <StateBanner
+                testID="reports-mock-banner"
+                tone="info"
+                title="Sample report data"
+                message="Mock reports mode is active. Showing local sample data."
+              />
+            ) : null}
           </View>
         }
         ListEmptyComponent={

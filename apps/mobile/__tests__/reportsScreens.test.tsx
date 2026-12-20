@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { AccessibilityInfo, Appearance, FlatList } from 'react-native';
+import {
+  AccessibilityInfo,
+  Appearance,
+  AppState,
+  FlatList,
+  type AppStateStatus,
+} from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import ReportsTabScreen from '../app/(tabs)/reports';
@@ -168,7 +174,7 @@ function makeFivePieceSearchResponse(
     },
     filters: { received: 'this_financial_year', quality: 'all' },
     watermark: '2025-07-05T12:00:00Z',
-    expires_at: '2025-07-05T12:30:00Z',
+    expires_at: new Date(Date.now() + 1_800_000).toISOString(),
     ...overrides,
   };
 }
@@ -468,6 +474,17 @@ describe('MR1 Reports screens (List & Detail)', () => {
             branch: UUID_BRANCH_A,
             outlet: null,
             financial_year: UUID_FY_A,
+          });
+        }
+        if (url.endsWith('/api/v1/reports')) {
+          return jsonResponse(200, {
+            groups: [
+              {
+                id: 'stock',
+                name: 'Stock',
+                reports: [{ id: 'stock_pieces', name: 'Stock pieces', version: 1 }],
+              },
+            ],
           });
         }
         if (url.endsWith(`/api/v1/reports/${manifest.id}/manifest`)) {
@@ -827,6 +844,292 @@ describe('MR1 Reports screens (List & Detail)', () => {
           'Selected filters ke liye koi record nahi mila. Date range ya Company badalkar dobara Search karein.',
         ),
       ).toBeTruthy();
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        true,
+      );
+    });
+
+    it('renders mock-data notice banner on ReportsTabScreen and ReportDetailScreen only in mock mode', async () => {
+      seedStoredOrg();
+      seedStoredSession();
+      setupStandardFetch();
+
+      // Live mode: no mock banner
+      setReportsTransportMode('live');
+      await renderWithAllProviders(<ReportsTabScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('report-item-stock_pieces')).toBeTruthy();
+      });
+      expect(screen.queryByTestId('reports-mock-banner')).toBeNull();
+      await cleanup();
+
+      await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('report-search-button')).toBeTruthy();
+      });
+      expect(screen.queryByTestId('reports-mock-banner')).toBeNull();
+      await cleanup();
+
+      // Mock mode: renders subtle mock-data banner on both screens
+      setReportsTransportMode('mock');
+      await renderWithAllProviders(<ReportsTabScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('reports-mock-banner')).toBeTruthy();
+      });
+      await cleanup();
+
+      await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('reports-mock-banner')).toBeTruthy();
+      });
+    });
+
+    it('clears displayed snapshot and disables outputs on 403 PERMISSION_DENIED search failure', async () => {
+      seedStoredOrg();
+      seedStoredSession();
+
+      let fail403 = false;
+      setupStandardFetch({
+        onSearch: () => {
+          if (fail403) {
+            return problemResponse(
+              403,
+              'PERMISSION_DENIED',
+              'Access denied',
+              'req-403-deny',
+              false,
+            );
+          }
+          return jsonResponse(200, makeFivePieceSearchResponse());
+        },
+      });
+
+      await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('report-search-button')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      await waitFor(() => {
+        expect(screen.getByText('P001')).toBeTruthy();
+      });
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        false,
+      );
+
+      fail403 = true;
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      await waitFor(() => {
+        expect(screen.getByTestId('report-search-error')).toBeTruthy();
+      });
+      expect(screen.queryByText('P001')).toBeNull();
+      expect(screen.queryByTestId('report-summary-cards')).toBeNull();
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        true,
+      );
+    });
+
+    it('keeps outputs disabled if a filter changes while search is in-flight', async () => {
+      seedStoredOrg();
+      seedStoredSession();
+
+      let resolveSearch!: (res: Response) => void;
+      setupStandardFetch({
+        onSearch: () =>
+          new Promise<Response>((resolve) => {
+            resolveSearch = resolve;
+          }),
+      });
+
+      await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('report-search-button')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      expect(screen.getByText('Searching…')).toBeTruthy();
+
+      // Mutate filter while search is still in-flight
+      await fireEvent.changeText(screen.getByTestId('filter-text-piece'), 'P002');
+
+      await act(async () => {
+        resolveSearch(jsonResponse(200, makeFivePieceSearchResponse()));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('P001')).toBeTruthy();
+      });
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        true,
+      );
+      expect(screen.getByTestId('report-output-pdf').props.accessibilityState?.disabled).toBe(true);
+      expect(screen.getByTestId('report-output-print').props.accessibilityState?.disabled).toBe(
+        true,
+      );
+    });
+
+    it('clears stale child options during loading/failure and ignores stale-epoch /options responses', async () => {
+      seedStoredOrg();
+      seedStoredSession();
+
+      let resolveChildOptions!: (res: Response) => void;
+      let designCallCount = 0;
+
+      setupStandardFetch({
+        onOptions: (body) => {
+          if (body.parameter === 'quality') {
+            return jsonResponse(
+              200,
+              { values: ['Cotton 60', 'Linen'], truncated: false },
+              { 'X-Permission-Epoch': '1' },
+            );
+          }
+          if (body.parameter === 'design') {
+            designCallCount += 1;
+            if (designCallCount === 1) {
+              return jsonResponse(
+                200,
+                { values: ['D101-INITIAL'], truncated: false },
+                { 'X-Permission-Epoch': '1' },
+              );
+            }
+            return new Promise<Response>((resolve) => {
+              resolveChildOptions = resolve;
+            });
+          }
+          return jsonResponse(
+            200,
+            { values: ['Red'], truncated: false },
+            { 'X-Permission-Epoch': '1' },
+          );
+        },
+        onSearch: () =>
+          jsonResponse(200, makeFivePieceSearchResponse(), { 'X-Permission-Epoch': '2' }),
+      });
+
+      await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-multi-select-design')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('filter-multi-select-design'));
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-option-design-D101-INITIAL')).toBeTruthy();
+      });
+
+      // Trigger parent change -> child options MUST clear immediately while loading
+      await fireEvent.press(screen.getByTestId('filter-multi-select-quality'));
+      await fireEvent.press(screen.getByTestId('filter-option-quality-Cotton 60'));
+      expect(screen.queryByTestId('filter-option-design-D101-INITIAL')).toBeNull();
+
+      // Reject loading -> child options stay cleared (not retaining D101-INITIAL)
+      await act(async () => {
+        resolveChildOptions(problemResponse(503, 'TENANT_UNAVAILABLE', 'Options down'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('filter-options-retry-design')).toBeTruthy();
+      });
+      expect(screen.queryByTestId('filter-option-design-D101-INITIAL')).toBeNull();
+
+      // Retry child options (epoch stays pending), meanwhile run search that advances latestPermissionEpoch to 2
+      await fireEvent.press(screen.getByTestId('filter-options-retry-design'));
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      await waitFor(() => {
+        expect(screen.getByText('P001')).toBeTruthy();
+      });
+
+      // Deferred /options resolves with stale X-Permission-Epoch: 1 < 2 -> MUST be ignored
+      await act(async () => {
+        resolveChildOptions(
+          jsonResponse(
+            200,
+            { values: ['D101-STALE-EPOCH'], truncated: false },
+            { 'X-Permission-Epoch': '1' },
+          ),
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.queryByTestId('filter-option-design-D101-STALE-EPOCH')).toBeNull();
+    });
+
+    it('expires displayed snapshot at expires_at deadline and disables outputs', async () => {
+      seedStoredOrg();
+      seedStoredSession();
+
+      const appStateListeners: ((state: AppStateStatus) => void)[] = [];
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+        event: string,
+        listener: (state: AppStateStatus) => void,
+      ) => {
+        if (event === 'change') {
+          appStateListeners.push(listener);
+        }
+        return { remove: jest.fn() };
+      }) as typeof AppState.addEventListener);
+
+      setupStandardFetch({
+        onSearch: () =>
+          jsonResponse(
+            200,
+            makeFivePieceSearchResponse({
+              expires_at: new Date(Date.now() + 5_000).toISOString(),
+            }),
+          ),
+      });
+
+      await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('report-search-button')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      await waitFor(() => {
+        expect(screen.getByText('P001')).toBeTruthy();
+      });
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        false,
+      );
+
+      // Advance clock past the 5_000ms expires_at deadline
+      await act(async () => {
+        jest.advanceTimersByTime(5_100);
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByText('P001')).toBeNull();
+      });
+      expect(screen.getByTestId('report-initial-state')).toBeTruthy();
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        true,
+      );
+      expect(appStateListeners.length).toBeGreaterThanOrEqual(1);
+
+      // Also verify AppState 'active' recheck expires snapshot when system clock advances past expires_at
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      await waitFor(() => {
+        expect(screen.getByText('P001')).toBeTruthy();
+      });
+      expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
+        false,
+      );
+
+      jest.setSystemTime(Date.now() + 10_000);
+      await act(async () => {
+        for (const listener of appStateListeners) {
+          listener('active');
+        }
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.queryByText('P001')).toBeNull();
+      });
       expect(screen.getByTestId('report-output-excel').props.accessibilityState?.disabled).toBe(
         true,
       );
