@@ -147,26 +147,46 @@ def _json(v: Any) -> Any:
     return v
 
 
-def _summary(m: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Exact, over every row of the snapshot (never the page). Averages round half-up to the column's scale."""
+def summary_from(
+    m: dict[str, Any], count: int, sums: dict[str, Any], mins: dict[str, Any], maxs: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The manifest summary from exact aggregates. Averages are sum / count, rounded half-up once to the column's
+    scale: never an average of averages (DOMAIN-REPORTING). Shared by Search and groups (T10)."""
     out: list[dict[str, Any]] = []
     for s in m["summary"]:
         op, col = s["op"], s.get("column")
-        values = [r[col] for r in rows] if col else []
         value: Any
         if op == "count":
-            value = len(rows)
+            value = count
         elif op in ("sum", "avg"):
             step = Decimal(1).scaleb(-repository.decimal_places(m["data_source"], col))
-            total = sum(values, Decimal(0))
+            total = sums.get(col) or Decimal(0)
             if op == "sum":
                 value = total.quantize(step)
             else:
-                value = (total / len(values)).quantize(step, ROUND_HALF_UP) if values else None
+                value = (total / count).quantize(step, ROUND_HALF_UP) if count else None
         else:
-            value = (min if op == "min" else max)(values) if values else None
+            value = (mins if op == "min" else maxs).get(col)
         out.append({**s, "value": _json(value)})
     return out
+
+
+def summary_columns(m: dict[str, Any]) -> dict[str, list[str]]:
+    """Which columns each aggregate is needed for: sums (sum and avg), mins, maxs."""
+    pick = {"sums": ("sum", "avg"), "mins": ("min",), "maxs": ("max",)}
+    return {k: sorted({s["column"] for s in m["summary"] if s["op"] in ops}) for k, ops in pick.items()}
+
+
+def _summary(m: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Exact, over every row of the snapshot (never the page)."""
+    cols = summary_columns(m)
+    return summary_from(
+        m,
+        len(rows),
+        {c: sum((r[c] for r in rows), Decimal(0)) for c in cols["sums"]},
+        {c: min((r[c] for r in rows), default=None) for c in cols["mins"]},
+        {c: max((r[c] for r in rows), default=None) for c in cols["maxs"]},
+    )
 
 
 def page_size_of(m: dict[str, Any], raw: Any) -> int:

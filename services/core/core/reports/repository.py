@@ -17,7 +17,7 @@ from typing import Any
 
 import psycopg
 from django.db import IntegrityError, OperationalError, connections, transaction
-from django.db.models import Max, Model, Q, QuerySet
+from django.db.models import Count, Lookup, Max, Min, Model, Q, QuerySet, Sum
 from django.utils import timezone
 
 from core import tenancy
@@ -124,6 +124,40 @@ def _rows_query(
     return MODELS[source].objects.using(db).filter(scope, *conditions)
 
 
+@contextmanager
+def _deadline_scope(tenant_id: uuid.UUID, timeout_ms: int) -> Iterator[str]:
+    """tenant_scope with a transaction-local statement deadline; an overrun becomes SearchTimeout."""
+    try:
+        with tenant_scope(tenant_id) as db:
+            with connections[db].cursor() as cursor:
+                cursor.execute("SELECT set_config('statement_timeout', %s, true)", [f"{timeout_ms}ms"])
+            yield db
+    except OperationalError as exc:
+        if isinstance(exc.__cause__, psycopg.errors.QueryCanceled):
+            raise SearchTimeout from None
+        raise
+
+
+class _AnyUUID(Lookup):  # type: ignore[misc]  # Django is untyped here
+    """`id__any=[...]`: `id = ANY(%s::uuid[])` with the whole list as ONE array parameter (an IN list needs one per id,
+    and PostgreSQL allows at most 65,535). Values stay bound parameters; no SQL text is built from input."""
+
+    lookup_name = "any"
+    prepare_rhs = False
+
+    def as_sql(self, compiler: Any, connection: Any) -> tuple[str, list[Any]]:
+        lhs, lhs_params = self.process_lhs(compiler, connection)
+        return f"{lhs} = ANY(%s::uuid[])", [*lhs_params, list(self.rhs)]
+
+
+for _model in MODELS.values():
+    _model._meta.get_field("id").register_lookup(_AnyUUID)
+
+
+def _in_ids(ids: list[uuid.UUID]) -> Q:
+    return Q(id__any=ids)
+
+
 @dataclass(frozen=True)
 class Found:
     rows: list[dict[str, Any]]  # id plus the summary fields, in result order, at most limit + 1
@@ -145,20 +179,13 @@ def search(
     timeout_ms: int,
 ) -> Found:
     """One read transaction under a statement deadline: ordered ids with the summary fields, then the first page."""
-    try:
-        with tenant_scope(tenant_id) as db, connections[db].cursor() as cursor:
-            cursor.execute("SELECT set_config('statement_timeout', %s, true), now()", [f"{timeout_ms}ms"])
-            watermark = cursor.fetchone()[1]
-            qs = _rows_query(db, source, tenant_id, sel, conditions)
-            rows = list(qs.order_by(*order_by, "id").values("id", *summary_fields)[: limit + 1])
-            first = [r["id"] for r in rows[:page_size]]
-            by_id = {
-                r["id"]: r for r in MODELS[source].objects.using(db).filter(id__in=first).values("id", *page_fields)
-            }
-    except OperationalError as exc:
-        if isinstance(exc.__cause__, psycopg.errors.QueryCanceled):
-            raise SearchTimeout from None
-        raise
+    with _deadline_scope(tenant_id, timeout_ms) as db, connections[db].cursor() as cursor:
+        cursor.execute("SELECT now()")
+        watermark = cursor.fetchone()[0]
+        qs = _rows_query(db, source, tenant_id, sel, conditions)
+        rows = list(qs.order_by(*order_by, "id").values("id", *summary_fields)[: limit + 1])
+        first = [r["id"] for r in rows[:page_size]]
+        by_id = {r["id"]: r for r in MODELS[source].objects.using(db).filter(id__in=first).values("id", *page_fields)}
     return Found(rows=rows, page=[by_id[i] for i in first if i in by_id], watermark=watermark)
 
 
@@ -271,3 +298,45 @@ def update_preferences(
             row.saved = saved
             row.save(using=db, update_fields=["saved", "updated_at"])
     return saved
+
+
+def group_totals(
+    tenant_id: uuid.UUID,
+    source: str,
+    sel: ContextSelection,
+    conditions: list[Q],
+    ids: list[uuid.UUID],
+    dims: list[str],
+    *,
+    sums: list[str],
+    mins: list[str],
+    maxs: list[str],
+    timeout_ms: int,
+) -> list[dict[str, Any]]:
+    """GROUP BY the dimensions over the snapshot's still-valid rows: row_count and sum_, min_, max_<column>."""
+    aggregates: dict[str, Any] = {"row_count": Count("id")}
+    aggregates |= {f"sum_{c}": Sum(c) for c in sums} | {f"min_{c}": Min(c) for c in mins}
+    aggregates |= {f"max_{c}": Max(c) for c in maxs}
+    with _deadline_scope(tenant_id, timeout_ms) as db:
+        qs = _rows_query(db, source, tenant_id, sel, [*conditions, _in_ids(ids)])
+        return list(qs.values(*dims).annotate(**aggregates).order_by(*dims))
+
+
+def group_rows(
+    tenant_id: uuid.UUID,
+    source: str,
+    sel: ContextSelection,
+    conditions: list[Q],
+    ids: list[uuid.UUID],
+    groups: list[dict[str, str]],
+    fields: list[str],
+) -> list[dict[str, Any]]:
+    """The still-valid snapshot rows belonging to any of the given groups (dimension values), unordered."""
+    if not groups:
+        return []
+    in_groups = Q()
+    for values in groups:
+        in_groups |= Q(**values)
+    with tenant_scope(tenant_id) as db:
+        qs = _rows_query(db, source, tenant_id, sel, [*conditions, _in_ids(ids), in_groups])
+        return list(qs.values("id", *dict.fromkeys(fields)))
