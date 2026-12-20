@@ -19,7 +19,9 @@ from tests.test_ingest_db import _batch, _event, _InvoiceMapper, _site
 db = test_sync_db.db  # the shared real-database fixture
 
 
-def _receive(db: str, site: str, tenant: str, stream: str, events: list[dict[str, Any]], frm: str | None = None) -> None:
+def _receive(
+    db: str, site: str, tenant: str, stream: str, events: list[dict[str, Any]], frm: str | None = None
+) -> None:
     batch = ingest.BatchIn.model_validate(_batch(site, stream, frm, events[-1]["position"], events))
     ingest.receive(db, ingest.Site(site, tenant), batch)
 
@@ -47,7 +49,8 @@ def _applied(db: str, tenant: str) -> list[str]:
 def _status(db: str, tenant: str) -> tuple[int, Any, str | None] | None:
     with psycopg.connect(db) as conn:
         row = conn.execute(
-            "SELECT position, last_run_at, last_error FROM aisync.sync_checkpoints WHERE tenant_id = %s AND source = %s",
+            "SELECT position, last_run_at, last_error FROM aisync.sync_checkpoints "
+            "WHERE tenant_id = %s AND source = %s",
             (tenant, ingest.IngestedSource.source),
         ).fetchone()
     return None if row is None else (row[0], row[1], row[2])
@@ -59,7 +62,9 @@ def test_due_tenants(db: str) -> None:
     done = _tenant_with(db, 1)
     assert schedule.run_tenant(db, done, _registry()).status == "caught_up"
     site, control_only, _ = _site(db)
-    _receive(db, site, control_only, "ct:Party", [_event(site, "ct:Party", 1, event_type="stream.rebuild", entity_id="")])
+    _receive(
+        db, site, control_only, "ct:Party", [_event(site, "ct:Party", 1, event_type="stream.rebuild", entity_id="")]
+    )
     _site_only, empty, _ = _site(db)
     due = schedule.due_tenants(db)
     assert pending in due
@@ -155,4 +160,3 @@ def test_error_change_logged_once(db: str, caplog: pytest.LogCaptureFixture) -> 
         assert blocked[0].tenant_id == tenant  # type: ignore[attr-defined]
         schedule.run_tenant(db, tenant, _registry())
         assert [r.getMessage() for r in caplog.records].count("sync recovered") == 1
-

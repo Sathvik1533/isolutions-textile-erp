@@ -52,6 +52,14 @@ def make_celery(config: Config) -> Celery:
         },
         worker_hijack_root_logger=False,  # our JSON logging, not Celery's
         worker_redirect_stdouts=False,
+        # T13d: apply received ERP changes on a schedule. Ticks expire after one interval, so they never pile up.
+        beat_schedule={
+            "aisync.sync_due": {
+                "task": "aisync.sync_due",
+                "schedule": float(config.sync_interval_seconds),
+                "options": {"expires": config.sync_interval_seconds},
+            }
+        },
     )
     level = config.log_level
 

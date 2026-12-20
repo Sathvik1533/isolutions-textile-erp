@@ -289,7 +289,9 @@ def test_sync_due_fans_out(app, monkeypatch):
 
     for k, v in {**ENV, "AISYNC_SYNC_INTERVAL_SECONDS": "45"}.items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(schedule, "due_tenants", lambda url: ["tenant-a", "tenant-b"] if url == ENV["DATABASE_URL"] else [])
+    monkeypatch.setattr(
+        schedule, "due_tenants", lambda url: ["tenant-a", "tenant-b"] if url == ENV["DATABASE_URL"] else []
+    )
     sent = []
     monkeypatch.setattr(tasks.sync_tenant, "apply_async", lambda args, **kw: sent.append((args, kw)))
     assert tasks.sync_due() == 2
@@ -301,7 +303,7 @@ def test_sync_tenant_uses_live_registry(app, monkeypatch):
 
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
-    seen = {}
+    seen: dict[str, object] = {}
 
     def fake(url, tenant_id, registry):
         seen.update(url=url, tenant=tenant_id, mappers=dict(registry._mappers))

@@ -5,11 +5,27 @@ import logging.config
 import os
 import sys
 
-from aisync.config import ConfigError, read_config
+from aisync.config import Config, ConfigError, read_config
 from aisync.jsonlog import logging_config
 
 GRACEFUL_SHUTDOWN_SECONDS = 20  # Compose stop_grace_period must be longer
 USAGE = "usage: python -m aisync (api|worker)"
+BEAT_SCHEDULE_FILE = "/tmp/aisync-beat-schedule"  # noqa: S108  the container's only writable path (tmpfs)
+
+
+def worker_args(config: Config, queue: str) -> list[str]:
+    return [
+        "worker",
+        f"--concurrency={config.worker_concurrency}",
+        f"--queues={queue}",
+        f"--loglevel={config.log_level}",
+        "--without-gossip",  # no worker-to-worker chatter: one worker, and less load on the broker
+        "--without-mingle",
+        # T13d: beat runs inside the single worker (no extra container). A second worker would tick twice, which is
+        # harmless: each tenant run takes a non-blocking lock and applying is idempotent.
+        "--beat",
+        f"--schedule={BEAT_SCHEDULE_FILE}",
+    ]
 
 
 def main(argv: list[str]) -> None:
@@ -56,16 +72,7 @@ def main(argv: list[str]) -> None:
     else:
         from aisync.worker import app
 
-        app.worker_main(
-            [
-                "worker",
-                f"--concurrency={config.worker_concurrency}",
-                f"--queues={app.conf.task_default_queue}",
-                f"--loglevel={config.log_level}",
-                "--without-gossip",  # no worker-to-worker chatter: one worker, and less load on the broker
-                "--without-mingle",
-            ]
-        )
+        app.worker_main(worker_args(config, app.conf.task_default_queue))
 
 
 if __name__ == "__main__":
