@@ -86,7 +86,7 @@ export function resetReportTabsStore(): void {
 
 sessionManager.subscribe((session) => {
   const nextSid = session?.sid ?? null;
-  if (nextSid === null || nextSid !== lastObservedSid) {
+  if (nextSid === null || (lastObservedSid !== null && nextSid !== lastObservedSid)) {
     workspacesByContextKey.clear();
     lastObservedSid = nextSid;
     notifyListeners();

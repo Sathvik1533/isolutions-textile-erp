@@ -139,6 +139,9 @@ export interface ReportResultsHeaderSectionProps {
   readonly manifest: ReportManifest;
   readonly searchState: ReportSearchState;
   readonly outputNotice: string | null;
+  readonly staleSnapshot?: boolean;
+  readonly hideSummaryCards?: boolean;
+  readonly onRefreshSearch?: () => void;
   readonly onPressOutput: (output: ReportOutputType) => void;
 }
 
@@ -146,6 +149,9 @@ export function ReportResultsHeaderSection({
   manifest,
   searchState,
   outputNotice,
+  staleSnapshot = false,
+  hideSummaryCards = false,
+  onRefreshSearch,
   onPressOutput,
 }: ReportResultsHeaderSectionProps) {
   const { palette, tokens } = useTheme();
@@ -232,7 +238,22 @@ export function ReportResultsHeaderSection({
         />
       ) : null}
 
-      {result && result.total_rows > 0 && result.summary.length > 0 ? (
+      {staleSnapshot ? (
+        <StateBanner
+          testID="report-stale-snapshot-banner"
+          tone="warning"
+          title="Snapshot expired"
+          message={REPORT_COPY.STALE_SNAPSHOT}
+          actionLabel={onRefreshSearch ? 'Search again' : undefined}
+          onAction={onRefreshSearch}
+        />
+      ) : null}
+
+      {!staleSnapshot &&
+      !hideSummaryCards &&
+      result &&
+      result.total_rows > 0 &&
+      result.summary.length > 0 ? (
         <View testID="report-summary-cards" style={{ gap: tokens.spacing.sm }}>
           <View style={[styles.summaryGrid, { gap: tokens.spacing.sm }]}>
             {result.summary.map((card) => (
@@ -272,31 +293,6 @@ export function ReportResultsHeaderSection({
               </View>
             ))}
           </View>
-        </View>
-      ) : null}
-
-      {result && result.total_rows > result.rows.length ? (
-        <View
-          testID="report-first-page-indicator"
-          style={{
-            backgroundColor: palette.surfaceRaised,
-            borderColor: palette.border,
-            borderWidth: tokens.layout.borderWidth,
-            borderRadius: tokens.radius.sm,
-            paddingHorizontal: tokens.spacing.md,
-            paddingVertical: tokens.spacing.sm,
-          }}
-        >
-          <Text
-            style={{
-              color: palette.textMuted,
-              fontSize: tokens.typography.caption.fontSize,
-              lineHeight: tokens.typography.caption.lineHeight,
-              fontVariant: [...tokens.typography.numeric.fontVariant],
-            }}
-          >
-            Showing {result.rows.length} of {result.total_rows} (first page)
-          </Text>
         </View>
       ) : null}
     </View>

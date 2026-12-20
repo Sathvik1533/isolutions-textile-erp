@@ -623,7 +623,7 @@ describe('MR1 Reports screens (List & Detail)', () => {
       expect(screen.getByTestId('filter-text-piece').props.maxLength).toBe(100);
     });
 
-    it('shows "Searching…", enforces repeat-tap guard, scrolls to top on success, renders summary before rows with exact strings & leading zeros, hides invisible columns, renders null as "—", and shows first-page indicator without pagination', async () => {
+    it('shows "Searching…", enforces repeat-tap guard, scrolls to top on success, renders summary before rows with exact strings & leading zeros, hides invisible columns, renders null as "—", and shows T09 pagination bar', async () => {
       seedStoredOrg();
       seedStoredSession();
 
@@ -722,10 +722,11 @@ describe('MR1 Reports screens (List & Detail)', () => {
       expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
       expect(screen.queryByText('SECRET_HIDDEN_COL')).toBeNull();
 
-      // First-page indicator & NO pagination controls beyond page 1
-      expect(screen.getByTestId('report-first-page-indicator')).toBeTruthy();
+      // T09 pagination bar (Page 1 of 3, Showing 5 of 12, Next page control)
+      expect(screen.getByTestId('report-pagination-bar')).toBeTruthy();
+      expect(screen.getByText(/Page 1 of 3/)).toBeTruthy();
       expect(screen.getByText(/Showing 5 of 12/)).toBeTruthy();
-      expect(screen.queryByText(/Next page/i)).toBeNull();
+      expect(screen.getByTestId('report-page-next')).toBeTruthy();
       expect(screen.queryByText(/Load more/i)).toBeNull();
 
       // Summary cards rendered BEFORE first-page rows in the tree
@@ -1142,6 +1143,9 @@ describe('MR1 Reports screens (List & Detail)', () => {
       'app/(tabs)/reports.tsx',
       'app/reports/[id].tsx',
       'src/components/ReportFilterRows.tsx',
+      'src/components/ReportGridView.tsx',
+      'src/components/ReportGroupTreeView.tsx',
+      'src/components/ReportOpenTabsBar.tsx',
       'src/components/ReportResultsView.tsx',
     ];
 
