@@ -45,6 +45,7 @@ ORGCTX_TABLES = (
     "reports_reportdefinition",
     "reports_snapshot",
     "reports_piece",
+    "reports_preference",
 )
 
 

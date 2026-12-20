@@ -1,4 +1,4 @@
-"""Report API views (T07, T08): thin. Context first (live), then the rules in service.py and search.py."""
+"""Report API views (T07 to T09): thin. Context first (live), then the rules in service.py and search.py."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from core.identity.permissions import AUTH_DB_ERRORS
 from core.identity.views import CoreAPIView
 from core.orgctx.service import require_context, session_of
 from core.problems import Problem
-from core.reports import search, service
+from core.reports import grid, search, service
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -42,6 +42,7 @@ SEARCH_ERRORS: dict[type[Exception], tuple[int, str]] = {
     search.Superseded: (409, "SEARCH_SUPERSEDED"),
     search.TooManyRows: (422, "RESULT_LIMIT"),
     search.SearchTimeout: (503, "SEARCH_TIMEOUT"),
+    grid.StaleSnapshot: (409, "STALE_SNAPSHOT"),
 }
 
 
@@ -67,6 +68,34 @@ class ReportOptionsView(CoreAPIView):
         sel = require_context(request)
         try:
             body = search.options(request.user, request.tenant_id, sel, report_id, request.data)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
+        return Response(body, headers=NO_STORE)
+
+
+class SnapshotPageView(CoreAPIView):
+    def post(self, request: Request, snapshot_id: str) -> Response:
+        sel = require_context(request)
+        try:
+            body = grid.page(request.user, request.tenant_id, session_of(request), sel, snapshot_id, request.data)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
+        return Response(body, headers=NO_STORE)
+
+
+class ReportPreferencesView(CoreAPIView):
+    def get(self, request: Request, report_id: str) -> Response:
+        require_context(request)
+        try:
+            body = grid.preferences(request.user, request.tenant_id, report_id)
+        except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
+            raise _problem(exc) from None
+        return Response(body, headers=NO_STORE)
+
+    def patch(self, request: Request, report_id: str) -> Response:
+        require_context(request)
+        try:
+            body = grid.update_preferences(request.user, request.tenant_id, report_id, request.data)
         except (*SEARCH_ERRORS, *AUTH_DB_ERRORS) as exc:
             raise _problem(exc) from None
         return Response(body, headers=NO_STORE)

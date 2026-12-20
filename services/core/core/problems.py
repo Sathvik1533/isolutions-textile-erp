@@ -31,6 +31,7 @@ MESSAGES: dict[str, str] = {
     "SEARCH_SUPERSEDED": "A newer search replaced this one.",
     "RESULT_LIMIT": "Too many records match. Narrow the date range or filters and search again.",
     "SEARCH_TIMEOUT": "The search took too long. Please search again.",
+    "STALE_SNAPSHOT": "These results are out of date. Please search again.",
 }
 
 
