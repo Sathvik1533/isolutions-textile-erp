@@ -324,7 +324,7 @@ async function ensureFreshAccessIfNearExpiry(initiatingSid: string | null): Prom
  * backoff, single-flight dedupe and connectivity reporting (drives OfflineBanner). The dedupe key
  * carries the session and context so concurrent identical reads never cross users or contexts.
  */
-function performLiveGet<T>(
+export function performLiveGet<T>(
   path: string,
   label: string,
   signal?: AbortSignal,

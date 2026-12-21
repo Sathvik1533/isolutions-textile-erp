@@ -13,7 +13,7 @@
 | M1 auth, transport, platform parity | `DONE` except the native privacy screen (CR-04) | `3020b3c`, `38ff525`, `89891db` |
 | M2 network resilience and session cache | `DONE` and wired into the report screens | `6d2f38b`, `38ff525`, `a5532ac`, `c987943`, `1fdddf3` |
 | M3 reports completion (T15, T18, cancel, states) | `PARTIAL` | `81f93a4` |
-| M4 Mobile AI and credits | `NOT STARTED` (contract work next) | — |
+| M4 Mobile AI and credits | `PARTIAL`: credit balance done; AI task flow blocked | this commit |
 | M5 sessions, sharing, accessibility, parity | `NOT STARTED` | — |
 
 ## 2. Item status
@@ -29,8 +29,8 @@
 | `BUG-T09-2` stale snapshot disables output | `DONE` in base `33b3c3c` | Antigravity listed it as open; corrected. |
 | T15 exports (create, list, download, A4 print, share) | `BLOCKED` | Contract has only `POST /snapshots/{id}/exports`; there is no list or download endpoint. `expo-print` and `expo-sharing` are not pinned. Export files need the R2 bucket (owner purchase). |
 | T18 five BI charts | `BLOCKED (Mama: chart definitions; backend: chart data endpoint)` | No chart data contract exists. `react-native-svg` is installed. No formula is invented on the phone. |
-| M4 wallet balance display | `NOT STARTED` | Must use the shared wallet `{credits, reserved, available}` (PR #77). This branch's TEMP contract still has the superseded money-style wallet; the Mobile client follows PR #77. |
-| M4 AI task submit / poll (`ASK`, `EXPLAIN`, `CAPTURE`) | `NOT STARTED` | `POST /api/v1/ai/tasks` needs `Idempotency-Key`; one task = one credit decision; `CAPTURE` output always goes to human review. Real provider stays off (OD-16). |
+| M4 credit balance (AI tab) | `DONE` | `src/billing/walletApi.ts`, `src/components/CreditBalanceCard.tsx`. Reads the shared wallet `{credits, reserved, available}` (PR #77); the phone never decides spending. A malformed balance is rejected, never shown; the balance is never cached (server sends `no-store`). Live use needs PR #77 merged; this branch's TEMP contract still has the superseded money-style wallet. `creditWallet.test.tsx` (30 tests). |
+| M4 AI task submit / poll (`ASK`, `EXPLAIN`, `CAPTURE`) | `BLOCKED (owner + backend)` | The shared contract's `task_kind` values are `speak_to_erp`, `bi_assistant`, `export`; nothing approved maps `ASK`/`EXPLAIN`/`CAPTURE` to them, and `CAPTURE` has no image input. The task status has no result field and there is no "not enough credits" answer. Building the screen now would invent these rules. Needs decision 8 below. |
 | `REMEMBER`, `WATCH`, `AUTOMATE` | Not in V1 scope | Not approved as V1 features. |
 | M5 device session list / revoke one device | `BLOCKED (backend)` | The auth service has only `logout` and `logout-all`; no list or single-device revoke endpoint. "Sign out of all devices" already works from More. |
 | M5 F09 manual share | `BLOCKED` | Needs the share package pin and the export file (T15). |
@@ -56,3 +56,4 @@
 | 5 | Merge order for backend PRs (#66–#71, #76 for reports; #77 for the credit wallet) | Live integration tests |
 | 6 | R2 bucket purchase | Export files (T15) |
 | 7 | Backend task: session list and single-device revoke in the auth service | M5 sessions screen |
+| 8 | Approve the AI V1 strategy (AI-D1..D10) and T20, including which contract `task_kind` each Mobile action uses; backend adds a task result field, an insufficient-credit problem code and a `CAPTURE` image input | M4 AI task screens |
