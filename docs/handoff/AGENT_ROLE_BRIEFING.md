@@ -1,6 +1,6 @@
 # Agent Role Briefing (give this to every Ollama / OpenCode / free-tier agent)
 
-**How to use it:** paste section 1 as the first message of every agent session. Name the first task (or say "take the next unblocked task"); the agent finds its packet in `TASK_PACKETS_4_DAY_RUN.md` and works through the queue. If your tool supports a standing instruction file, point it at this file (OpenCode: an `instructions` entry in `opencode.json`; confirm the key name in your version's docs). Section 2 is for a second, different model acting as a preliminary reviewer. Sections 3 to 5 are for you (Mama): who is who, the boundaries, and what Claude does next.
+**Small context window (4K to 8K tokens)?** Use [AGENT_PROMPT_SHORT.md](./AGENT_PROMPT_SHORT.md) instead. It is about 400 words and makes the agent read the rules below from the repository in small pieces. **How to use the long version:** paste section 1 as the first message of every agent session. Name the first task (or say "take the next unblocked task"); the agent finds its packet in `TASK_PACKETS_4_DAY_RUN.md` and works through the queue. If your tool supports a standing instruction file, point it at this file (OpenCode: an `instructions` entry in `opencode.json`; confirm the key name in your version's docs). Section 2 is for a second, different model acting as a preliminary reviewer. Sections 3 to 5 are for you (Mama): who is who, the boundaries, and what Claude does next.
 
 ---
 
