@@ -161,15 +161,20 @@ def test_negative_rejects_non_temp_markers_and_missing_snapshot_fields():
         with pytest.raises(ContractValidationError, match=field):
             validate_openapi_contract(bad_spec)
 
-    none_items_fixture = copy.deepcopy(fixtures)
-    none_items_fixture["snapshot_response"]["items"] = None
-    with pytest.raises(ContractValidationError, match="items"):
-        validate_temp_fixtures(none_items_fixture)
+    none_rows_fixture = copy.deepcopy(fixtures)
+    none_rows_fixture["snapshot_response"]["rows"] = None
+    with pytest.raises(ContractValidationError, match="rows"):
+        validate_temp_fixtures(none_rows_fixture)
 
-    missing_items_fixture = copy.deepcopy(fixtures)
-    del missing_items_fixture["snapshot_response"]["items"]
-    with pytest.raises(ContractValidationError, match="items"):
-        validate_temp_fixtures(missing_items_fixture)
+    missing_rows_fixture = copy.deepcopy(fixtures)
+    del missing_rows_fixture["snapshot_response"]["rows"]
+    with pytest.raises(ContractValidationError, match="rows"):
+        validate_temp_fixtures(missing_rows_fixture)
+
+    wrong_total = copy.deepcopy(fixtures)
+    wrong_total["snapshot_response"]["summary"][1]["value"] = "534.24"
+    with pytest.raises(ContractValidationError, match=r"534\.25"):
+        validate_temp_fixtures(wrong_total)
 
 
 def test_negative_rejects_534_25_fixture_parity_mismatch():
@@ -334,3 +339,32 @@ def test_seed_generator_is_kept_out_of_the_production_image():
 
     ignore = (Path(__file__).resolve().parent.parent / ".dockerignore").read_text().splitlines()
     assert "core/synthetic_seed.py" in [line.strip() for line in ignore]
+
+
+def _broken_snapshot(path: tuple[Any, ...], value: Any) -> dict[str, Any]:
+    _, fixtures = _load_repo_contracts()
+    snapshot: dict[str, Any] = copy.deepcopy(fixtures["snapshot_response"])
+    node = snapshot
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = value
+    return snapshot
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "message"),
+    [
+        (("expires_at",), "2026-12-18T02:05:00+00:00", "expires_at"),
+        (("watermark",), "2026-12-18 01:05:00Z", "watermark"),
+        (("total_rows",), 4, "no longer than total_rows"),
+        (("summary", 0, "value"), "5", r"summary\[0\]"),
+        (("summary", 1, "value"), 534.25, "decimal string"),
+        (("context", "outlet_id"), "", "outlet_id"),
+        (("context", "company_id"), None, "company_id"),
+        (("rows", 0, "id"), "a b", r"rows\[0\]"),
+        (("filters",), [], "filters"),
+    ],
+)
+def test_negative_snapshot_checker_rejects_broken_snapshots(path, value, message):
+    with pytest.raises(ContractValidationError, match=message):
+        validate_snapshot_response(_broken_snapshot(path, value))

@@ -159,10 +159,10 @@
     "/api/v1/reports": {
       "get": {
         "operationId": "listReports",
-        "summary": "List authorized report catalogue for current context (TEMP)",
+        "summary": "Report groups, favourites and recents the user may open in the current company (TEMP)",
         "responses": {
           "200": {
-            "description": "Authorized report summaries",
+            "description": "Authorized report catalogue",
             "headers": {
               "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
               "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
@@ -174,20 +174,21 @@
             }
           },
           "401": { "$ref": "#/components/responses/ProblemError" },
-          "403": { "$ref": "#/components/responses/ProblemError" }
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
     "/api/v1/reports/{id}/manifest": {
       "get": {
         "operationId": "getReportManifest",
-        "summary": "Fetch versioned report manifest including columns, filters, group dimensions, and output permissions (TEMP)",
+        "summary": "Versioned report manifest as the app renders it (no source or filter names) (TEMP)",
         "parameters": [
           { "$ref": "#/components/parameters/ResourceId" }
         ],
         "responses": {
           "200": {
-            "description": "Versioned report manifest",
+            "description": "Client view of the report manifest",
             "headers": {
               "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
               "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
@@ -200,14 +201,15 @@
           },
           "401": { "$ref": "#/components/responses/ProblemError" },
           "403": { "$ref": "#/components/responses/ProblemError" },
-          "404": { "$ref": "#/components/responses/ProblemError" }
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
     "/api/v1/reports/{id}/search": {
       "post": {
         "operationId": "searchReport",
-        "summary": "Execute manual report search and create a bounded ordered snapshot (TEMP)",
+        "summary": "Manual Search: run the report and keep a one-hour snapshot of the matching rows (TEMP)",
         "parameters": [
           { "$ref": "#/components/parameters/ResourceId" }
         ],
@@ -221,7 +223,7 @@
         },
         "responses": {
           "200": {
-            "description": "Initial snapshot response with manifest version, query context, watermark, summary, opaque cursor, and permission epoch",
+            "description": "Summary first, then the first page of the snapshot",
             "headers": {
               "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
               "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
@@ -235,14 +237,178 @@
           "400": { "$ref": "#/components/responses/ProblemError" },
           "401": { "$ref": "#/components/responses/ProblemError" },
           "403": { "$ref": "#/components/responses/ProblemError" },
-          "409": { "$ref": "#/components/responses/ProblemError" }
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" },
+          "422": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/options": {
+      "post": {
+        "operationId": "reportFilterOptions",
+        "summary": "Values for one filter, narrowed by the filters it depends on (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReportOptionsRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Filter values, at most a bounded number",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReportOptionsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/preferences": {
+      "get": {
+        "operationId": "getReportPreferences",
+        "summary": "Saved and effective grid preferences for this report (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grid preferences",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReportPreferencesResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      },
+      "patch": {
+        "operationId": "updateReportPreferences",
+        "summary": "Merge grid preferences; null resets a part to the manifest default (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReportPreferencesPatch" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grid preferences after the change",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReportPreferencesResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ProblemError" },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/favourite": {
+      "put": {
+        "operationId": "starReport",
+        "summary": "Add the report to favourites in the current company (repeat is harmless) (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no body",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      },
+      "delete": {
+        "operationId": "unstarReport",
+        "summary": "Remove the report from favourites in the current company (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no body",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
+        }
+      }
+    },
+    "/api/v1/reports/{id}/opened": {
+      "post": {
+        "operationId": "reportOpened",
+        "summary": "Record the report as opened; the last 10 are kept per user and company (TEMP)",
+        "parameters": [
+          { "$ref": "#/components/parameters/ResourceId" }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; no body",
+            "headers": {
+              "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
+              "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ProblemError" },
+          "403": { "$ref": "#/components/responses/ProblemError" },
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
     "/api/v1/snapshots/{id}/page": {
       "post": {
         "operationId": "pageSnapshot",
-        "summary": "Fetch next or previous page within an authorized snapshot using opaque cursor (TEMP)",
+        "summary": "One page of the snapshot, by number or around a row; rows are re-checked live (TEMP)",
         "parameters": [
           { "$ref": "#/components/parameters/ResourceId" }
         ],
@@ -256,27 +422,30 @@
         },
         "responses": {
           "200": {
-            "description": "Snapshot page response",
+            "description": "Snapshot page",
             "headers": {
               "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
               "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
             },
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+                "schema": { "$ref": "#/components/schemas/SnapshotPageResponse" }
               }
             }
           },
+          "400": { "$ref": "#/components/responses/ProblemError" },
           "401": { "$ref": "#/components/responses/ProblemError" },
           "403": { "$ref": "#/components/responses/ProblemError" },
-          "409": { "$ref": "#/components/responses/ProblemError" }
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
     "/api/v1/snapshots/{id}/drill": {
       "post": {
         "operationId": "drillSnapshot",
-        "summary": "Drill into nested piece-level records within an authorized snapshot (TEMP)",
+        "summary": "The rows of one group of the snapshot, paged (TEMP)",
         "parameters": [
           { "$ref": "#/components/parameters/ResourceId" }
         ],
@@ -290,27 +459,30 @@
         },
         "responses": {
           "200": {
-            "description": "Snapshot drill response",
+            "description": "Rows of one group",
             "headers": {
               "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
               "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
             },
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+                "schema": { "$ref": "#/components/schemas/SnapshotDrillResponse" }
               }
             }
           },
+          "400": { "$ref": "#/components/responses/ProblemError" },
           "401": { "$ref": "#/components/responses/ProblemError" },
           "403": { "$ref": "#/components/responses/ProblemError" },
-          "409": { "$ref": "#/components/responses/ProblemError" }
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
     "/api/v1/snapshots/{id}/group": {
       "post": {
         "operationId": "groupSnapshot",
-        "summary": "Dynamically group an authorized snapshot across manifest dimensions with exact decimal totals (TEMP)",
+        "summary": "Group the snapshot by manifest dimensions with exact decimal totals (TEMP)",
         "parameters": [
           { "$ref": "#/components/parameters/ResourceId" }
         ],
@@ -324,20 +496,23 @@
         },
         "responses": {
           "200": {
-            "description": "Grouped snapshot response",
+            "description": "Grouped snapshot",
             "headers": {
               "X-Request-ID": { "$ref": "#/components/headers/RequestId" },
               "X-Permission-Epoch": { "$ref": "#/components/headers/PermissionEpoch" }
             },
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/SnapshotResponse" }
+                "schema": { "$ref": "#/components/schemas/SnapshotGroupResponse" }
               }
             }
           },
+          "400": { "$ref": "#/components/responses/ProblemError" },
           "401": { "$ref": "#/components/responses/ProblemError" },
           "403": { "$ref": "#/components/responses/ProblemError" },
-          "409": { "$ref": "#/components/responses/ProblemError" }
+          "404": { "$ref": "#/components/responses/ProblemError" },
+          "409": { "$ref": "#/components/responses/ProblemError" },
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
@@ -948,7 +1123,16 @@
               "SERVICE_UNAUTHORIZED",
               "NOT_FOUND",
               "METHOD_NOT_ALLOWED",
-              "INTERNAL_ERROR"
+              "INTERNAL_ERROR",
+              "VALIDATION_ERROR",
+              "CONTEXT_NO_ACCESS",
+              "CONTEXT_REQUIRED",
+              "CONTEXT_REVOKED",
+              "TENANT_BUSY",
+              "TENANT_UNAVAILABLE",
+              "SEARCH_SUPERSEDED",
+              "RESULT_LIMIT",
+              "SEARCH_TIMEOUT"
             ]
           },
           "detail": { "type": "string", "minLength": 1 },
@@ -1244,90 +1428,793 @@
           "source_epoch": { "type": "integer", "minimum": 0 }
         }
       },
-      "ReportSummary": {
+      "ReportId": {
+        "type": "string",
+        "x-temp-schema": true,
+        "description": "TEMP report id: lower case, digits, underscore.",
+        "pattern": "^[a-z][a-z0-9_]{2,63}$"
+      },
+      "ReportEntry": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP report catalogue summary entry.",
-        "required": ["report_id", "report_code", "group", "name", "manifest_version"],
+        "description": "TEMP report entry in a catalogue group.",
+        "required": ["id", "name", "version"],
         "properties": {
-          "report_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "report_code": { "$ref": "#/components/schemas/CodeString" },
-          "group": { "type": "string", "minLength": 1 },
-          "name": { "type": "string", "minLength": 1 },
-          "manifest_version": { "type": "integer", "minimum": 1 }
-        }
+          "id": { "$ref": "#/components/schemas/ReportId" },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportShortcut": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP favourite or recent report; only reports the user may still open are listed.",
+        "required": ["id", "name", "version", "group_id"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/ReportId" },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "group_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportGroup": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP report group; name and order come from the desktop ERP.",
+        "required": ["id", "name", "reports"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reports": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportEntry" }
+          }
+        },
+        "additionalProperties": false
       },
       "ReportCatalogueResponse": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP authorized report catalogue response.",
-        "required": ["reports", "permission_epoch", "version", "source_epoch"],
+        "description": "TEMP authorized report catalogue; favourites oldest first, recents newest first (at most 10).",
+        "required": ["groups", "favourites", "recents"],
         "properties": {
-          "reports": { "type": "array", "items": { "$ref": "#/components/schemas/ReportSummary" } },
-          "permission_epoch": { "type": "integer", "minimum": 0 },
-          "version": { "type": "integer", "minimum": 1 },
-          "source_epoch": { "type": "integer", "minimum": 0 }
-        }
+          "groups": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportGroup" }
+          },
+          "favourites": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportShortcut" }
+          },
+          "recents": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportShortcut" },
+            "maxItems": 10
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportParameter": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP report filter as the app renders it.",
+        "required": ["id", "label", "type", "required", "default", "depends_on"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": ["date_range", "text", "select", "multi_select"]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "default": {
+            "description": "TEMP quick range, 'all', a value or null"
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportColumn": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP report column; type and unit come from the data source.",
+        "required": ["id", "label", "type", "unit", "visible", "width"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": ["text", "decimal", "integer", "date"]
+          },
+          "unit": {
+            "type": ["string", "null"]
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "width": {
+            "type": ["integer", "null"]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GridFeatures": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP grid features the report allows.",
+        "required": ["resize", "reorder", "hide_show", "freeze", "page_size"],
+        "properties": {
+          "resize": {
+            "type": "boolean"
+          },
+          "reorder": {
+            "type": "boolean"
+          },
+          "hide_show": {
+            "type": "boolean"
+          },
+          "freeze": {
+            "type": "boolean"
+          },
+          "page_size": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportGrid": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP grid defaults of a report.",
+        "required": ["page_size", "page_sizes", "default_sort", "features"],
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "page_sizes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "enum": [10, 25, 50, 100]
+            },
+            "minItems": 1
+          },
+          "default_sort": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "x-temp-schema": true,
+              "description": "TEMP sort key.",
+              "required": ["column", "direction"],
+              "properties": {
+                "column": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": ["asc", "desc"]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "features": { "$ref": "#/components/schemas/GridFeatures" }
+        },
+        "additionalProperties": false
+      },
+      "SummaryDefinition": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP summary line of a report.",
+        "required": ["id", "label", "op"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "op": {
+            "type": "string",
+            "enum": ["count", "sum", "avg", "min", "max"]
+          },
+          "column": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "SummaryValue": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP summary line with its exact value: integer for count, decimal string otherwise, null if empty.",
+        "required": ["id", "label", "op", "value"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "op": {
+            "type": "string",
+            "enum": ["count", "sum", "avg", "min", "max"]
+          },
+          "column": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": ["integer", "string", "null"]
+          }
+        },
+        "additionalProperties": false
       },
       "ReportManifest": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP versioned dynamic report manifest.",
-        "required": ["report_id", "manifest_version", "name", "group", "columns", "group_dimensions", "outputs", "version", "source_epoch"],
+        "description": "TEMP versioned report manifest, client view.",
+        "required": ["id", "version", "name", "group", "parameters", "columns", "grid", "group_by", "summary", "outputs"],
         "properties": {
-          "report_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "manifest_version": { "type": "integer", "minimum": 1 },
-          "name": { "type": "string", "minLength": 1 },
-          "group": { "type": "string", "minLength": 1 },
-          "columns": { "type": "array", "items": { "type": "string" } },
-          "group_dimensions": { "type": "array", "items": { "type": "string" } },
-          "outputs": { "type": "array", "items": { "type": "string" } },
-          "version": { "type": "integer", "minimum": 1 },
-          "source_epoch": { "type": "integer", "minimum": 0 }
+          "id": { "$ref": "#/components/schemas/ReportId" },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "group": {
+            "type": "object",
+            "x-temp-schema": true,
+            "description": "TEMP report group.",
+            "required": ["id", "name"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "parameters": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportParameter" }
+          },
+          "columns": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportColumn" },
+            "minItems": 1
+          },
+          "grid": { "$ref": "#/components/schemas/ReportGrid" },
+          "group_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SummaryDefinition" }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["excel", "pdf", "print"]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportRow": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP report row: 'id' plus one cell per manifest column; decimals and dates are strings.",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "additionalProperties": {
+          "type": ["string", "integer", "boolean", "null"]
         }
       },
       "ReportSearchRequest": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP manual report search filter request.",
-        "required": ["context", "filters", "page_size"],
+        "description": "TEMP Manual Search request; a higher search_seq supersedes older searches.",
+        "required": ["search_seq", "filters"],
         "properties": {
-          "context": { "$ref": "#/components/schemas/ContextSelectRequest" },
-          "filters": { "type": "object", "additionalProperties": true },
-          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
-        }
+          "search_seq": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4611686018427387904
+          },
+          "filters": {
+            "type": "object",
+            "description": "TEMP parameter id to value; missing ones take their defaults"
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnapshotContext": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP company, branch, outlet and financial year the snapshot belongs to.",
+        "required": ["company_id", "branch_id", "outlet_id", "financial_year_id"],
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "branch_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "outlet_id": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "financial_year_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnapshotResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP snapshot created by a Manual Search: summary first, then the first page.",
+        "required": ["snapshot_id", "report_id", "manifest_version", "context", "filters", "watermark", "expires_at", "summary", "total_rows", "page_size", "rows"],
+        "properties": {
+          "snapshot_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "report_id": { "$ref": "#/components/schemas/ReportId" },
+          "manifest_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "context": { "$ref": "#/components/schemas/SnapshotContext" },
+          "filters": {
+            "type": "object",
+            "description": "TEMP filters after defaults were applied"
+          },
+          "watermark": { "$ref": "#/components/schemas/UtcTimestamp" },
+          "expires_at": { "$ref": "#/components/schemas/UtcTimestamp" },
+          "summary": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SummaryValue" }
+          },
+          "total_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "rows": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportRow" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportOptionsRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP filter values request.",
+        "required": ["parameter"],
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "minLength": 1
+          },
+          "filters": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportOptionsResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP filter values; truncated is true when there were more than returned.",
+        "required": ["values", "truncated"],
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "type": ["string", "integer", "boolean", "null"]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportPreferencesPatch": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP grid preference change; only the parts sent change.",
+        "required": [],
+        "properties": {
+          "order": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string"
+            }
+          },
+          "widths": {
+            "type": ["object", "null"],
+            "additionalProperties": {
+              "type": ["integer", "null"],
+              "minimum": 40
+            }
+          },
+          "visibility": {
+            "type": ["object", "null"],
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "frozen": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "page_size": {
+            "type": ["integer", "null"],
+            "enum": [10, 25, 50, 100, null]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GridPreferences": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP effective grid preferences.",
+        "required": ["order", "widths", "visibility", "frozen", "page_size"],
+        "properties": {
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "widths": {
+            "type": "object",
+            "additionalProperties": {
+              "type": ["integer", "null"]
+            }
+          },
+          "visibility": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "frozen": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportPreferencesResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP saved and effective grid preferences.",
+        "required": ["saved", "effective", "features"],
+        "properties": {
+          "saved": { "$ref": "#/components/schemas/ReportPreferencesPatch" },
+          "effective": { "$ref": "#/components/schemas/GridPreferences" },
+          "features": { "$ref": "#/components/schemas/GridFeatures" }
+        },
+        "additionalProperties": false
       },
       "SnapshotPageRequest": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP snapshot cursor pagination request.",
-        "required": ["cursor", "page_size"],
+        "description": "TEMP snapshot page request: page_size and exactly one of page or around.",
+        "required": ["page_size"],
         "properties": {
-          "cursor": { "type": "string" },
-          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
-        }
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "around": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "additionalProperties": false
       },
-      "SnapshotDrillRequest": {
+      "SnapshotPageResponse": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP snapshot nested piece drill request.",
-        "required": ["group_key", "cursor", "page_size"],
+        "description": "TEMP snapshot page; current_id is the row asked for with around, or the nearest one still there.",
+        "required": ["snapshot_id", "page", "pages", "page_size", "total_rows", "current_id", "summary", "rows"],
         "properties": {
-          "group_key": { "type": "string", "minLength": 1 },
-          "cursor": { "type": "string" },
-          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
-        }
+          "snapshot_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "total_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "current_id": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "summary": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SummaryValue" }
+          },
+          "rows": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportRow" }
+          }
+        },
+        "additionalProperties": false
       },
       "SnapshotGroupRequest": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP dynamic grouping request over an authorized snapshot.",
-        "required": ["dimensions", "cursor", "page_size"],
+        "description": "TEMP grouping request over the snapshot.",
+        "required": ["dimensions", "page_size", "page"],
         "properties": {
-          "dimensions": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-          "cursor": { "type": "string" },
-          "page_size": { "type": "integer", "minimum": 1, "maximum": 500 }
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "GroupValues": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP dimension to value of one group.",
+        "additionalProperties": {
+          "type": ["string", "null"]
         }
+      },
+      "SnapshotGroup": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP one group: exact totals; pieces inline when small, otherwise drill is true and pieces is null.",
+        "required": ["key", "values", "count", "summary", "pieces", "drill"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "values": { "$ref": "#/components/schemas/GroupValues" },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "summary": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SummaryValue" }
+          },
+          "pieces": {
+            "type": ["array", "null"],
+            "items": { "$ref": "#/components/schemas/ReportRow" }
+          },
+          "drill": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnapshotGroupResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP grouped snapshot, paged by group.",
+        "required": ["snapshot_id", "dimensions", "page", "pages", "page_size", "total_groups", "summary", "groups"],
+        "properties": {
+          "snapshot_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "total_groups": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SummaryValue" }
+          },
+          "groups": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SnapshotGroup" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnapshotDrillRequest": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP rows of one group, by the key the group response gave.",
+        "required": ["group_key", "page_size", "page"],
+        "properties": {
+          "group_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnapshotDrillResponse": {
+        "type": "object",
+        "x-temp-schema": true,
+        "description": "TEMP rows of one group, paged.",
+        "required": ["snapshot_id", "group", "page", "pages", "page_size", "rows"],
+        "properties": {
+          "snapshot_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "group": {
+            "type": "object",
+            "x-temp-schema": true,
+            "description": "TEMP the group.",
+            "required": ["key", "values", "count"],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "values": { "$ref": "#/components/schemas/GroupValues" },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "enum": [10, 25, 50, 100]
+          },
+          "rows": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReportRow" }
+          }
+        },
+        "additionalProperties": false
       },
       "SnapshotExportRequest": {
         "type": "object",
@@ -1337,61 +2224,6 @@
         "properties": {
           "format": { "type": "string", "enum": ["xlsx", "pdf", "print"] },
           "visible_columns_only": { "type": "boolean" }
-        }
-      },
-      "SnapshotQueryContext": {
-        "type": "object",
-        "x-temp-schema": true,
-        "description": "TEMP query context bound to a snapshot.",
-        "required": ["tenant_id", "company_id", "branch_id", "outlet_id", "fiscal_year_id", "report_id"],
-        "properties": {
-          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "company_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "branch_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "outlet_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "fiscal_year_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "report_id": { "$ref": "#/components/schemas/OpaqueId" }
-        }
-      },
-      "SnapshotSummary": {
-        "type": "object",
-        "x-temp-schema": true,
-        "description": "TEMP exact decimal summary reconciled across the full authorized snapshot.",
-        "required": ["piece_count", "total_quantity", "average_quantity", "unit"],
-        "properties": {
-          "piece_count": { "type": "integer", "minimum": 0 },
-          "total_quantity": { "$ref": "#/components/schemas/DecimalString" },
-          "average_quantity": { "$ref": "#/components/schemas/DecimalString" },
-          "unit": { "type": "string", "enum": ["m", "pcs", "kg"] }
-        }
-      },
-      "SnapshotResponse": {
-        "type": "object",
-        "x-temp-schema": true,
-        "description": "TEMP canonical report snapshot response per docs/API-SCHEMA-CONTRACT.md.",
-        "required": [
-          "snapshot_id",
-          "manifest_version",
-          "query_context",
-          "watermark",
-          "summary",
-          "cursor",
-          "permission_epoch",
-          "items",
-          "version",
-          "source_epoch"
-        ],
-        "properties": {
-          "snapshot_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "manifest_version": { "type": "integer", "minimum": 1 },
-          "query_context": { "$ref": "#/components/schemas/SnapshotQueryContext" },
-          "watermark": { "$ref": "#/components/schemas/UtcTimestamp" },
-          "summary": { "$ref": "#/components/schemas/SnapshotSummary" },
-          "cursor": { "type": "string" },
-          "permission_epoch": { "type": "integer", "minimum": 0 },
-          "items": { "type": "array", "items": { "$ref": "#/components/schemas/TempPiece" } },
-          "version": { "type": "integer", "minimum": 1 },
-          "source_epoch": { "type": "integer", "minimum": 0 }
         }
       },
       "UserPreferences": {

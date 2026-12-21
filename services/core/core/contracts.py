@@ -29,13 +29,19 @@ LEADING_ZERO_CODE_RE = re.compile(r"0[0-9A-Za-z-]+")
 
 PLATFORM_SCHEMAS: frozenset[str] = frozenset({"ProblemDetails", "HealthStatus", "ReadyStatus"})
 
+# The snapshot a Manual Search returns (T08); the permission epoch travels in the X-Permission-Epoch header.
 REQUIRED_SNAPSHOT_FIELDS: tuple[str, ...] = (
+    "snapshot_id",
+    "report_id",
     "manifest_version",
-    "query_context",
+    "context",
+    "filters",
     "watermark",
+    "expires_at",
     "summary",
-    "cursor",
-    "permission_epoch",
+    "total_rows",
+    "page_size",
+    "rows",
 )
 
 REQUIRED_PROBLEM_FIELDS: tuple[str, ...] = (
@@ -194,6 +200,12 @@ def validate_problem_details(payload: Any) -> None:
         raise ContractValidationError("ProblemDetails.retryable must be a boolean")
 
 
+def _count(value: Any, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ContractValidationError(f"{field_name} must be an integer >= 0")
+    return value
+
+
 def validate_snapshot_response(payload: Any) -> None:
     if not isinstance(payload, dict):
         raise ContractValidationError("SnapshotResponse must be a JSON object")
@@ -201,38 +213,43 @@ def validate_snapshot_response(payload: Any) -> None:
     if missing:
         raise ContractValidationError(f"SnapshotResponse missing required fields: {missing}")
 
+    validate_opaque_id(payload["snapshot_id"], field_name="snapshot_id")
     manifest_version = payload["manifest_version"]
     if isinstance(manifest_version, bool) or not isinstance(manifest_version, int) or manifest_version < 1:
         raise ContractValidationError("SnapshotResponse.manifest_version must be an integer >= 1")
 
-    query_context = payload["query_context"]
-    if not isinstance(query_context, dict):
-        raise ContractValidationError("SnapshotResponse.query_context must be an object")
-    for key in ("tenant_id", "company_id", "branch_id", "outlet_id", "fiscal_year_id", "report_id"):
-        validate_opaque_id(query_context.get(key), field_name=f"query_context.{key}")
+    context = payload["context"]
+    if not isinstance(context, dict):
+        raise ContractValidationError("SnapshotResponse.context must be an object")
+    for key in ("company_id", "branch_id", "financial_year_id"):
+        validate_opaque_id(context.get(key), field_name=f"context.{key}")
+    if context.get("outlet_id") is not None:
+        validate_opaque_id(context["outlet_id"], field_name="context.outlet_id")
+    if not isinstance(payload["filters"], dict):
+        raise ContractValidationError("SnapshotResponse.filters must be an object")
 
     validate_utc_timestamp(payload["watermark"], field_name="watermark")
+    validate_utc_timestamp(payload["expires_at"], field_name="expires_at")
 
     summary = payload["summary"]
-    if not isinstance(summary, dict):
-        raise ContractValidationError("SnapshotResponse.summary must be an object")
-    piece_count = summary.get("piece_count")
-    if isinstance(piece_count, bool) or not isinstance(piece_count, int) or piece_count < 0:
-        raise ContractValidationError("SnapshotResponse.summary.piece_count must be an integer >= 0")
-    validate_decimal_string(summary.get("total_quantity"), field_name="summary.total_quantity")
-    validate_decimal_string(summary.get("average_quantity"), field_name="summary.average_quantity")
-    if not isinstance(summary.get("unit"), str) or not summary["unit"].strip():
-        raise ContractValidationError("SnapshotResponse.summary.unit must be a non-empty string")
+    if not isinstance(summary, list):
+        raise ContractValidationError("SnapshotResponse.summary must be a list of summary lines")
+    for i, line in enumerate(summary):
+        if not isinstance(line, dict) or not {"id", "label", "op", "value"} <= line.keys():
+            raise ContractValidationError(f"summary[{i}] must have id, label, op and value")
+        if line["op"] == "count":
+            _count(line["value"], f"summary[{i}].value")
+        elif line["value"] is not None:
+            validate_decimal_string(line["value"], field_name=f"summary[{i}].value")
 
-    if not isinstance(payload["cursor"], str):
-        raise ContractValidationError("SnapshotResponse.cursor must be an opaque string")
-
-    permission_epoch = payload["permission_epoch"]
-    if isinstance(permission_epoch, bool) or not isinstance(permission_epoch, int) or permission_epoch < 0:
-        raise ContractValidationError("SnapshotResponse.permission_epoch must be an integer >= 0")
-
-    if "items" not in payload or not isinstance(payload["items"], list):
-        raise ContractValidationError("SnapshotResponse.items must be a list")
+    total_rows = _count(payload["total_rows"], "SnapshotResponse.total_rows")
+    rows = payload["rows"]
+    if not isinstance(rows, list) or len(rows) > total_rows:
+        raise ContractValidationError("SnapshotResponse.rows must be a list no longer than total_rows")
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ContractValidationError(f"rows[{i}] must be an object")
+        validate_opaque_id(row.get("id"), field_name=f"rows[{i}].id")
 
 
 def validate_piece_record(piece: Any, *, index: int) -> Decimal:
@@ -454,11 +471,9 @@ def validate_temp_fixtures(fixtures: dict[str, Any]) -> None:
 
     snapshot = fixtures["snapshot_response"]
     validate_snapshot_response(snapshot)
-    items = snapshot.get("items")
-    if not isinstance(items, list):
-        raise ContractValidationError("SnapshotResponse.items must be a list")
-    for idx, item in enumerate(items):
-        validate_piece_record(item, index=idx)
+    by_op = {line["op"]: line["value"] for line in snapshot["summary"]}
+    if (by_op.get("count"), by_op.get("sum"), by_op.get("avg")) != (5, "534.25", "106.85"):
+        raise ContractValidationError("snapshot_response summary must be the 5-piece fixture: 5, '534.25', '106.85'")
 
     problems = fixtures["problem_details"]
     if not isinstance(problems, list) or not problems:
