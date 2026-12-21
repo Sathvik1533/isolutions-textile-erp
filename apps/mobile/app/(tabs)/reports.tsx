@@ -17,6 +17,7 @@ import { ApiClientError, createRequestId } from '@/auth/apiClient';
 import { mapAuthError } from '@/auth/sessionManager';
 import { ReportOpenTabsBar } from '@/components/ReportOpenTabsBar';
 import { SkeletonGate } from '@/components/SkeletonGate';
+import { formatWatermarkTime } from '@/components/OfflineBanner';
 import { StateBanner } from '@/components/StateBanner';
 import { useOrgContext } from '@/context';
 import {
@@ -45,6 +46,8 @@ type CatalogueLoadState =
       readonly groups: readonly ReportCatalogueGroup[];
       readonly favourites: readonly ReportShortcutItem[];
       readonly recents: readonly ReportShortcutItem[];
+      /** Set only when the network is lost and this is a saved copy (server-UTC time it was saved). */
+      readonly staleAsOfUtc: string | null;
     };
 
 type SectionKind = 'favourites' | 'recents' | 'group';
@@ -168,6 +171,7 @@ export default function ReportsTabScreen() {
           groups: nonEmptyGroups,
           favourites,
           recents,
+          staleAsOfUtc: res.staleAsOfUtc ?? null,
         });
       })
       .catch((err) => {
@@ -420,6 +424,16 @@ export default function ReportsTabScreen() {
                 tone="info"
                 title="Sample report data"
                 message="Mock reports mode is active. Showing local sample data."
+              />
+            ) : null}
+            {loadState.kind === 'ready' && loadState.staleAsOfUtc ? (
+              <StateBanner
+                testID="reports-stale-banner"
+                tone="warning"
+                title="Saved copy"
+                message={`You are offline. This report list was saved ${
+                  formatWatermarkTime(loadState.staleAsOfUtc) ?? 'earlier'
+                } and may be out of date.`}
               />
             ) : null}
             <ReportOpenTabsBar
