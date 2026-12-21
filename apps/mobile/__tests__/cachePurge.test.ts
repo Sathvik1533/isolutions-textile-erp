@@ -175,6 +175,38 @@ describe('M2 SessionScopedCache & synchronous purge (F04 / N04)', () => {
         value: null,
       });
     });
+
+    it('rejects NaN/invalid constructor options, treats ttlMs <= 0 as non-stored/evicted, and normalizes NFC/whitespace in purge filters', () => {
+      expect(() => new SessionScopedCache({ maxEntries: Number.NaN })).toThrow(RangeError);
+      expect(() => new SessionScopedCache({ maxEntries: 0 })).toThrow(RangeError);
+      expect(() => new SessionScopedCache({ defaultTtlMs: Number.NaN })).toThrow(RangeError);
+      expect(() => new SessionScopedCache({ defaultTtlMs: -50 })).toThrow(RangeError);
+
+      let nowMs = 1_000_000;
+      const cache = new SessionScopedCache({ defaultTtlMs: 60_000, now: () => nowMs });
+      cache.set(BASE_SCOPE, 'existing', 'v-old');
+      expect(cache.get(BASE_SCOPE, 'existing')).toBe('v-old');
+
+      // ttlMs <= 0 deletes existing entry and does not fall back to 5-min defaultTtlMs
+      cache.set(BASE_SCOPE, 'existing', 'v-new', { ttlMs: 0 });
+      expect(cache.get(BASE_SCOPE, 'existing')).toBeNull();
+
+      cache.set(BASE_SCOPE, 'ttl-neg', 'v-neg', { ttlMs: -100 });
+      expect(cache.get(BASE_SCOPE, 'ttl-neg')).toBeNull();
+      expect(() => cache.set(BASE_SCOPE, 'ttl-nan', 'v', { ttlMs: Number.NaN })).toThrow(
+        RangeError,
+      );
+
+      // NFC / NFD and surrounding whitespace normalization in purgeScope & purgeOnContextChange
+      cache.set({ ...BASE_SCOPE, tenantId: 't-caf\u00e9', companyId: 'c-caf\u00e9' }, 'k1', 'v1');
+      expect(cache.purgeScope({ tenantId: '  t-cafe\u0301  ' })).toBe(1);
+
+      cache.set({ ...BASE_SCOPE, companyId: 'c-caf\u00e9' }, 'k2', 'v2');
+      cache.set({ ...BASE_SCOPE, companyId: 'c-other' }, 'k3', 'v3');
+      expect(cache.purgeOnContextChange({ companyId: '  c-cafe\u0301  ' })).toBe(1);
+      expect(cache.get({ ...BASE_SCOPE, companyId: 'c-caf\u00e9' }, 'k2')).toBe('v2');
+      nowMs += 10;
+    });
   });
 
   describe('headless synchronous purge (zero React components mounted)', () => {

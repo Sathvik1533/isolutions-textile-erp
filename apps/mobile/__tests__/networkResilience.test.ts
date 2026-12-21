@@ -476,6 +476,39 @@ describe('M2 network resilience (debounce, single-flight dedupe, backoff, slow t
       expect(onSlow).not.toHaveBeenCalled();
     });
 
+    it('clears isSlow on networkStatusMonitor when aborted after 4s slow timer fired without marking offline', async () => {
+      const controller = new AbortController();
+      const onSlow = jest.fn();
+
+      const pending = executeWithBackoff(
+        ({ signal }) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () =>
+              reject(makeApiError({ status: 0, code: 'REQUEST_ABORTED' })),
+            );
+          }),
+        {
+          method: 'GET',
+          signal: controller.signal,
+          onSlowConnection: onSlow,
+          operation: 'GET /api/v1/reports/slow-abort',
+        },
+      );
+
+      await jest.advanceTimersByTimeAsync(DEFAULT_SLOW_CONNECTION_MS);
+      expect(onSlow).toHaveBeenCalledTimes(1);
+      expect(networkStatusMonitor.getSnapshot().isSlow).toBe(true);
+      expect(networkStatusMonitor.getSnapshot().state).toBe('slow');
+
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ code: 'REQUEST_ABORTED' });
+
+      expect(networkStatusMonitor.getSnapshot().isSlow).toBe(false);
+      expect(networkStatusMonitor.getSnapshot().isConnected).toBe(true);
+      expect(networkStatusMonitor.getSnapshot().state).toBe('online');
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
     it('supports pluggable NetworkStatusProvider (NetInfo-ready interface) and resilientFetch composition', async () => {
       let externalSnapshot: NetworkStatusSnapshot = {
         state: 'offline',

@@ -47,6 +47,7 @@ export interface NetworkStatusProvider {
   subscribe(listener: NetworkStatusListener): () => void;
   reportSuccess?(operation?: string): void;
   reportSlow?(operation?: string): void;
+  reportAbort?(operation?: string): void;
   reportFailure?(details: {
     readonly isNetworkError: boolean;
     readonly code?: string;
@@ -171,6 +172,22 @@ class DefaultNetworkStatusMonitor implements NetworkStatusProvider {
       operation: sanitizeOperationLabel(operation),
       details: { thresholdMs: DEFAULT_SLOW_CONNECTION_MS },
     });
+  }
+
+  reportAbort(operation?: string): void {
+    this.externalProvider?.reportAbort?.(operation);
+    if (!this.snapshot.isSlow) {
+      return;
+    }
+    this.snapshot = {
+      ...this.snapshot,
+      state: this.snapshot.isConnected ? 'online' : 'offline',
+      isSlow: false,
+    };
+    clientLogger.info('network.slow_cleared_on_abort', {
+      operation: sanitizeOperationLabel(operation),
+    });
+    this.notify();
   }
 
   reportFailure(details: {
@@ -420,6 +437,9 @@ export async function executeWithBackoff<T>(
     let attempt = 0;
     while (true) {
       if (options.signal?.aborted) {
+        if (slowFired) {
+          statusProvider.reportAbort?.(operation);
+        }
         throw createAbortedError();
       }
 
@@ -439,6 +459,9 @@ export async function executeWithBackoff<T>(
       } catch (err) {
         if (callerSignal?.aborted || isRequestAbortedError(err)) {
           const abortedErr = err instanceof ApiClientError ? err : createAbortedError();
+          if (slowFired) {
+            statusProvider.reportAbort?.(operation);
+          }
           clientLogger.warn('network.request_aborted', {
             requestId: abortedErr.requestId,
             code: 'REQUEST_ABORTED',
@@ -499,7 +522,14 @@ export async function executeWithBackoff<T>(
         });
 
         attempt += 1;
-        await sleepWithAbort(delayMs, callerSignal);
+        try {
+          await sleepWithAbort(delayMs, callerSignal);
+        } catch (sleepErr) {
+          if (slowFired && (callerSignal?.aborted || isRequestAbortedError(sleepErr))) {
+            statusProvider.reportAbort?.(operation);
+          }
+          throw sleepErr;
+        }
       } finally {
         if (callerSignal) {
           callerSignal.removeEventListener('abort', onCallerAbort);

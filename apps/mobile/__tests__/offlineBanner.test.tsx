@@ -223,4 +223,128 @@ describe('M2 OfflineBanner & TabsLayout mounting', () => {
       expect(screen.queryByTestId('offline-banner')).toBeNull();
     });
   });
+
+  it('H-01 regression: pressing offline-banner-retry while offline keeps Tabs mounted, context intact, and cache unpurged (and guards double-taps)', async () => {
+    const access = makeFakeJwt({ sid: 'sid-retry-offline' });
+    mockSecureStoreBacking.set(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({
+        access,
+        refresh: 'ref-retry-offline',
+        sid: 'sid-retry-offline',
+        expiresAt: Date.now() + 300_000,
+        rotationPending: false,
+      }),
+    );
+
+    const expectedSelection = {
+      company: 'c-1',
+      branch: 'b-1',
+      outlet: null,
+      financial_year: 'fy-1',
+    };
+
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse(200, {
+        state: 'selected',
+        ...expectedSelection,
+      }),
+    );
+
+    await render(
+      <ThemeProvider initialMode="light">
+        <AuthProvider>
+          <OrgSetupProvider>
+            <OrgContextProvider>
+              <TabsLayout />
+            </OrgContextProvider>
+          </OrgSetupProvider>
+        </AuthProvider>
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('expo-tabs')).toBeTruthy();
+    });
+
+    const todaySavedUtc = new Date();
+    todaySavedUtc.setUTCHours(11, 15, 0, 0);
+
+    await act(async () => {
+      sessionScopedCache.set(
+        {
+          tenantId: 't-1',
+          userId: 'u-1',
+          companyId: 'c-1',
+          branchId: 'b-1',
+          outletId: null,
+          fyId: 'fy-1',
+          permissionEpoch: 1,
+        },
+        'home-summary',
+        { revenue: 5000 },
+        { asOfUtc: todaySavedUtc.toISOString() },
+      );
+      networkStatusMonitor.reportFailure({
+        isNetworkError: true,
+        code: 'NETWORK_ERROR',
+        operation: 'GET /api/v1/me',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('offline-banner-retry')).toBeTruthy();
+    });
+
+    mockFetch.mockClear();
+    let rejectProbe!: (err: Error) => void;
+    mockFetch.mockImplementationOnce(
+      () =>
+        new Promise<Response>((_resolve, reject) => {
+          rejectProbe = reject;
+        }),
+    );
+
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('offline-banner-retry'));
+      await fireEvent.press(screen.getByTestId('offline-banner-retry'));
+    });
+
+    // Double-tap while probe in flight only issues 1 connectivity probe
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      rejectProbe(new TypeError('Network request failed'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('expo-tabs')).toBeTruthy();
+    expect(screen.queryByTestId('tabs-context-skeleton')).toBeNull();
+    expect(screen.queryByTestId('tabs-context-error-banner')).toBeNull();
+    expect(screen.getByTestId('offline-banner')).toBeTruthy();
+    expect(contextManager.getSnapshot().status).toBe('selected');
+    expect(contextManager.getSnapshot().selection).toEqual(expectedSelection);
+    expect(sessionScopedCache.size()).toBe(1);
+
+    // Next retry succeeds -> banner hides without wiping cache
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse(200, {
+        state: 'selected',
+        ...expectedSelection,
+      }),
+    );
+
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('offline-banner-retry'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('offline-banner')).toBeNull();
+    });
+    expect(screen.getByTestId('expo-tabs')).toBeTruthy();
+    expect(sessionScopedCache.size()).toBe(1);
+  });
 });

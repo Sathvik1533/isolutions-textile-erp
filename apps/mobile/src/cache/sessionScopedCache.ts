@@ -64,6 +64,10 @@ export interface SessionScopedCacheOptions {
   readonly now?: () => number;
 }
 
+function normalizeFilterSegment(value: string): string {
+  return value.normalize('NFC').trim();
+}
+
 function assertSafeKeySegment(raw: string, fieldName: string): string {
   if (typeof raw !== 'string') {
     throw new Error(`Cache ${fieldName} must be a string`);
@@ -170,8 +174,27 @@ export class SessionScopedCache {
   private readonly now: () => number;
 
   constructor(options: SessionScopedCacheOptions = {}) {
-    this.maxEntries = Math.max(1, options.maxEntries ?? DEFAULT_CACHE_MAX_ENTRIES);
-    this.defaultTtlMs = Math.max(1, options.defaultTtlMs ?? DEFAULT_CACHE_TTL_MS);
+    const rawMaxEntries = options.maxEntries ?? DEFAULT_CACHE_MAX_ENTRIES;
+    if (
+      typeof rawMaxEntries !== 'number' ||
+      !Number.isFinite(rawMaxEntries) ||
+      !Number.isInteger(rawMaxEntries) ||
+      rawMaxEntries < 1
+    ) {
+      throw new RangeError('SessionScopedCache maxEntries must be a finite integer >= 1');
+    }
+
+    const rawDefaultTtlMs = options.defaultTtlMs ?? DEFAULT_CACHE_TTL_MS;
+    if (
+      typeof rawDefaultTtlMs !== 'number' ||
+      !Number.isFinite(rawDefaultTtlMs) ||
+      rawDefaultTtlMs <= 0
+    ) {
+      throw new RangeError('SessionScopedCache defaultTtlMs must be a finite number > 0');
+    }
+
+    this.maxEntries = rawMaxEntries;
+    this.defaultTtlMs = rawDefaultTtlMs;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -180,10 +203,24 @@ export class SessionScopedCache {
     const cleanKey = assertSafeKeySegment(key, 'key');
     const compositeKey = buildCompositeKey(cleanScope, cleanKey);
     const nowMs = this.now();
-    const ttlMs =
-      typeof options.ttlMs === 'number' && Number.isFinite(options.ttlMs) && options.ttlMs > 0
-        ? options.ttlMs
-        : this.defaultTtlMs;
+
+    let ttlMs: number;
+    if (options.ttlMs !== undefined) {
+      if (typeof options.ttlMs !== 'number' || !Number.isFinite(options.ttlMs)) {
+        throw new RangeError('Cache ttlMs must be a finite number');
+      }
+      if (options.ttlMs <= 0) {
+        const existed = this.entries.delete(compositeKey);
+        if (existed) {
+          this.notify();
+        }
+        return;
+      }
+      ttlMs = options.ttlMs;
+    } else {
+      ttlMs = this.defaultTtlMs;
+    }
+
     const watermark = normalizeAsOfUtc(options.asOfUtc, nowMs);
 
     if (this.entries.has(compositeKey)) {
@@ -313,13 +350,28 @@ export class SessionScopedCache {
       return this.purgeAll('context_changed');
     }
 
+    const normCompany =
+      nextContext.companyId === undefined
+        ? undefined
+        : normalizeFilterSegment(nextContext.companyId);
+    const normBranch =
+      nextContext.branchId === undefined ? undefined : normalizeFilterSegment(nextContext.branchId);
+    const normOutlet =
+      nextContext.outletId === undefined
+        ? undefined
+        : nextContext.outletId === null
+          ? null
+          : normalizeFilterSegment(nextContext.outletId);
+    const normFy =
+      nextContext.fyId === undefined ? undefined : normalizeFilterSegment(nextContext.fyId);
+
     let purged = 0;
     for (const [compositeKey, entry] of this.entries.entries()) {
       const matchesTarget =
-        (nextContext.companyId === undefined || entry.scope.companyId === nextContext.companyId) &&
-        (nextContext.branchId === undefined || entry.scope.branchId === nextContext.branchId) &&
-        (nextContext.outletId === undefined || entry.scope.outletId === nextContext.outletId) &&
-        (nextContext.fyId === undefined || entry.scope.fyId === nextContext.fyId);
+        (normCompany === undefined || entry.scope.companyId === normCompany) &&
+        (normBranch === undefined || entry.scope.branchId === normBranch) &&
+        (normOutlet === undefined || entry.scope.outletId === normOutlet) &&
+        (normFy === undefined || entry.scope.fyId === normFy);
 
       if (!matchesTarget) {
         this.entries.delete(compositeKey);
@@ -373,22 +425,37 @@ export class SessionScopedCache {
   }
 
   private matchesFilter(entryScope: CacheScope, filter: Partial<CacheScope>): boolean {
-    if (filter.tenantId !== undefined && entryScope.tenantId !== filter.tenantId) {
+    if (
+      filter.tenantId !== undefined &&
+      entryScope.tenantId !== normalizeFilterSegment(filter.tenantId)
+    ) {
       return false;
     }
-    if (filter.userId !== undefined && entryScope.userId !== filter.userId) {
+    if (
+      filter.userId !== undefined &&
+      entryScope.userId !== normalizeFilterSegment(filter.userId)
+    ) {
       return false;
     }
-    if (filter.companyId !== undefined && entryScope.companyId !== filter.companyId) {
+    if (
+      filter.companyId !== undefined &&
+      entryScope.companyId !== normalizeFilterSegment(filter.companyId)
+    ) {
       return false;
     }
-    if (filter.branchId !== undefined && entryScope.branchId !== filter.branchId) {
+    if (
+      filter.branchId !== undefined &&
+      entryScope.branchId !== normalizeFilterSegment(filter.branchId)
+    ) {
       return false;
     }
-    if (filter.outletId !== undefined && entryScope.outletId !== filter.outletId) {
-      return false;
+    if (filter.outletId !== undefined) {
+      const normOutlet = filter.outletId === null ? null : normalizeFilterSegment(filter.outletId);
+      if (entryScope.outletId !== normOutlet) {
+        return false;
+      }
     }
-    if (filter.fyId !== undefined && entryScope.fyId !== filter.fyId) {
+    if (filter.fyId !== undefined && entryScope.fyId !== normalizeFilterSegment(filter.fyId)) {
       return false;
     }
     if (

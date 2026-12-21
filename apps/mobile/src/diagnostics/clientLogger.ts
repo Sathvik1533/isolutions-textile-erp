@@ -47,9 +47,10 @@ const SENSITIVE_KEY_PATTERN =
 const BEARER_OR_BASIC_PATTERN = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
 const URL_CREDENTIALS_PATTERN = /([a-z][a-z0-9+.-]*:\/\/)([^:/\s@]+):([^@\s]+)@/gi;
-const URL_QUERY_PATTERN = /(\bhttps?:\/\/[^\s?#]+)\?[^\s#]*/gi;
+const URL_QUERY_PATTERN = /([a-z][a-z0-9+.-]*:\/\/[^\s?#]+)\?[^\s#]*/gi;
+const RELATIVE_URL_QUERY_PATTERN = /(^|[\s"'`(,=])(\/(?!\/)[^\s?#"'`)]+)\?[^\s#"'`)]*/g;
 const INLINE_KV_SECRET_PATTERN =
-  /\b(password|passwd|pwd|token|access_token|refresh_token|secret|api_key|authorization)\s*[:=]\s*([^\s,;]+)/gi;
+  /\b(password|passwd|pwd|token|access_token|refresh_token|accessToken|refreshToken|secret|clientSecret|client_secret|api_key|api-key|x-api-key|apiKey|authorization|jwt|code)\s*[:=]\s*([^\s,;]+)/gi;
 
 function currentPlatformName(): string {
   try {
@@ -65,6 +66,7 @@ export function sanitizeDiagnosticString(input: string, maxLength = MAX_STRING_L
     .replace(JWT_PATTERN, '[REDACTED_JWT]')
     .replace(URL_CREDENTIALS_PATTERN, '$1[REDACTED]@')
     .replace(URL_QUERY_PATTERN, '$1?[REDACTED]')
+    .replace(RELATIVE_URL_QUERY_PATTERN, '$1$2?[REDACTED]')
     .replace(INLINE_KV_SECRET_PATTERN, '$1=[REDACTED]')
     .replace(/[\r\n\t]+/g, ' ')
     .trim();
@@ -101,9 +103,12 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
     return value.slice(0, MAX_ARRAY_ITEMS).map((item) => sanitizeValue(item, depth + 1));
   }
   if (typeof value === 'object') {
-    const out: Record<string, unknown> = {};
+    const out = Object.create(null) as Record<string, unknown>;
     const entries = Object.entries(value as Record<string, unknown>).slice(0, MAX_OBJECT_KEYS);
     for (const [key, rawVal] of entries) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        continue;
+      }
       if (SENSITIVE_KEY_PATTERN.test(key)) {
         out[key] = REDACTED_VALUE;
       } else {

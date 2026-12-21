@@ -1,4 +1,4 @@
-import { apiClient, ApiClientError } from '../src/auth/apiClient';
+import { apiClient, ApiClientError, createRequestId } from '../src/auth/apiClient';
 import { sessionManager } from '../src/auth/sessionManager';
 import { clientLogger } from '../src/diagnostics/clientLogger';
 import {
@@ -147,6 +147,47 @@ describe('clientLogger redaction, AbortSignal composition, and PW-M04 live guard
       expect(events).toHaveLength(200);
       expect(events[0]?.event).toBe('evt.40');
       expect(events[199]?.event).toBe('evt.239');
+    });
+
+    it('redacts custom-scheme/relative URL queries, inline code/jwt/x-api-key/camelCase secrets, and uses null-prototype cloning', () => {
+      const entry = clientLogger.error('probe.string_patterns', {
+        operation: 'GET /api/v1/reports?token=secret1&code=authcode99',
+        details: {
+          relativeUrl: '/api/v1/cb?code=code_first&token=secret3',
+          deepLinkUrl: 'isolutions://auth/callback?code=oauth_code_123&state=xyz',
+          camelCaseKv:
+            'refreshToken=super_secret_refresh accessToken=super_secret_access apiKey=my_api_key clientSecret=cs_123',
+          headerLike: 'x-api-key: my-secret-api-key-123 api-key=ak_456 jwt=hdr.pay.sig code=c_789',
+        },
+      });
+
+      expect(entry.operation).toBe('GET /api/v1/reports?[REDACTED]');
+      expect(entry.details).toBeDefined();
+      expect(Object.getPrototypeOf(entry.details)).toBeNull();
+
+      const serialized = JSON.stringify(entry);
+      expect(serialized).not.toContain('secret1');
+      expect(serialized).not.toContain('authcode99');
+      expect(serialized).not.toContain('code_first');
+      expect(serialized).not.toContain('secret3');
+      expect(serialized).not.toContain('oauth_code_123');
+      expect(serialized).not.toContain('super_secret_refresh');
+      expect(serialized).not.toContain('super_secret_access');
+      expect(serialized).not.toContain('my_api_key');
+      expect(serialized).not.toContain('cs_123');
+      expect(serialized).not.toContain('my-secret-api-key-123');
+      expect(serialized).not.toContain('ak_456');
+      expect(serialized).not.toContain('hdr.pay.sig');
+      expect(serialized).not.toContain('c_789');
+      expect(entry.details?.relativeUrl).toBe('/api/v1/cb?[REDACTED]');
+      expect(entry.details?.deepLinkUrl).toBe('isolutions://auth/callback?[REDACTED]');
+    });
+
+    it('createRequestId uses CSPRNG (crypto.randomUUID / getRandomValues) when available', () => {
+      const mathRandomSpy = jest.spyOn(Math, 'random');
+      const id = createRequestId();
+      expect(id).toMatch(/^mob-/);
+      expect(mathRandomSpy).not.toHaveBeenCalled();
     });
   });
 

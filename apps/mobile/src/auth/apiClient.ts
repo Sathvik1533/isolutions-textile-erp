@@ -62,6 +62,26 @@ function safeOperationLabel(urlOrPath: string, method = 'GET'): string {
 }
 
 export function createRequestId(): string {
+  const cryptoApi = (
+    globalThis as {
+      crypto?: {
+        randomUUID?: () => string;
+        getRandomValues?: (arr: Uint8Array) => Uint8Array;
+      };
+    }
+  ).crypto;
+
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return `mob-${cryptoApi.randomUUID()}`;
+  }
+
+  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+    const bytes = new Uint8Array(12);
+    cryptoApi.getRandomValues(bytes);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `mob-${Date.now().toString(36)}-${hex}`;
+  }
+
   const ts = Date.now().toString(36);
   const rand = Math.random().toString(36).slice(2, 10);
   return `mob-${ts}-${rand}`;
