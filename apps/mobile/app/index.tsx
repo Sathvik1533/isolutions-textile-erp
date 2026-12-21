@@ -367,7 +367,8 @@ export default function LoginScreen() {
     setIsSubmitting(true);
 
     try {
-      await login(trimmedUsername, password);
+      const deviceLabel = platformAdapter.formatDeviceLabel();
+      await login(trimmedUsername, password, deviceLabel);
       if (!mountedRef.current) {
         return;
       }

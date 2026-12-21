@@ -1,3 +1,5 @@
+import { clientLogger } from '../diagnostics/clientLogger';
+
 export interface TokenResponse {
   readonly access: string;
   readonly refresh: string;
@@ -47,6 +49,17 @@ export class ApiClientError extends Error {
 
 const DEFAULT_DEV_API_BASE_URL = 'http://127.0.0.1:18000';
 const DEFAULT_TIMEOUT_MS = 10_000;
+
+function safeOperationLabel(urlOrPath: string, method = 'GET'): string {
+  const normalizedMethod = method.toUpperCase();
+  try {
+    const parsed = new URL(urlOrPath);
+    return `${normalizedMethod} ${parsed.pathname}`;
+  } catch {
+    const pathOnly = urlOrPath.split('?')[0]?.split('#')[0] ?? urlOrPath;
+    return `${normalizedMethod} ${pathOnly}`;
+  }
+}
 
 export function createRequestId(): string {
   const ts = Date.now().toString(36);
@@ -172,6 +185,7 @@ function defaultCodeForStatus(status: number): string {
 export async function parseProblemResponse(
   response: Response,
   fallbackRequestId: string,
+  operation?: string,
 ): Promise<ApiClientError> {
   let body: Record<string, unknown> | null = null;
   try {
@@ -202,6 +216,13 @@ export async function parseProblemResponse(
       ? body.retryable
       : response.status === 429 || response.status === 503;
 
+  clientLogger.warn('http.problem_response', {
+    requestId,
+    code,
+    status: response.status,
+    operation,
+  });
+
   return new ApiClientError({
     status: response.status,
     code,
@@ -219,8 +240,43 @@ async function fetchWithTimeout(
   requestId: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<Response> {
+  const callerSignal = init.signal;
+  const operation = safeOperationLabel(url, init.method);
+
+  if (callerSignal?.aborted) {
+    clientLogger.warn('http.request_aborted', {
+      requestId,
+      code: 'REQUEST_ABORTED',
+      status: 0,
+      operation,
+    });
+    throw new ApiClientError({
+      status: 0,
+      code: 'REQUEST_ABORTED',
+      requestId,
+      retryable: false,
+      isNetworkError: false,
+      message: 'Request was cancelled',
+    });
+  }
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let abortedByCaller = false;
+  let timedOut = false;
+
+  const onCallerAbort = () => {
+    abortedByCaller = true;
+    controller.abort();
+  };
+
+  if (callerSignal) {
+    callerSignal.addEventListener('abort', onCallerAbort);
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
 
   try {
     return await fetch(url, {
@@ -228,17 +284,47 @@ async function fetchWithTimeout(
       signal: controller.signal,
     });
   } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
+    if (abortedByCaller || (!timedOut && callerSignal?.aborted)) {
+      clientLogger.warn('http.request_aborted', {
+        requestId,
+        code: 'REQUEST_ABORTED',
+        status: 0,
+        operation,
+      });
+      throw new ApiClientError({
+        status: 0,
+        code: 'REQUEST_ABORTED',
+        requestId,
+        retryable: false,
+        isNetworkError: false,
+        message: 'Request was cancelled',
+      });
+    }
+
+    const isTimeout = timedOut || (err instanceof Error && err.name === 'AbortError');
+    const code = isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR';
+    clientLogger.error('http.network_failure', {
+      requestId,
+      code,
+      status: 0,
+      operation,
+      details: {
+        errorName: err instanceof Error ? err.name : typeof err,
+      },
+    });
     throw new ApiClientError({
       status: 0,
-      code: isAbort ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+      code,
       requestId,
       retryable: true,
       isNetworkError: true,
-      message: isAbort ? 'Request timed out' : 'Network request failed',
+      message: isTimeout ? 'Request timed out' : 'Network request failed',
     });
   } finally {
     clearTimeout(timer);
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
   }
 }
 
@@ -289,7 +375,7 @@ export const apiClient = {
     );
 
     if (!response.ok) {
-      throw await parseProblemResponse(response, requestId);
+      throw await parseProblemResponse(response, requestId, 'POST /api/v1/auth/login');
     }
 
     let parsed: unknown;
@@ -339,7 +425,7 @@ export const apiClient = {
     );
 
     if (!response.ok) {
-      throw await parseProblemResponse(response, requestId);
+      throw await parseProblemResponse(response, requestId, 'POST /api/v1/auth/refresh');
     }
 
     let parsed: unknown;
@@ -389,7 +475,7 @@ export const apiClient = {
     );
 
     if (!response.ok && response.status !== 204) {
-      throw await parseProblemResponse(response, requestId);
+      throw await parseProblemResponse(response, requestId, 'POST /api/v1/auth/logout');
     }
   },
 
@@ -412,7 +498,7 @@ export const apiClient = {
     );
 
     if (!response.ok && response.status !== 204) {
-      throw await parseProblemResponse(response, requestId);
+      throw await parseProblemResponse(response, requestId, 'POST /api/v1/auth/logout-all');
     }
   },
 
@@ -436,10 +522,20 @@ export const apiClient = {
       `${baseUrl}${normalizedPath}`,
       {
         ...options,
+        signal: options.signal,
         headers,
       },
       requestId,
     );
+
+    if (!response.ok && response.status !== 204) {
+      const responseRequestId = response.headers.get('x-request-id')?.trim() || requestId;
+      clientLogger.warn('http.response_error', {
+        requestId: responseRequestId,
+        status: response.status,
+        operation: safeOperationLabel(normalizedPath, options.method),
+      });
+    }
 
     return { response, requestId };
   },

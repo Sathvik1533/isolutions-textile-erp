@@ -103,7 +103,6 @@ describe('DG1 device-gate network rule', () => {
   });
 
   describe('EAS build profiles', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const eas = require('../eas.json') as {
       build: Record<string, { env?: Record<string, string> }>;
     };

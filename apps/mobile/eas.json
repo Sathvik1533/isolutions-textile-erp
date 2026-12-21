@@ -9,10 +9,29 @@
       "android": {
         "buildType": "apk"
       },
+      "ios": {
+        "simulator": true
+      },
       "env": {
         "DEVICE_GATE": "1",
         "EXPO_PUBLIC_DEVICE_GATE": "1",
         "EXPO_PUBLIC_API_BASE_URL": "http://127.0.0.1:18000"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "DEVICE_GATE": "0",
+        "EXPO_PUBLIC_DEVICE_GATE": "0",
+        "EXPO_PUBLIC_APP_VARIANT": "preview",
+        "EXPO_PUBLIC_REPORTS_MOCK": "0",
+        "EXPO_PUBLIC_REPORTS_TRANSPORT": "live"
       }
     },
     "release-control": {
@@ -20,19 +39,30 @@
       "android": {
         "buildType": "apk"
       },
+      "ios": {
+        "simulator": true
+      },
       "env": {
         "DEVICE_GATE": "0",
         "EXPO_PUBLIC_DEVICE_GATE": "0",
-        "EXPO_PUBLIC_API_BASE_URL": "http://127.0.0.1:18000"
+        "EXPO_PUBLIC_API_BASE_URL": "http://127.0.0.1:18000",
+        "EXPO_PUBLIC_REPORTS_MOCK": "0",
+        "EXPO_PUBLIC_REPORTS_TRANSPORT": "live"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
       },
+      "ios": {
+        "simulator": false,
+        "buildConfiguration": "Release"
+      },
       "env": {
         "DEVICE_GATE": "0",
-        "EXPO_PUBLIC_DEVICE_GATE": "0"
+        "EXPO_PUBLIC_DEVICE_GATE": "0",
+        "EXPO_PUBLIC_REPORTS_MOCK": "0",
+        "EXPO_PUBLIC_REPORTS_TRANSPORT": "live"
       }
     }
   }

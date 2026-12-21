@@ -3,9 +3,11 @@ import {
   ApiClientError,
   createRequestId,
   parseProblemResponse,
+  resolveApiBaseUrl,
 } from '../auth/apiClient';
 import { MappedAuthError, sessionManager } from '../auth/sessionManager';
 import { contextManager } from '../context';
+import { clientLogger } from '../diagnostics/clientLogger';
 import { mockReportsTransport } from './mockReportsTransport';
 import type {
   ReportCatalogueResponse,
@@ -30,31 +32,157 @@ const PROACTIVE_REFRESH_WINDOW_MS = 30_000;
 const RECOVERABLE_401_CODES = new Set(['AUTH_TOKEN_INVALID', 'AUTH_SESSION_ENDED']);
 const CONTEXT_403_CODES = new Set(['CONTEXT_REVOKED', 'CONTEXT_REQUIRED', 'CONTEXT_NO_ACCESS']);
 
+export interface ReportsRequestOptions {
+  readonly signal?: AbortSignal;
+}
+
+export type ReportsRequestSignalOption = AbortSignal | ReportsRequestOptions;
+
+export type ReportsTransportReason =
+  | 'override'
+  | 'env_mock_enabled'
+  | 'env_live_forced'
+  | 'test_default_live'
+  | 'dev_default_mock'
+  | 'release_default_live';
+
+export type ReportsCapabilityState = 'ready' | 'mock_active' | 'misconfigured_base_url';
+
+export interface ReportsTransportDiagnostic {
+  readonly mode: ReportsTransportMode;
+  readonly reason: ReportsTransportReason;
+  readonly isReleaseBuild: boolean;
+  readonly apiBaseUrlConfigured: boolean;
+  readonly mockFallbackPermitted: boolean;
+  readonly capabilityState: ReportsCapabilityState;
+  readonly diagnosticNotice: string | null;
+}
+
 let transportModeOverride: ReportsTransportMode | null = null;
 
 export function setReportsTransportMode(mode: ReportsTransportMode | null): void {
   transportModeOverride = mode;
 }
 
-export function getReportsTransportMode(): ReportsTransportMode {
+function resolveTransportWithReason(): {
+  readonly mode: ReportsTransportMode;
+  readonly reason: ReportsTransportReason;
+  readonly isReleaseBuild: boolean;
+} {
+  const isDev = typeof __DEV__ === 'boolean' && __DEV__;
+  const isTest = process.env.NODE_ENV === 'test';
+  const isReleaseBuild = !isDev && !isTest;
+
   if (transportModeOverride !== null) {
-    return transportModeOverride;
+    return { mode: transportModeOverride, reason: 'override', isReleaseBuild };
   }
   const envFlag = process.env.EXPO_PUBLIC_REPORTS_MOCK;
   if (envFlag === '0') {
-    return 'live';
+    return { mode: 'live', reason: 'env_live_forced', isReleaseBuild };
   }
   if (envFlag === '1') {
-    return 'mock';
+    return { mode: 'mock', reason: 'env_mock_enabled', isReleaseBuild };
   }
-  if (process.env.NODE_ENV === 'test') {
-    return 'live';
+  if (isTest) {
+    return { mode: 'live', reason: 'test_default_live', isReleaseBuild };
   }
-  const isDev = typeof __DEV__ === 'boolean' && __DEV__;
   if (isDev) {
-    return 'mock';
+    return { mode: 'mock', reason: 'dev_default_mock', isReleaseBuild };
   }
-  return 'live';
+  return { mode: 'live', reason: 'release_default_live', isReleaseBuild };
+}
+
+export function getReportsTransportMode(): ReportsTransportMode {
+  return resolveTransportWithReason().mode;
+}
+
+export function getReportsTransportDiagnostic(): ReportsTransportDiagnostic {
+  const { mode, reason, isReleaseBuild } = resolveTransportWithReason();
+  let apiBaseUrlConfigured = false;
+  try {
+    resolveApiBaseUrl();
+    apiBaseUrlConfigured = true;
+  } catch {
+    apiBaseUrlConfigured = false;
+  }
+
+  const mockFallbackPermitted = mode === 'mock';
+  let capabilityState: ReportsCapabilityState = 'ready';
+  let diagnosticNotice: string | null = null;
+
+  if (mode === 'mock') {
+    capabilityState = 'mock_active';
+    diagnosticNotice = 'Reports are running on local mock transport.';
+  } else if (!apiBaseUrlConfigured) {
+    capabilityState = 'misconfigured_base_url';
+    diagnosticNotice =
+      'Live reports API base URL is missing or invalid; mock fallback is disabled.';
+  }
+
+  return {
+    mode,
+    reason,
+    isReleaseBuild,
+    apiBaseUrlConfigured,
+    mockFallbackPermitted,
+    capabilityState,
+    diagnosticNotice,
+  };
+}
+
+function resolveSignal(option?: ReportsRequestSignalOption): AbortSignal | undefined {
+  if (!option) {
+    return undefined;
+  }
+  if ('aborted' in option) {
+    return option;
+  }
+  return option.signal;
+}
+
+function throwIfAborted(signal: AbortSignal | undefined, operation: string): void {
+  if (signal?.aborted) {
+    const requestId = createRequestId();
+    clientLogger.warn('reports.request_aborted', {
+      requestId,
+      code: 'REQUEST_ABORTED',
+      status: 0,
+      operation,
+    });
+    throw new ApiClientError({
+      status: 0,
+      code: 'REQUEST_ABORTED',
+      requestId,
+      retryable: false,
+      isNetworkError: false,
+      message: 'Request was cancelled',
+    });
+  }
+}
+
+function logLiveFailure(err: ApiClientError, operation: string): void {
+  if (err.code === 'REQUEST_ABORTED') {
+    return;
+  }
+  const diagnostic = getReportsTransportDiagnostic();
+  const isEndpointUnavailable =
+    err.status === 404 || err.status === 503 || err.isNetworkError || err.isConfigError;
+
+  clientLogger.warn(
+    isEndpointUnavailable ? 'reports.live_endpoint_unavailable' : 'reports.live_request_failed',
+    {
+      requestId: err.requestId,
+      code: err.code,
+      status: err.status,
+      operation,
+      details: {
+        mode: diagnostic.mode,
+        isReleaseBuild: diagnostic.isReleaseBuild,
+        capabilityState: diagnostic.capabilityState,
+        mockFallbackAttempted: false,
+      },
+    },
+  );
 }
 
 function parsePermissionEpoch(headers: Headers): number | null {
@@ -136,15 +264,25 @@ async function ensureFreshAccessIfNearExpiry(initiatingSid: string | null): Prom
   }
 }
 
-async function performLiveGet<T>(path: string, label: string): Promise<ReportsApiResult<T>> {
+async function performLiveGet<T>(
+  path: string,
+  label: string,
+  signal?: AbortSignal,
+): Promise<ReportsApiResult<T>> {
+  const operation = `GET ${path}`;
+  throwIfAborted(signal, operation);
+
   const initiatingSid = sessionManager.getSession()?.sid ?? null;
   await ensureFreshAccessIfNearExpiry(initiatingSid);
+  throwIfAborted(signal, operation);
 
   let response: Response;
   try {
-    response = await contextManager.contextAwareFetch(path, { method: 'GET' });
+    response = await contextManager.contextAwareFetch(path, { method: 'GET', signal });
   } catch (err) {
-    throw toApiClientError(err);
+    const apiErr = toApiClientError(err);
+    logLiveFailure(apiErr, operation);
+    throw apiErr;
   }
 
   if (response.status === 401) {
@@ -152,7 +290,13 @@ async function performLiveGet<T>(path: string, label: string): Promise<ReportsAp
   }
 
   if (!response.ok) {
-    throw await parseProblemResponse(response, requestIdFromResponse(response));
+    const problem = await parseProblemResponse(
+      response,
+      requestIdFromResponse(response),
+      operation,
+    );
+    logLiveFailure(problem, operation);
+    throw problem;
   }
 
   const data = await parseJsonOrThrow<T>(response, label);
@@ -166,9 +310,14 @@ async function performLiveAuthorized(
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<{ readonly response: Response; readonly requestId: string }> {
+  const operation = `${method} ${path}`;
+  throwIfAborted(signal, operation);
+
   const initiatingSid = sessionManager.getSession()?.sid ?? null;
   await ensureFreshAccessIfNearExpiry(initiatingSid);
+  throwIfAborted(signal, operation);
 
   const session = sessionManager.getSession();
   if (!session || !session.access || (initiatingSid !== null && session.sid !== initiatingSid)) {
@@ -192,53 +341,80 @@ async function performLiveAuthorized(
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(body),
+          signal,
         }
-      : { method };
+      : { method, signal };
 
-  let { response, requestId } = await apiClient.rawAuthorizedRequest(path, usedAccess, requestInit);
+  let response: Response;
+  let requestId: string;
+  try {
+    const first = await apiClient.rawAuthorizedRequest(path, usedAccess, requestInit);
+    response = first.response;
+    requestId = first.requestId;
+  } catch (err) {
+    const apiErr = toApiClientError(err);
+    logLiveFailure(apiErr, operation);
+    throw apiErr;
+  }
 
   if (response.status === 401) {
-    const problem = await parseProblemResponse(response, requestId);
+    const problem = await parseProblemResponse(response, requestId, operation);
     if (RECOVERABLE_401_CODES.has(problem.code)) {
       let freshAccess: string;
       try {
         freshAccess = await sessionManager.refreshOnce(usedAccess);
       } catch (err) {
         await terminateSessionAndContext(initiatingSid);
-        throw toApiClientError(err);
+        const apiErr = toApiClientError(err);
+        logLiveFailure(apiErr, operation);
+        throw apiErr;
       }
 
       if ((sessionManager.getSession()?.sid ?? null) !== initiatingSid) {
         throw problem;
       }
 
-      const retried = await apiClient.rawAuthorizedRequest(path, freshAccess, requestInit);
-      response = retried.response;
-      requestId = retried.requestId;
+      throwIfAborted(signal, operation);
+
+      try {
+        const retried = await apiClient.rawAuthorizedRequest(path, freshAccess, requestInit);
+        response = retried.response;
+        requestId = retried.requestId;
+      } catch (err) {
+        const apiErr = toApiClientError(err);
+        logLiveFailure(apiErr, operation);
+        throw apiErr;
+      }
 
       if (response.status === 401) {
         await terminateSessionAndContext(initiatingSid);
-        throw await parseProblemResponse(response, requestId);
+        const retryProblem = await parseProblemResponse(response, requestId, operation);
+        logLiveFailure(retryProblem, operation);
+        throw retryProblem;
       }
     } else {
       await terminateSessionAndContext(initiatingSid);
+      logLiveFailure(problem, operation);
       throw problem;
     }
   }
 
   if (response.status === 403) {
-    const problem = await parseProblemResponse(response, requestId);
+    const problem = await parseProblemResponse(response, requestId, operation);
     if (
       CONTEXT_403_CODES.has(problem.code) &&
       (initiatingSid === null || (sessionManager.getSession()?.sid ?? null) === initiatingSid)
     ) {
       void contextManager.recoverFromContextProblem(problem.code);
     }
+    logLiveFailure(problem, operation);
     throw problem;
   }
 
   if (!response.ok) {
-    throw await parseProblemResponse(response, requestId);
+    const problem = await parseProblemResponse(response, requestId, operation);
+    logLiveFailure(problem, operation);
+    throw problem;
   }
 
   return { response, requestId };
@@ -249,8 +425,9 @@ async function performLiveJsonRequest<T>(
   path: string,
   body: unknown,
   label: string,
+  signal?: AbortSignal,
 ): Promise<ReportsApiResult<T>> {
-  const { response, requestId } = await performLiveAuthorized(method, path, body);
+  const { response, requestId } = await performLiveAuthorized(method, path, body, signal);
   const data = await parseJsonOrThrow<T>(response, label, requestId);
   return {
     data,
@@ -261,8 +438,9 @@ async function performLiveJsonRequest<T>(
 async function performLiveNoContent(
   method: 'PUT' | 'DELETE' | 'POST',
   path: string,
+  signal?: AbortSignal,
 ): Promise<ReportsApiResult<void>> {
-  const { response } = await performLiveAuthorized(method, path);
+  const { response } = await performLiveAuthorized(method, path, undefined, signal);
   return {
     data: undefined,
     permissionEpoch: parsePermissionEpoch(response.headers),
@@ -270,144 +448,199 @@ async function performLiveNoContent(
 }
 
 export const reportsApi = {
-  async getCatalogue(): Promise<ReportsApiResult<ReportCatalogueResponse>> {
+  async getCatalogue(
+    options?: ReportsRequestSignalOption,
+  ): Promise<ReportsApiResult<ReportCatalogueResponse>> {
+    const signal = resolveSignal(options);
+    throwIfAborted(signal, 'GET /api/v1/reports');
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.getCatalogue();
     }
-    return performLiveGet<ReportCatalogueResponse>('/api/v1/reports', 'report catalogue');
+    return performLiveGet<ReportCatalogueResponse>('/api/v1/reports', 'report catalogue', signal);
   },
 
-  async starFavourite(reportId: string): Promise<ReportsApiResult<void>> {
+  async starFavourite(
+    reportId: string,
+    options?: ReportsRequestSignalOption,
+  ): Promise<ReportsApiResult<void>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`;
+    throwIfAborted(signal, `PUT ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.starFavourite(reportId);
     }
-    return performLiveNoContent('PUT', `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`);
+    return performLiveNoContent('PUT', path, signal);
   },
 
-  async unstarFavourite(reportId: string): Promise<ReportsApiResult<void>> {
+  async unstarFavourite(
+    reportId: string,
+    options?: ReportsRequestSignalOption,
+  ): Promise<ReportsApiResult<void>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`;
+    throwIfAborted(signal, `DELETE ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.unstarFavourite(reportId);
     }
-    return performLiveNoContent(
-      'DELETE',
-      `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`,
-    );
+    return performLiveNoContent('DELETE', path, signal);
   },
 
-  async recordOpened(reportId: string): Promise<ReportsApiResult<void>> {
+  async recordOpened(
+    reportId: string,
+    options?: ReportsRequestSignalOption,
+  ): Promise<ReportsApiResult<void>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/opened`;
+    throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.recordOpened(reportId);
     }
-    return performLiveNoContent('POST', `/api/v1/reports/${encodeURIComponent(reportId)}/opened`);
+    return performLiveNoContent('POST', path, signal);
   },
 
-  async getManifest(reportId: string): Promise<ReportsApiResult<ReportManifest>> {
+  async getManifest(
+    reportId: string,
+    options?: ReportsRequestSignalOption,
+  ): Promise<ReportsApiResult<ReportManifest>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/manifest`;
+    throwIfAborted(signal, `GET ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.getManifest(reportId);
     }
-    return performLiveGet<ReportManifest>(
-      `/api/v1/reports/${encodeURIComponent(reportId)}/manifest`,
-      'report manifest',
-    );
+    return performLiveGet<ReportManifest>(path, 'report manifest', signal);
   },
 
   async getOptions(
     reportId: string,
     body: ReportOptionsRequest,
+    options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportOptionsResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/options`;
+    throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.getOptions(reportId, body);
     }
     return performLiveJsonRequest<ReportOptionsResponse>(
       'POST',
-      `/api/v1/reports/${encodeURIComponent(reportId)}/options`,
+      path,
       body,
       'report options',
+      signal,
     );
   },
 
   async search(
     reportId: string,
     body: ReportSearchRequest,
+    options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportSearchResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/search`;
+    throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.search(reportId, body);
     }
     return performLiveJsonRequest<ReportSearchResponse>(
       'POST',
-      `/api/v1/reports/${encodeURIComponent(reportId)}/search`,
+      path,
       body,
       'report search',
+      signal,
     );
   },
 
   async page(
     snapshotId: string,
     body: SnapshotPageRequest,
+    options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<SnapshotPageResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/page`;
+    throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.page(snapshotId, body);
     }
     return performLiveJsonRequest<SnapshotPageResponse>(
       'POST',
-      `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/page`,
+      path,
       body,
       'snapshot page',
+      signal,
     );
   },
 
   async group(
     snapshotId: string,
     body: SnapshotGroupRequest,
+    options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<SnapshotGroupResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/group`;
+    throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.group(snapshotId, body);
     }
     return performLiveJsonRequest<SnapshotGroupResponse>(
       'POST',
-      `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/group`,
+      path,
       body,
       'snapshot group',
+      signal,
     );
   },
 
   async drill(
     snapshotId: string,
     body: SnapshotDrillRequest,
+    options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<SnapshotDrillResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/drill`;
+    throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.drill(snapshotId, body);
     }
     return performLiveJsonRequest<SnapshotDrillResponse>(
       'POST',
-      `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/drill`,
+      path,
       body,
       'snapshot drill',
+      signal,
     );
   },
 
-  async getPreferences(reportId: string): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
+  async getPreferences(
+    reportId: string,
+    options?: ReportsRequestSignalOption,
+  ): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`;
+    throwIfAborted(signal, `GET ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.getPreferences(reportId);
     }
-    return performLiveGet<ReportGridPreferencesResponse>(
-      `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`,
-      'report preferences',
-    );
+    return performLiveGet<ReportGridPreferencesResponse>(path, 'report preferences', signal);
   },
 
   async patchPreferences(
     reportId: string,
     body: ReportGridPreferencesPatchRequest,
+    options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
+    const signal = resolveSignal(options);
+    const path = `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`;
+    throwIfAborted(signal, `PATCH ${path}`);
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.patchPreferences(reportId, body);
     }
     return performLiveJsonRequest<ReportGridPreferencesResponse>(
       'PATCH',
-      `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`,
+      path,
       body,
       'report preferences',
+      signal,
     );
   },
 };
