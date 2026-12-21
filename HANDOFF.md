@@ -1,5 +1,63 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CHECKPOINT 21 Dec 2026, afternoon IST (Claude Opus 5.5, build session): READ THIS FIRST
+Git and GitHub win over this text. Sathvik's standing order of 21 Dec: build everything that needs no real ERP data or Desktop ERP developer input, to production-quality code, until Mama sends data. Use synthetic data behind the canonical DTO adapters, so the real data later is a mapping change (T12), not a rewrite.
+
+**Waiting for Sathvik next: the shared-AI PRDs.** These are zip files that cover AI features common to mobile, web ERP, desktop ERP and the standalone website.
+- He will put them on disk and give the path.
+- Read them in place (`unzip -l`, then `unzip -p`). Do not copy them into the repo; the repo is public. If they contain client data, keep them in `~/Documents/erp-handoff-private/`.
+- Do NOT start T20, T21 or T22 until the PRDs are read and reconciled with `docs/AI-HARNESS.md`, `docs/BILLING.md`, `docs/mobile-discovery/MOBILE_AI_FEATURES_REQUIREMENTS.md` and DECISIONS.
+- Report the conflicts to Sathvik before writing any brief.
+
+**Done this session.** Every item is a draft PR; merging needs Sathvik. All evidence is local development evidence only.
+
+| PR | Branch (worktree) | What | Evidence |
+|---|---|---|---|
+| #74 | `feat/T14-alerts-version` (`scratchpad/m4`) | T14 slice 2: sync alerts and connector version check (426) | ai-sync 280 passed, connector 52 passed, 23/23 mutations; **CI green** |
+| #76 | `chore/M3-report-contract` (`scratchpad/handoff-t061`) | OpenAPI report contract synced to the T07–T11 API (new routes, 9 problem codes, UTC `Z` timestamps) | core 528 passed; 9/9 mutations. CI caught a strict-mypy error in a test helper; fixed in `0fbed77` |
+| #77 | `feat/T19-credit-ledger` (`scratchpad/t19`) | T19 slice 1: append-only credit ledger, reserve/commit/release, expiry sweep, `GET /api/v1/billing/wallet`; `BillingWallet` contract now whole credits | core 372 passed; 23/23 mutations (3 tests added after the first run missed 3) |
+
+CI status for the table above:
+- #76: 17 checks pass, 1 pending.
+- #77: 17 pass. "Compose foundation" failed once: the ai-sync worker was not healthy within 60 s. T19 does not touch ai-sync, so this looks like a flake. A re-run of the failed job was requested. **Check that it is green.**
+
+**Milestones** (checked against TASKS.md, EXECUTION-BOARD.md and `gh pr list`):
+- M0, M1 and M2 are merged. M2 sign-off items are still open: the phone re-run, iOS and Mama's walkthrough.
+- **M3 (T07–T11) and M4 (T13, T14) are built but none of it is merged.** There are 20 open PRs, and Sathvik's review is the critical path.
+- T12 waits for the real ERP mapping (Jay and Mama).
+- M5 to M8 are not started.
+
+**Board.** It is in claude-mem work state, list `no-real-data-board`.
+- Claude's backlog, after the PRDs:
+  - T20 mock AI adapter: 3 h;
+  - T21 Speak to ERP: about 4 h;
+  - T22 AI BI assistant: about 4 h;
+  - T25 local 10 lakh / 1 crore load test: about 3 h;
+  - T32 monitoring, alerts and redaction: about 3 h.
+- T25 and T32 do not depend on the PRDs, so they can go first.
+- **Blocked on business answers, not on data:**
+  - T15 Excel/PDF: export permission, default columns, direct download vs a queued job (which would need an R2 purchase), and paper and printers (O06);
+  - T18 BI: chart types;
+  - T19 slice 2: credits per rupee and plan prices.
+  - The Hinglish questions for Mama were given in chat on 21 Dec. Ask again if there are no answers.
+
+**Open points for Sathvik:**
+- `docs/API-SCHEMA-CONTRACT.md` line 8 still says "opaque cursor", but the build uses a snapshot id plus page numbers (see the T09 brief).
+- In #77: confirm the wallet shows whole credits, with the money view coming in slice 2, and confirm the 15-minute hold expiry.
+
+**Test runners and secrets** (scratchpad, zsh only):
+- `t19test.sh` and `t19run.sh` (core in t19), `coretest.sh` and `corerun.sh` (core in handoff-t061), `synctest.sh` (ai-sync in m4);
+- mutation scripts: `mut_t19.py`, `mut_contract.py`, `mut_t14b.py`.
+- The secret files `t13a.url`, `mssql.url` and `mssql.pw` must never be printed or committed.
+
+**Not updated:** PROGRESS.md, TASKS.md and DECISIONS.md (builder rule). This checkpoint sits on the unmerged docs branch `docs/mobile-discovery-and-handoff` (#75).
+
+**Exact next action:**
+1. Run `/resume-development`, then `git fetch`.
+2. Confirm the #77 Compose re-run and #76 are green. If the Compose job fails again, read the worker health log before blaming a flake.
+3. Ask Sathvik for the PRD zip path, read the PRDs and report the conflicts.
+4. If the PRDs are not ready, start T25 or T32 and give the time estimate first (DECISIONS #51).
+
 ## CHECKPOINT 20 Dec 2026, evening IST (Claude Opus 5.5, docs-only discovery session): READ THIS FIRST
 Git and GitHub win over this text. This session wrote documents only: no code, no branch, no commit, no push, no CI.
 - **Git state at session end:** Sathvik approved committing. `docs/mobile-discovery/` (21 files), `docs/briefs/FOUR-PRODUCT-ECOSYSTEM-AUDIT.md` and this checkpoint are on branch `docs/mobile-discovery-and-handoff`, cut from `origin/main` `3c0c64f`, and a docs PR is open. **Merging it needs Sathvik.** Local `main` is still at `1b43199`, 1 behind origin. `scripts/check_repo.py` passed all 5 checks locally. The `(tabs)` source links became code paths because the link checker cannot parse parentheses.
