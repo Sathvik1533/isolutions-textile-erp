@@ -680,7 +680,7 @@
     "/api/v1/billing/wallet": {
       "get": {
         "operationId": "getBillingWallet",
-        "summary": "Read tenant credit wallet balance and reservation ledger summary (TEMP)",
+        "summary": "Read the tenant's AI credit balance: credits, held and available (TEMP)",
         "responses": {
           "200": {
             "description": "Tenant wallet summary",
@@ -694,7 +694,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/ProblemError" },
-          "403": { "$ref": "#/components/responses/ProblemError" }
+          "503": { "$ref": "#/components/responses/ProblemError" }
         }
       }
     },
@@ -1533,15 +1533,13 @@
       "BillingWallet": {
         "type": "object",
         "x-temp-schema": true,
-        "description": "TEMP tenant credit wallet DTO with decimal-string balances.",
-        "required": ["tenant_id", "available_amount", "reserved_amount", "currency", "version", "updated_at"],
+        "description": "TEMP tenant AI credit wallet (T19): whole credits, not money. available = credits - reserved.",
+        "required": ["credits", "reserved", "available"],
+        "additionalProperties": false,
         "properties": {
-          "tenant_id": { "$ref": "#/components/schemas/OpaqueId" },
-          "available_amount": { "$ref": "#/components/schemas/DecimalString" },
-          "reserved_amount": { "$ref": "#/components/schemas/DecimalString" },
-          "currency": { "type": "string", "enum": ["INR"] },
-          "version": { "type": "integer", "minimum": 1 },
-          "updated_at": { "$ref": "#/components/schemas/UtcTimestamp" }
+          "credits": { "type": "integer", "description": "Sum of the append-only credit ledger." },
+          "reserved": { "type": "integer", "minimum": 0, "description": "Credits held by running AI tasks." },
+          "available": { "type": "integer", "description": "Credits a new AI task may reserve." }
         }
       },
       "BillingWebhookEvent": {

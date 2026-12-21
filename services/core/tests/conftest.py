@@ -35,6 +35,8 @@ def problem(response: Any, status: int, code: str) -> dict[str, Any]:
 
 TENANT_SITES = ("site-a", "site-b")
 ORGCTX_TABLES = (
+    "billing_reservation",
+    "billing_creditentry",
     "orgctx_contextselection",
     "orgctx_contextgrant",
     "orgctx_financialyear",

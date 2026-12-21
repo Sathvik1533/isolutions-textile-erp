@@ -18,7 +18,7 @@ DATABASE_ROUTERS = ["core.tenancy.TenantRouter"]
 TENANT_ROUTING = _cfg.tenant_routing
 
 # Minimal on purpose: no admin, sessions or django.contrib.auth apps (less attack surface).
-INSTALLED_APPS = ["rest_framework", "core.identity", "core.orgctx"]
+INSTALLED_APPS = ["rest_framework", "core.identity", "core.orgctx", "core.billing"]
 MIDDLEWARE = [
     "core.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
