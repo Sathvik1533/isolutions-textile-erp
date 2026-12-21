@@ -343,7 +343,7 @@ def test_seed_generator_is_kept_out_of_the_production_image():
 
 def _broken_snapshot(path: tuple[Any, ...], value: Any) -> dict[str, Any]:
     _, fixtures = _load_repo_contracts()
-    snapshot = copy.deepcopy(fixtures["snapshot_response"])
+    snapshot: dict[str, Any] = copy.deepcopy(fixtures["snapshot_response"])
     node = snapshot
     for key in path[:-1]:
         node = node[key]
