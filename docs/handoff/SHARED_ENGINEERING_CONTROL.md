@@ -2,7 +2,7 @@
 
 - **Workflow Status (Claude-Owned Final Verdict, 21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `CORRECTION REQUIRED` (CR-01) · Gate 2 Repair `REVIEWED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
 - **Takeover (owner instruction, 21 Dec 2026):** Claude is now the Mobile execution owner and the sole Git writer for this workstream. Antigravity is paused.
-- **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The docs previously called it "private". Pushing is paused until the owner confirms (CR-03).
+- **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The owner approved public pushes to this branch on 21 Dec 2026. Every push is preceded by a diff scan for paths and secrets.
 
 ---
 
@@ -123,8 +123,9 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | ID | Severity | Summary | Status |
 |---|---|---|---|
 | CR-01 | HIGH | M2 network monitor, backoff and cache are not called by any app code; `OfflineBanner` cannot appear in production | `ASSIGNED: Claude` |
-| CR-02 | MEDIUM | Cold-cache Jest run fails (head: 25 tests, base: 7); the "477/477" evidence is warm-cache only | `ASSIGNED: Claude` |
-| CR-03 | MEDIUM | Repository is PUBLIC; 71 doc lines exposed local paths; "private remote" was wrong | `FIXED` (scrub) / push `BLOCKED: owner` |
+| CR-02 | MEDIUM | Cold-cache Jest run fails (head: 25 tests, base: 7); the "477/477" evidence is warm-cache only | `FIXED` `1fdddf3` (3 cold runs 478/478 on Node 24) |
+| CR-03 | MEDIUM | Repository is PUBLIC; 71 doc lines exposed local paths; "private remote" was wrong | `FIXED` in Mobile scope (`8b060a1`, `e0aeca3`); public pushes owner-approved 21 Dec; paths on `main` outside scope remain |
+| CR-07 | MEDIUM | Evidence ran on Node 25 (Antigravity) and 20 (shell default); project and CI require Node 24; nothing enforces it | `ASSIGNED: Claude` |
 | CR-04 | MEDIUM | `PrivacyMask` is a JS overlay; no `FLAG_SECURE` or native snapshot cover | `BLOCKED: pin approval` |
 | CR-05 | LOW | Diagnostics ring buffer not cleared on logout | `FIXED` `89891db` (478/478 warm; awaits independent verification) |
 | CR-06 | INFO | No production API host in `eas.json` (fails closed); unused env key | `BLOCKED: host decision` |
@@ -220,7 +221,7 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
   1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit the audit-disclosure pack & synchronized `docs/handoff/*.md` files on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
   2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, `resilientFetch` + `sessionScopedCache` + `AbortController` report search wiring, `BUG-T09-2` stale snapshot fix) or resolve any findings raised by Claude.
 - **Claude (execution owner from 21 Dec takeover):**
-  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Done after review: CR-05 (`89891db`). Next in order: CR-02, CR-01 (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
+  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Done after review: CR-05 (`89891db`), CR-02 (`1fdddf3`), CR-03 Mobile scope (`e0aeca3`); pushed `f5b50cd` (owner-approved public push). Next in order: CR-07, CR-01 (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
   1. (Done) Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
   2. Use [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) to independently review `558235d`, `3020b3c`, `0a5527b`, `6d2f38b`, `38ff5252`, and this audit-handoff commit (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8, `./CLAUDE_INDEPENDENT_REVIEW.md`, and `./CLAUDE_REVIEW_FINDINGS.md`.
 
