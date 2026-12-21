@@ -251,8 +251,8 @@ Status words follow the workflow states. "Who" is the implementer; every task is
 |---|---|---|---|---|---|
 | 1 | **MOB-A1** 320 dp / 200% text guard tests (packet: protocol §9) | A | Local model, then Claude review | `PLANNED` | Local model setup (SSD, Ollama, OpenCode) |
 | 2 | **MOB-A2** report screen states: loading, empty, error, offline, stale each reachable and tested | A | Local model | `PLANNED` | none |
-| 3 | **MOB-A3** F09 share view model (pure function; no network, no send) | A | Claude writes the packet; local model implements | `PLANNED` | none |
-| 4 | **MOB-B1** in-app feedback form plus typed client behind a flag; no ERP data | B | Local model | `PLANNED` | Backend endpoint is a separate task (GD-05) |
+| 3 | **MOB-A3** F09 share options view model (pure function; WhatsApp and email only; no network, no send) | A | Local model (packet: [TASK_PACKETS_4_DAY_RUN.md](./TASK_PACKETS_4_DAY_RUN.md)) | `PLANNED` | none |
+| 4 | **MOB-B1** feedback message validation (pure function; the form and sending come later) | B | Local model (same packet file) | `PLANNED` | Endpoint and 1000-character limit need owner approval (GD-05) |
 | 5 | M4 AI task screens (GP-04 to GP-06) | C | Claude (money and wallet are Claude-only) | `BLOCKED` | Owner decision 8 |
 | 6 | M3 T15 exports, T18 charts | C | Claude | `BLOCKED` | Pins, R2, chart definitions |
 | 7 | M5 sessions screen | C | Claude | `BLOCKED` | Backend sessions endpoint |

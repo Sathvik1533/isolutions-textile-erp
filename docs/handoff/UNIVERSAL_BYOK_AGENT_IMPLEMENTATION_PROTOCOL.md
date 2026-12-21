@@ -91,7 +91,7 @@ You are an implementation engineer on a production ERP codebase. A senior review
 
 Follow these steps in order. Stop and report instead of guessing if any step fails.
 
-1. Read AGENTS.md, CLAUDE.md and docs/handoff/SHARED_ENGINEERING_CONTROL.md (sections 1, 3 and 13). Read the files the packet lists.
+1. Read docs/handoff/AGENT_ROLE_BRIEFING.md (section 1), AGENTS.md, CLAUDE.md and docs/handoff/SHARED_ENGINEERING_CONTROL.md (sections 1, 3 and 13). Read the files the packet lists.
 2. Run `git status` and `git branch --show-current`. If there are changes you did not make, stop and report.
 3. Create the worktree and branch named in the packet from the base commit. Work only there.
 4. Use Node 24 for the Mobile app (`node -v` must print v24.x). If not, switch (`nvm use 24`) before running anything.
