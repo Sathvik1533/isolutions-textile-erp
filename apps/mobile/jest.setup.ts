@@ -174,3 +174,27 @@ jest.mock('lucide-react-native', () => {
     Info: createIcon('Info'),
   };
 });
+
+// CR-02: react-native exposes components through lazy getters, so the first test that renders
+// them pays the one-time (cold-cache) transform inside its 5 s budget. Touch them here instead.
+{
+  const rn = require('react-native') as Record<string, unknown>;
+  for (const name of [
+    'AccessibilityInfo',
+    'ActivityIndicator',
+    'AppState',
+    'BackHandler',
+    'FlatList',
+    'Platform',
+    'Pressable',
+    'ScrollView',
+    'SectionList',
+    'StyleSheet',
+    'Text',
+    'TextInput',
+    'View',
+    'useColorScheme',
+  ]) {
+    void rn[name];
+  }
+}
