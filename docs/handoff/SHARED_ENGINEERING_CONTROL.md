@@ -265,9 +265,12 @@ Draft PR **#78** (CI only, never to be merged without the owner) exists for this
 | 13 | Fix CI dependency audit (CR-09) | Claude | `BLOCKED` | D10 |
 | 14 | Device test runs (Android phone first) | Owner or tester, Claude reviews evidence | `PLANNED` | 23 Dec: SSD, phone; procedure in [MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md](./MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md) |
 | 15 | Independent verification of Claude's own `FIXED` items (CR-01, 02, 05, 07, 08, search cancel, credit balance) | A second reviewer | `REVIEW PENDING` | A second reviewer |
+| 16 | **BE-1** device sessions in the auth service (security-sensitive; packet in the packets file) | Agent, then Claude security review | `BLOCKED` | D7 |
+| 17 | **BE-2, BE-3, INT-1** credits fields, exports endpoints, live integration smoke | Agents; Claude writes the packets | `BLOCKED` | D7, PR #77, D2, D5, D4 |
+| 18 | NFR hardening and UI/UX polish session ([MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md](./MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md), [UI_UX_POLISH_SESSION_PLAN.md](./UI_UX_POLISH_SESSION_PLAN.md)) | Claude | `PLANNED` | Agent work reviewed first; Figma authorized; devices connected |
 
 - **Claude (primary, Git writer):** reviews every task, keeps the ledgers current, does the Claude-only rows.
-- **Local and free-tier models:** rows 1 to 7 only, one at a time on this Mac (8 GiB RAM).
+- **Local and free-tier models:** rows 1 to 7, then the backend rows (16, 17) once unblocked, going all in on each, one at a time on this Mac (8 GiB RAM). Owner decision, 22 Dec: backend work Mobile needs (`services/auth`, `services/core`) is in scope through named packets; Claude reviews everything and closes remaining gaps.
 - **Antigravity (paused):** nothing until the owner resumes it.
 
 ---

@@ -38,6 +38,7 @@
 | C6 | AI tasks (ASK, EXPLAIN, CAPTURE) | `NOT MET` (blocked: owner decision 8) |
 | C7 | Device sessions list and revoke | `NOT MET` (no backend endpoint) |
 | C8 | F09 share by WhatsApp or email with approval | `NOT MET` (MOB-A3 builds only the option logic) |
+| C9 | UX polish session and NFR hardening queue ([MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md](./MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md)) | `NOT STARTED` (after agent work is reviewed) |
 
 ## D. Platform and quality evidence (needs real devices and CI)
 

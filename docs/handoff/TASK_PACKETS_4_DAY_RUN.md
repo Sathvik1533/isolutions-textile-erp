@@ -115,3 +115,33 @@ All paths are under `apps/mobile/`, plus each task's `docs/handoff/evidence/<ID>
 11. TESTS: empty list, one option, both options, onSelect called with the right value, labels present. Await render and fireEvent (this testing-library version is async).
 10. ACCEPTANCE: tests pass; a hard-coded colour or a missing label makes the existing safety tests or yours fail.
 ```
+
+---
+
+## Backend packets (security-sensitive; only after the owner approves D7)
+
+Rules for every backend packet: it is **security-sensitive** (agent prompt M13), it follows M19 (contract-first, the service's own gates), and it must include negative authorization tests. It does not start until the owner has approved the matching contract in [MOBILE_BACKEND_CONTRACT_PROPOSALS.md](./MOBILE_BACKEND_CONTRACT_PROPOSALS.md) (decision D7). Backend lanes use their own worktree and never touch `apps/mobile/`.
+
+| ID | Backend task | Service | Starts when | Packet |
+|---|---|---|---|---|
+| BE-1 | Device sessions: list my sessions, revoke one | `services/auth` | D7 approved | Below |
+| BE-2 | `402 AI_CREDITS_INSUFFICIENT`, task `result` field, `smart_entry` kind | `services/core` | D7 approved **and** PR #77 merged | Claude writes it after the merge |
+| BE-3 | Export list and download endpoints | `services/core` | D7, D2 (packages) and D5 (R2) approved | Claude writes it after approval |
+| INT-1 | Live integration smoke: Mobile against the local stack in `infra/compose.yaml` | tests and scripts only | Reports stack merged (D4) | Claude writes it after the merge |
+
+### BE-1: device sessions in the auth service
+
+```text
+1. TASK: BE-1 — List my sessions and revoke one (auth service). SECURITY-SENSITIVE.
+2. OBJECTIVE: A signed-in user can see their own devices and sign one out, without exposing any other user's data. The auth service owns sessions; it is the only place this can live.
+3. REFS: docs/handoff/MOBILE_BACKEND_CONTRACT_PROPOSALS.md section 5 (the approved contract once D7 is approved), services/auth/authsvc/app.py (logout routes around lines 326-337), services/auth/authsvc/store.py (SessionStore: load_session, revoke_session, check_alive, logout), services/auth/authsvc/models.py (sessions table: sid, user_id, tenant_id, cep, device_label, created_at, last_activity_at, revoked_at, revoke_reason), services/auth/tests/test_sessions.py (copy its test setup).
+4. ALLOWED FILES: edit services/auth/authsvc/app.py and services/auth/authsvc/store.py; create services/auth/tests/test_sessions_api.py and docs/handoff/evidence/BE-1.md. No migration unless the existing columns cannot answer the contract; if one is needed, STOP and report.
+5. BASE: head of agent/antigravity-implementation given by Claude (the auth service on this branch).
+7. IMPLEMENT: GET /api/v1/auth/sessions and DELETE /api/v1/auth/sessions/{session_id} exactly as in the approved contract. First read app.py and the token code to see how the auth service verifies an access token for a caller. If the service has no existing way to authenticate its own access token for these routes, STOP and report; do not invent one. Rules: only the caller's own sessions (match on user_id and tenant_id from the verified token, never from the request); revoked sessions are not listed; is_current is computed server-side; an id that is not the caller's returns 404 (never 403, no existence leak); revoking the current session behaves like logout; revoking ends the refresh family and clears the cache entry using the existing store methods; no IP address or other user's data in any response; errors are problem+json with no stack traces; keep rate limiting as the other auth routes.
+8. EXCLUSIONS: no change to login, refresh, token signing or key handling; no new dependency; no change to other routes; no Mobile code; no contract file change.
+11. REQUIRED TESTS (all must fail before the code exists): lists only my sessions; another user's session id gives 404 on delete and never appears in the list; another tenant's session gives 404; revoked sessions are not listed; is_current true only for the caller's session; deleting a session makes its refresh token unusable and check_alive false; deleting the current session ends the caller's session; missing, expired or revoked access token gives 401; response bodies contain no ip or user_id of others; replaying the same delete twice is safe (second returns 404 or 204 per the contract, no error).
+12. COMMANDS (from services/auth): poetry run ruff check . && poetry run ruff format --check . && poetry run mypy authsvc && poetry run pytest -q -W error::DeprecationWarning && poetry run pip-audit --strict. Mark any you cannot run NOT RUN.
+13. GIT: commit locally on task/BE-1-auth-sessions; no push.
+14. EVIDENCE: docs/handoff/evidence/BE-1.md with exact outputs and the decisions you made.
+15. HANDOFF: stop and wait for Claude's security review.
+```
