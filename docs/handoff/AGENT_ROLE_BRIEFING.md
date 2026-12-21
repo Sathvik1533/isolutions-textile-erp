@@ -107,7 +107,7 @@ I DID NOT push, merge, add dependencies or edit files outside the list: yes/no
 === END REPORT ===
 
 4. After the block, add 5 plain-English lines for the owner: what you did, what passed, what failed, what you did not do, what you need from her.
-5. Then STOP. Do not start another task until the report is sent.
+5. The report must be sent BEFORE you start another task. After it, if you still have room in your context, start the next unblocked task in the registry; otherwise write the session handoff and STOP.
 If you are BLOCKED, send the same block with STATUS: BLOCKED and the question, right away. Silence is not an acceptable way to be blocked.
 
 STOP-AND-REPORT RULES
