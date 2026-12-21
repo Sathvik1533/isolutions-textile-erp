@@ -66,8 +66,8 @@ An agent given "take the next unblocked task" works in this order and skips anyt
 
 | Lane | Task | Files it may create (and nothing else) | Depends on |
 |---|---|---|---|
-| A | MOB-A2 report states | `__tests__/reportStates.test.tsx` | none |
-| B | MOB-A1 accessibility guard | `__tests__/a11yTextScale.test.tsx` | none |
+| A | MOB-A2 report states | `__tests__/reportStates.test.tsx` | **Done by Claude on 22 Dec (`d666628`); agents skip** |
+| B | MOB-A1 accessibility guard | `__tests__/a11yTextScale.test.tsx` | **Done by Claude on 22 Dec (`2d2011d`); agents skip** |
 | C | MOB-C1 export job view logic | `src/exports/exportJob.ts`, `__tests__/exportJob.test.ts` | none |
 | D | MOB-D1 AI prompt check | `src/ai/aiPrompt.ts`, `__tests__/aiPrompt.test.ts` | none |
 | E | MOB-A3 share options, then MOB-E1 share panel | `src/share/shareOptions.ts`, its test; later `src/components/SharePanel.tsx`, its test | E1 needs A3 merged first |

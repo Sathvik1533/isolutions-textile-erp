@@ -58,3 +58,8 @@ Not reviewed line by line: the full bodies of `resilientFetch.ts` (858 lines) an
 - **Passed in CI:** repo hygiene, workflow lint, dependency review, design-tokens tests, and for the Mobile app: lint, type check and **26/26 suites, 532/532 tests** (about 15 s on a clean runner). This is the first independent confirmation that the local results hold on a fresh machine.
 - **Failed in CI:** secret scan (CR-08, fixed in `4494c5e`) and the Mobile dependency audit (CR-09, awaiting owner decision D10).
 - **What this does and does not prove:** CI proves a clean-runner build and test pass. It does not prove device behaviour, live backend integration or production readiness.
+
+
+## 22 Dec 2026 addendum: independent review of PRs #70, #75, #59, #74, #77
+
+Full findings, dependency graph, conflict matrix, merge order, the #77 reservation-expiry analysis and the 9Router gating are in [PR_MERGE_PLAN.md](./PR_MERGE_PLAN.md). Summary: **#70 recommended** (Mobile only; 22 report types match the corrected contract field for field; 10 of 10 API paths exist in the backend; clean trial merges); **#59 recommended** (three rows, title correct, body omits #77, a gap at decision number 76); **#75 recommended** after a fast-forward push of local commit `2a85f46` (nothing is overwritten; audit hash intact); **#74 deferred** (backend sync only, five unmerged PRs below it); **#77 not yet** (conflicts with every reports PR in four `services/core` files, expiry policy needs work, decision D11). Corrections to my own earlier claims: the "#77 merges cleanly" note was wrong and was fixed; a scratch task branch I created was removed. Nothing was merged.

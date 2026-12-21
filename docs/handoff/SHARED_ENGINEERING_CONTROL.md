@@ -5,7 +5,7 @@
 - **Project-wide context (read first, in this order):** `HANDOFF.md` (top checkpoints), `AGENTS.md` (rules, including the 21 Dec shared-ecosystem and AI-credits mandate), `CLAUDE.md`, `docs/reconciliation/README.md` (owner decisions OD-01 to OD-20 and conflicts). **Scope exception, authorized by the owner on 22 Dec 2026:** copies of `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md` and `docs/reconciliation/` were added to this branch once so agents see the full context. They are copies of the owner's uncommitted PR #75 files (draft communications proposal left out; home paths replaced by placeholders). Normal Mobile scope (`apps/mobile/` and `docs/handoff/` only) applies again from now on; the owner's PR #75 versions stay authoritative.
 - **Multi-model transition (owner directive, 22 Dec 2026):** premium agents are at their limits. Local and free-tier models implement bounded tasks through any BYOK agent tool; Claude writes the task packets and reviews; Mama accepts. Rules: [MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md](./MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md) and [UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md](./UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md). Implementation agents commit locally and never push; the single Git writer below pushes after review.
 - **Current milestone:** M3 (reports completion) → M4. **Current task:** M3 report screen states (loading, empty, error, offline, stale), then M5 accessibility at 320 dp / 200% text. **Latest completed task:** M4 credit balance (`51960b6`). M4 AI task screens are blocked on owner decision 8 in the completion report.
-- **Open defects:** CR-04 (blocked: pin approval), CR-06 (blocked: API host). **Evidence:** Jest 26/26 suites, 532/532 tests, warm and `--no-cache`, Node 24.22.3; no CI run (OG-01).
+- **Open defects:** CR-04 (blocked: pin approval), CR-06 (blocked: API host), CR-09 (plist audit, D10), CR-10 (report data text capped at 130%, design decision). **Evidence:** Jest 28/28 suites, 561/561 tests, warm and `--no-cache`, Node 24.22.3 (22 Dec); CI on draft PR #78 partial (see readiness report). **PR review of #70, #75, #59, #74, #77 (22 Dec):** [PR_MERGE_PLAN.md](./PR_MERGE_PLAN.md); nothing merged.
 - **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The owner approved public pushes to this branch on 21 Dec 2026. Every push is preceded by a diff scan for paths and secrets.
 
 ---
@@ -131,6 +131,9 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | `51910cd` | CR-07: `engines` node `>=24 <25` | 502/502 warm and cold; `bun install --frozen-lockfile` unchanged | pushed |
 | `09f953c` | Docs: takeover record, completion and readiness reports | `check_repo` 5/5 | pushed |
 | `51960b6` | M4: shared AI credit balance on the AI tab (read-only) | 532/532 warm and cold; 2 mutations caught | pushed |
+| `e1a723e` to `cfbbac6` | Docs: role briefings, packets, reporting protocol, setup guide, scripts, PR plan | `check_repo` 5/5 | pushed |
+| `d666628` | MOB-A2 and CR-11: saved-copy warning on the Reports tab + 4 tests | 561/561 warm and cold; 2 mutations caught | pushed |
+| `2d2011d` | MOB-A1: accessibility guards (11 tests); finding CR-10 | 561/561 warm and cold; mutation fails 3 guards | pushed |
 
 CI note: `.github/workflows/typescript.yml` runs only on pull requests and on pushes to `main`. This branch has no PR, so **no CI has run on any of these commits** (OG-01).
 
@@ -252,8 +255,8 @@ Draft PR **#78** (CI only, never to be merged without the owner) exists for this
 
 | Order | Task (lane) | Who implements | State | Depends on |
 |---|---|---|---|---|
-| 1 | **MOB-A1** 320 dp / 200% text guard tests (B) | Local model | `PLANNED` | Local model setup |
-| 2 | **MOB-A2** report state tests (A) | Local model | `PLANNED` | none |
+| 1 | **MOB-A1** 320 dp / 200% text guard tests (B) | Claude (no local model was available) | `IMPLEMENTED`, review pending (`2d2011d`); finding CR-10 open | Independent verification |
+| 2 | **MOB-A2** report state tests and a saved-copy warning (A) | Claude | `IMPLEMENTED`, review pending (`d666628`); fixed CR-11 | Independent verification |
 | 3 | **MOB-A3** share options logic (E) | Local model | `PLANNED` | none |
 | 4 | **MOB-C1** export job status logic (C) | Local model | `PLANNED` | none |
 | 5 | **MOB-D1** AI prompt check (D) | Local model | `PLANNED` | none |

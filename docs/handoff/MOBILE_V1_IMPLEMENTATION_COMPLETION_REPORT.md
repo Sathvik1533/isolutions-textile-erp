@@ -24,6 +24,8 @@
 | Offline banner driven by real request failures | `DONE` `a5532ac` | A user cancel does not count as offline. |
 | Report catalogue cache per tenant, user, context and permission epoch; used only when the network is lost | `DONE` `c987943` | A 403 never falls back to the cache; another user never sees the copy. |
 | Logout and session change purge cache, log buffer and in-flight reads | `DONE` `89891db`, `a5532ac` | |
+| Report states: loading, empty, error, offline, **saved-copy warning** | `DONE` `d666628` (MOB-A2, CR-11) | A saved list now says it is a saved copy and when it was saved. `reportStates.test.tsx`. |
+| Accessibility guards (text scaling, fixed widths) | `DONE` `2d2011d` (MOB-A1) | Code-level only; device proof `NOT RUN`. Finding CR-10: report data text capped at 130% (open). |
 | Search snapshot / page caching | `NOT STARTED` (by design) | Snapshots expire on the server; needs an explicit "expired" state first (OG-05). |
 | Search cancelled on screen close or report change | `DONE` `81f93a4` | |
 | `BUG-T09-2` stale snapshot disables output | `DONE` in base `33b3c3c` | Antigravity listed it as open; corrected. |

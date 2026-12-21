@@ -21,8 +21,8 @@
 | Whitespace | `git diff --check` | PASS |
 | Lint | `bun run lint` (ESLint + Prettier) | PASS |
 | Type check | `bun run typecheck` | PASS (0 errors) |
-| Unit and component tests, warm | `bun run test -- --ci` | PASS: 26/26 suites, 532/532 tests (after the M4 credit balance commit; 25/502 at `51910cd`) |
-| Same, cold cache | `bun run test -- --ci --no-cache` | PASS: 26/26 suites, 532/532 tests |
+| Unit and component tests, warm | `bun run test -- --ci` | PASS: 28/28 suites, 561/561 tests (22 Dec, after MOB-A2 and MOB-A1; 25/502 at `51910cd`) |
+| Same, cold cache | `bun run test -- --ci --no-cache` | PASS: 28/28 suites, 561/561 tests |
 | Dependency audit | `bun audit --audit-level=high` | PASS (exit 0) |
 | Design tokens | `packages/design-tokens` tests | PASS (21 passed, 1 todo) |
 | Mutation checks | Remove the offline fallback guard; allow fallback on any error; remove the search abort; remove both `BUG-T09-2` guards; drop the wallet consistency check; skip wallet parsing | Each one makes a test fail (tests are real) |
