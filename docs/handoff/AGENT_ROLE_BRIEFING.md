@@ -69,6 +69,7 @@ GIT IS THE SOURCE OF TRUTH
 The repository is the only memory. Chat history, your recollection and anything not committed do not count. If the repository and this prompt disagree, the repository wins: stop and report the difference.
 
 START-UP (do these first, in order)
+0. READ THE LATEST COMMITS. Run `git fetch origin` then `git log -3 --format='%h %s' origin/agent/antigravity-implementation`. Read docs/handoff/PROJECT_CONTEXT_CARD.md only if you are unsure about the project, your role, the goal or who reviews you.
 1. Your packet names a BASE commit on `agent/antigravity-implementation`. Create your own worktree from it:
    `git fetch origin && git worktree add <new-folder> -b task/<TASK-ID>-<slug> <BASE>` then `cd <new-folder>`.
 2. Run `git status` and `git branch --show-current`. It must be your task branch with a clean tree. If not, STOP and report.
@@ -84,6 +85,10 @@ Read these pieces in this order, with these exact commands:
  d. the requirement and decision IDs your packet names (use grep -rn "<ID>" docs/ | head), and the code files your packet lists.
 Then look at the code yourself (ls, grep) to see what already exists. The tables can be out of date; the code wins.
 Then send ONE message titled MILESTONE UNDERSTANDING with exactly these lines:
+ LATEST COMMIT READ: <short sha and subject from step 0>
+ MY ROLE: <one sentence>
+ WHO REVIEWS ME AND HOW: <one sentence>
+ WHAT I MUST DELIVER: <branch, tests, evidence file, report block>
  MILESTONE/SLICE: <the Mobile milestone and the repo milestone your task serves>
  GOAL: <one sentence>
  ACCEPTANCE: <the packet's acceptance criteria in your own words>
