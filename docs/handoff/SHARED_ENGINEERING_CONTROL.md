@@ -1,6 +1,6 @@
 # Shared Engineering Control Ledger — Mobile App V1 (`agent/antigravity-implementation`)
 
-- **Workflow Status (Claude-Owned Final Verdict, 21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `CORRECTION REQUIRED` (CR-01) · Gate 2 Repair `REVIEWED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
+- **Workflow Status (21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `IMPLEMENTED` / `REVIEW PENDING` after Claude's CR-01 fix (was `CORRECTION REQUIRED`; Claude cannot verify its own fix) · Gate 2 Repair `REVIEWED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
 - **Takeover (owner instruction, 21 Dec 2026):** Claude is now the Mobile execution owner and the sole Git writer for this workstream. Antigravity is paused.
 - **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The owner approved public pushes to this branch on 21 Dec 2026. Every push is preceded by a diff scan for paths and secrets.
 
@@ -103,6 +103,21 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 ---
 
+### 5.1 Claude takeover commits (pushed to `origin/agent/antigravity-implementation`)
+
+| Commit | Scope | Evidence (Node 24.22.3 unless noted) | Push |
+|---|---|---|---|
+| `8b060a1` | Review report, findings CR-01..CR-06, local-path scrub | `check_repo` 5/5 | pushed (`f5b50cd`) |
+| `89891db` | CR-05 logger cleared at session end | Jest 478/478 warm (Node 20; before CR-07) | pushed |
+| `f5b50cd` | Docs: CR-05 SHA | — | pushed |
+| `1fdddf3` | CR-02 cold-cache root-cause fix | 3 × `--no-cache` 478/478 | pushed (`aeea50d`) |
+| `e0aeca3` | CR-03 README home path | — | pushed |
+| `aeea50d` | Docs: CR-02/CR-03/CR-07 | `check_repo` 5/5 | pushed |
+| `a5532ac` | CR-01 part 1: report requests through the resilience layer | 498/498 warm and cold | pushed |
+| `c987943` | CR-01 part 2: catalogue cache, offline-only fallback | 501/501 warm and cold; audit exit 0 | pushed |
+
+CI note: `.github/workflows/typescript.yml` runs only on pull requests and on pushes to `main`. This branch has no PR, so **no CI has run on any of these commits** (OG-01).
+
 ## 6. Review Queue (Claude-Owned Verdicts)
 
 | Queue Item | Commit SHA | Scope | Submitted By | Review Status | Reviewer Notes |
@@ -122,7 +137,7 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 | ID | Severity | Summary | Status |
 |---|---|---|---|
-| CR-01 | HIGH | M2 network monitor, backoff and cache are not called by any app code; `OfflineBanner` cannot appear in production | `ASSIGNED: Claude` |
+| CR-01 | HIGH | M2 network monitor, backoff and cache are not called by any app code; `OfflineBanner` cannot appear in production | `FIXED` `a5532ac` + `c987943` (501/501 warm and cold); `REVIEW PENDING` (independent) |
 | CR-02 | MEDIUM | Cold-cache Jest run fails (head: 25 tests, base: 7); the "477/477" evidence is warm-cache only | `FIXED` `1fdddf3` (3 cold runs 478/478 on Node 24) |
 | CR-03 | MEDIUM | Repository is PUBLIC; 71 doc lines exposed local paths; "private remote" was wrong | `FIXED` in Mobile scope (`8b060a1`, `e0aeca3`); public pushes owner-approved 21 Dec; paths on `main` outside scope remain |
 | CR-07 | MEDIUM | Evidence ran on Node 25 (Antigravity) and 20 (shell default); project and CI require Node 24; nothing enforces it | `ASSIGNED: Claude` |
@@ -221,7 +236,7 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
   1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit the audit-disclosure pack & synchronized `docs/handoff/*.md` files on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
   2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, `resilientFetch` + `sessionScopedCache` + `AbortController` report search wiring, `BUG-T09-2` stale snapshot fix) or resolve any findings raised by Claude.
 - **Claude (execution owner from 21 Dec takeover):**
-  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Done after review: CR-05 (`89891db`), CR-02 (`1fdddf3`), CR-03 Mobile scope (`e0aeca3`); pushed `f5b50cd` (owner-approved public push). Next in order: CR-07, CR-01 (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
+  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Done after review: CR-05 (`89891db`), CR-02 (`1fdddf3`), CR-03 Mobile scope (`e0aeca3`); pushed `f5b50cd` (owner-approved public push). CR-01 (`a5532ac`, `c987943`). Next in order: CR-07, operational gap register items, M3 engineering groundwork (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
   1. (Done) Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
   2. Use [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) to independently review `558235d`, `3020b3c`, `0a5527b`, `6d2f38b`, `38ff5252`, and this audit-handoff commit (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8, `./CLAUDE_INDEPENDENT_REVIEW.md`, and `./CLAUDE_REVIEW_FINDINGS.md`.
 
