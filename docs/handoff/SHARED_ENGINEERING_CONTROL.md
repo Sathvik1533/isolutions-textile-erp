@@ -1,6 +1,6 @@
 # Shared Engineering Control Ledger — Mobile App V1 (`agent/antigravity-implementation`)
 
-- **Workflow Status (Claude-Owned Final Verdict):** `REVIEW PENDING` *(Neither M0, M1, nor M2 is marked `REVIEWED` or `VERIFIED` until Claude completes independent review.)*
+- **Workflow Status (Claude-Owned Final Verdict):** `REVIEW PENDING` *(Neither M0, M1, M2, Gate 2 Repair, nor the Audit Disclosure commit is marked `REVIEWED` or `VERIFIED` until Claude completes independent review.)*
 
 ---
 
@@ -16,7 +16,7 @@
   - `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` (`docs/mobile-discovery-and-handoff`, `89ce7af`, uncommitted `AGENTS.md`/`CLAUDE.md`/`HANDOFF.md` + `docs/reconciliation/`)
   - `/Users/k.sathvik/Downloads/iSolutions-mobile-discovery-v2` (detached `1331271`, `docs/mobile-discovery-v2/`)
   - All linked worktrees (`iSolutions-docs-worktree`, `iSolutions-tests-worktree`, `/Users/k.sathvik/cx1-*` through `cx6-*`)
-- **Handoff & Reconciliation Index (`docs/handoff/`):**
+- **Handoff, Reconciliation & Audit Disclosure Index (`docs/handoff/`):**
   - [SPECIFICATION_EVOLUTION_MASTER_REPORT.md](./SPECIFICATION_EVOLUTION_MASTER_REPORT.md) (R1)
   - [POST_V3_6_OWNER_DECISIONS_AND_CHANGE_REGISTER.md](./POST_V3_6_OWNER_DECISIONS_AND_CHANGE_REGISTER.md) (R1)
   - [AUTHORITATIVE_REQUIREMENTS_BASELINE.md](./AUTHORITATIVE_REQUIREMENTS_BASELINE.md) (R1)
@@ -25,14 +25,19 @@
   - [ANTIGRAVITY_IMPLEMENTATION_HANDOFF.md](./ANTIGRAVITY_IMPLEMENTATION_HANDOFF.md) (R4)
   - [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md) (R4)
   - [CLAUDE_REVIEW_FINDINGS.md](./CLAUDE_REVIEW_FINDINGS.md) (R4)
+  - [ANTIGRAVITY_IMPLEMENTATION_STATUS_REPORT.md](./ANTIGRAVITY_IMPLEMENTATION_STATUS_REPORT.md) (Audit Disclosure)
+  - [ANTIGRAVITY_IMPLEMENTATION_INVENTORY.md](./ANTIGRAVITY_IMPLEMENTATION_INVENTORY.md) (Audit Disclosure)
+  - [ANTIGRAVITY_TEST_AND_VALIDATION_REPORT.md](./ANTIGRAVITY_TEST_AND_VALIDATION_REPORT.md) (Audit Disclosure)
+  - [ANTIGRAVITY_REQUIREMENTS_TRACEABILITY.md](./ANTIGRAVITY_REQUIREMENTS_TRACEABILITY.md) (Audit Disclosure)
+  - [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) (Audit Review Packet)
 
 ---
 
 ## 2. Current Branch and Latest Synchronized Commit
 
 - **Active Implementation Branch:** `agent/antigravity-implementation`
-- **Latest Synchronized Commit on `origin/agent/antigravity-implementation`:** `0a5527b4525b8ddf52a5062fe1e89c5c239d4bbd` (`docs(handoff): add SHARED_ENGINEERING_CONTROL.md coordination ledger`, `PUSHED / ORIGIN SYNCHRONIZED`)
-- **Current Working Milestone Commit:** M2 implementation + this updated control ledger (`feat(mobile): M2 network resilience, session-scoped cache purge & OfflineBanner`), queued for immediate commit and `git push origin agent/antigravity-implementation` after `check_repo.py` and `git diff --check`.
+- **Latest Synchronized Code Commit on `origin/agent/antigravity-implementation`:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` (`fix(mobile): resolve Gate 2 review & boundary probe findings`, `PUSHED / ORIGIN SYNCHRONIZED`)
+- **Current Working Commit (Queued Immediately After `check_repo.py`):** Audit disclosure & cross-document synchronization across `docs/handoff/*.md` (`docs(handoff): add complete Antigravity audit disclosure & Claude review packet`), resolving `M-01` & `L-02` documentation drift for immediate `git push origin agent/antigravity-implementation`.
 
 ---
 
@@ -68,16 +73,17 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 | Milestone / Slice | Scope & Deliverables | Workflow State | Implementation Verification Status (5 Levels) | Production-Readiness Gaps | Claude Review Status |
 |---|---|---|---|---|---|
-| **M0** | Branch cut from `336e0f5` (`agent/antigravity-implementation`), R1 reconciliation pack & R4 baseline docs in `docs/handoff/` (`558235d`), and initial control ledger (`0a5527b`). | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (branch & `docs/handoff/*.md`)<br>**Build verified:** N/A (docs-only)<br>**Unit-test verified:** Baseline Jest verified (`17/17` suites, `364/364` tests)<br>**Integration-test verified:** No (`NOT RUN`)<br>**Database verified:** No (`NOT RUN`) | Docs-only baseline; live M3/M4 backend PRs (`CAT-D-01`) and real ERP DB (`CAT-D-02`) unmerged/blocked; native iOS/Android builds not executed. | `REVIEW PENDING` |
-| **M1** | Auth/transport hardening & Android/iOS parity foundation (`3020b3c`): `deviceLabel` on login, caller `AbortSignal` composition (`src/auth/apiClient.ts`), redacted `clientLogger`, `reportsApi` transport safety guard, iOS `eas.json` profiles (`DEVICE_GATE=1` strictly on `'device-gate'`), `safeAreaBottomClearance` + `edgeSwipeBack` + Android hardware-back hooks (`src/theme/platform.ts`, `app/_layout.tsx`), solid `PrivacyMask` (no `expo-blur`), and `ScreenErrorBoundary`. | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (`apps/mobile/` 15 files)<br>**Build verified:** Partial (`tsc --noEmit` & ESLint/Prettier pass; native Android/iOS EAS builds `NOT RUN`)<br>**Unit-test verified:** Yes (`21/21` Jest suites, `406/406` tests pass)<br>**Integration-test verified:** No (`NOT RUN` — mocked HTTP/synthetic fixtures only)<br>**Database verified:** No (`NOT RUN` — `MockOrganizationResolver` & synthetic fixtures) | Native iOS & Android EAS/release builds `NOT RUN`; physical/simulator Android (D5/D6/D9/D12/TalkBack) & iOS (VoiceOver) runs `NOT RUN`; `MockOrganizationResolver` active until `T12` (`CAT-D-02`); live M3 report endpoints (`#66`–`#71`/`#76`) unmerged (`CAT-D-01`). | `REVIEW PENDING` |
-| **M2** | Network resilience, session-scoped cache purge & tab banner: `src/network/resilientFetch.ts` (300ms `createDebouncedTask`/`debounce`, `dedupeInFlight` single-flight GETs with ref-counted `AbortSignal`, `executeWithBackoff` max 3 retries + jitter strictly for idempotent GETs, 4s `onSlowConnection` timer cleared in `finally`, pluggable `NetworkStatusProvider`), `src/cache/sessionScopedCache.ts` (`Map`-backed bounded LRU+TTL keyed by `(tenantId, userId, companyId, branchId, outletId, fyId, permissionEpoch, key)`, prototype-pollution key guards, server-UTC `"as of"` watermark, direct subscriptions to `sessionManager` & `contextManager` for synchronous headless purge on logout/401/15-min idle expiry/`CONTEXT_REVOKED`/context switch), `src/components/OfflineBanner.tsx` (token-only `elevation[1]`/`surfaceRaised`/`border`, `"as of"` & 4s slow-connection copy, `48dp`/`44pt` retry button, `accessibilityRole="status"`), `app/(tabs)/_layout.tsx` mount, and `src/context/OrgContextProvider.tsx` purge + redacted diagnostic hooks. | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (`apps/mobile/` 5 source files + 3 test suites)<br>**Build verified:** Partial (`tsc --noEmit` & ESLint/Prettier pass; native Android/iOS EAS builds `NOT RUN`)<br>**Unit-test verified:** Yes (`24/24` Jest suites, `472/472` tests pass; 66 new M2 assertions)<br>**Integration-test verified:** No (`NOT RUN` — mocked transport/timers/React Native Testing Library only)<br>**Database verified:** No (`NOT RUN` — in-memory `Map` cache only; `expo-sqlite` awaits `VERSION-PINS.md` approval) | `@react-native-community/netinfo` & `expo-sqlite` await `VERSION-PINS.md` approval (`CAT-D-04`, so offline/slow state uses transport-derived `NetworkStatusProvider` until `netinfo` is pinned); offline/poor-network testing on real Android/iOS devices (`320dp`/TalkBack/VoiceOver) `NOT RUN`; native EAS/Xcode/Gradle builds `NOT RUN`; `reportsApi.ts` / screen callers not yet wired through `resilientFetch` (scheduled alongside M3 search cancellation). | `REVIEW PENDING` |
+| **M0** | Branch cut from `336e0f5` (`agent/antigravity-implementation`), R1 reconciliation pack & R4 baseline docs (`558235d`), initial control ledger (`0a5527b`), and complete audit disclosure & doc sync (`M-01`/`L-02` resolution). | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (branch & `docs/handoff/*.md`)<br>**Build verified:** N/A (docs-only)<br>**Unit-test verified:** Baseline Jest verified (`17/17` suites, `364/364` tests; latest `477/477`)<br>**Integration-test verified:** No (`NOT RUN`)<br>**Database verified:** No (`NOT RUN`) | Docs-only baseline; live M3/M4 backend PRs (`CAT-D-01`) and real ERP DB (`CAT-D-02`) unmerged/blocked; native iOS/Android builds not executed. | `REVIEW PENDING` |
+| **M1** | Auth/transport hardening & Android/iOS parity foundation (`3020b3c` + `38ff5252`): `deviceLabel` on login (`app/index.tsx`), caller `AbortSignal` composition & CSPRNG `createRequestId()` (`src/auth/apiClient.ts`), redacted `clientLogger` (`src/diagnostics/clientLogger.ts`), `reportsApi` transport safety guard (`PW-M04`), iOS `eas.json` profiles (`DEVICE_GATE=1` strictly on `'device-gate'`), `safeAreaBottomClearance` + `edgeSwipeBack` + Android hardware-back hooks (`src/theme/platform.ts`, `app/_layout.tsx`), solid `PrivacyMask` (`src/components/PrivacyMask.tsx`, no `expo-blur`), and `ScreenErrorBoundary` (`src/components/ScreenErrorBoundary.tsx`). | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (`apps/mobile/` 15 files + `38ff5252` `L-01`/F1 fixes)<br>**Build verified:** Partial (`tsc --noEmit`, ESLint/Prettier, `expo config` & `design-tokens` pass; native Android/iOS EAS builds `NOT RUN`)<br>**Unit-test verified:** Yes (`24/24` Jest suites, `477/477` tests pass on `38ff5252`)<br>**Integration-test verified:** No (`NOT RUN` — mocked HTTP/synthetic fixtures only)<br>**Database verified:** No (`NOT RUN` — `MockOrganizationResolver` & synthetic fixtures) | Native iOS & Android EAS/release builds `NOT RUN`; physical/simulator Android (D5/D6/D9/D12/TalkBack) & iOS (VoiceOver) runs `NOT RUN`; `(tabs)/{index,more,ai}` lack `safeAreaBottomClearance`; `MockOrganizationResolver` active until `T12` (`CAT-D-02`); live M3 report endpoints (`#66`–`#71`/`#76`) unmerged (`CAT-D-01`). | `REVIEW PENDING` |
+| **M2** | Network resilience, session-scoped cache purge & tab banner (`6d2f38b` + `38ff5252`): `src/network/resilientFetch.ts` (`300ms` debounce, `dedupeInFlight` single-flight GETs with ref-counted `AbortSignal`, `executeWithBackoff` max 3 retries + CSPRNG jitter for GETs only, 4s slow timer + `reportAbort()` reset, pluggable `NetworkStatusProvider`), `src/cache/sessionScopedCache.ts` (`Map`-backed bounded LRU+TTL keyed by 8-tuple, prototype-pollution/NFC/`NaN`/`ttlMs <= 0` guards, server-UTC `"as of"` watermark, direct `sessionManager`/`contextManager` subscriptions for headless synchronous purge), `src/components/OfflineBanner.tsx`, `app/(tabs)/_layout.tsx` (`H-01` non-destructive `handleConnectivityRetry`), and `src/context/OrgContextProvider.tsx`. | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (`apps/mobile/` 5 source files + 3 test suites + `38ff5252` fixes)<br>**Build verified:** Partial (`tsc --noEmit`, ESLint/Prettier & `expo config` pass; native Android/iOS EAS builds `NOT RUN`)<br>**Unit-test verified:** Yes (`24/24` Jest suites, `477/477` tests pass on `38ff5252`)<br>**Integration-test verified:** No (`NOT RUN` — mocked transport/timers/RNTL only)<br>**Database verified:** No (`NOT RUN` — in-memory `Map` cache only; `expo-sqlite` awaits `VERSION-PINS.md` approval) | `@react-native-community/netinfo` & `expo-sqlite` await `VERSION-PINS.md` approval (`CAT-D-04`); offline/poor-network testing on real Android/iOS devices (`320dp`/TalkBack/VoiceOver) `NOT RUN`; native EAS/Xcode/Gradle builds `NOT RUN`; `reportsApi.ts` / screen callers not yet wired through `resilientFetch` (scheduled alongside M3 search cancellation). | `REVIEW PENDING` |
+| **Gate 2 Repair** | Internal Gate 2a/2b defect fixes (`38ff5252`): `H-01` `TabsLayout` non-destructive `handleConnectivityRetry`, `L-01` CSPRNG `createRequestId()`, Finding 1 & `L-02` `clientLogger` multi-scheme/relative URL + camelCase/`Object.create(null)` redaction, Findings 2–3 `SessionScopedCache` bounds/`ttlMs <= 0`/NFC filter normalization, Finding 4 `resilientFetch` `reportAbort()` slow-flag reset, plus `+5` regression tests (`472 -> 477`). | `IMPLEMENTED` / `REVIEW PENDING` | **Implemented:** Yes (`apps/mobile/` 9 files, `+427/-29`)<br>**Build verified:** Partial (`tsc`, lint, `expo config`, `design-tokens` pass; native builds `NOT RUN`)<br>**Unit-test verified:** Yes (`24/24` suites, `477/477` tests pass)<br>**Integration-test verified:** No (`NOT RUN`)<br>**Database verified:** No (`NOT RUN`) | `M-01` & `L-02` doc sync resolved in current handoff commit; external Claude independent review `REVIEW PENDING`; native/device & live backend tests `NOT RUN`. | `REVIEW PENDING` |
 | **M3** | `T18` 5 approved `react-native-svg` BI charts, `T15` visible-column exports + polling list (`5s->30s` background-pausing) + A4 print adapter, `BUG-T09-2` stale snapshot guard (`409 STALE_SNAPSHOT`), search abort wiring. | `PLANNED` | **Implemented:** No<br>**Build verified:** No<br>**Unit-test verified:** No<br>**Integration-test verified:** No<br>**Database verified:** No | `T18` formulas (`CAT-D-04`), R2 bucket approval (`CAT-D-04`), `expo-print`/`expo-sharing` pins (`CAT-D-04`), live M3 backend merge (`CAT-D-01`). | `REVIEW PENDING` |
-| **M4** | Mobile AI V1 (`ASK`, `EXPLAIN`, `CAPTURE` + `REMEMBER`, `WATCH`, contract-typed `AUTOMATE`), deterministic-first router, Global 15-credit UI & 5-check guard (`{credits, reserved, available}`, `Idempotency-Key`, `402`/`403` fallback, preserving `testID="ai-empty-state"`). | `PLANNED` | **Implemented:** No<br>**Build verified:** No<br>**Unit-test verified:** No<br>**Integration-test verified:** No<br>**Database verified:** No | Provisional `CAPTURE`/`WATCH` specs (`CAT-D-03`), live `T20` provider/DPA (`OD-16`/`CAT-D-03`), `AUTOMATE` sending (`OD-19`), PR `#77` merge (`CAT-D-01`), IAP (`CAT-D-05`). | `REVIEW PENDING` |
+| **M4** | Mobile AI V1 (`ASK`, `EXPLAIN`, `CAPTURE` + `REMEMBER`, `WATCH`, contract-typed `AUTOMATE`), deterministic-first router, Global 15-credit UI & 5-check guard (`{credits, reserved, available}`, `Idempotency-Key`, `402`/`403` fallback, preserving `testID="ai-empty-state"`). | `PLANNED` | **Implemented:** No (`ai.tsx` T03 placeholder only)<br>**Build verified:** No<br>**Unit-test verified:** No<br>**Integration-test verified:** No<br>**Database verified:** No | Provisional `CAPTURE`/`WATCH` specs (`CAT-D-03`), live `T20` provider/DPA (`OD-16`/`CAT-D-03`), `AUTOMATE` sending (`OD-19`), PR `#77` merge (`CAT-D-01`), IAP (`CAT-D-05`). | `REVIEW PENDING` |
 | **M5** | Device session management (`GET/DELETE /api/v1/auth/sessions`), `F09` manual share & read-only comm status adapter, WCAG 2.2 AA & 200%@320dp checks, final Android/iOS parity verification. | `PLANNED` | **Implemented:** No<br>**Build verified:** No<br>**Unit-test verified:** No<br>**Integration-test verified:** No<br>**Database verified:** No | Comm provider choice (`OD-19`/`CAT-D-05`), field-border contrast (`CAT-D-05`), Apple/Google store accounts (`CAT-D-05`), physical device a11y evidence. | `REVIEW PENDING` |
 
-### Platform Status Summary (M2 Update)
-- **Android (`apps/mobile/`):** TypeScript, ESLint/Prettier, Jest unit/component suite (`24/24` suites, `472/472` tests), `OfflineBanner` `48dp` retry touch target + `tokens.elevation[1]` hairline card styling, and `PlatformAdapter` verified in static/Jest checks; **NOT RUN:** release APK/AAB build, real-device Vivo V60E poor-network / TalkBack / `320dp` verification.
-- **iOS (`apps/mobile/`):** `OfflineBanner` `44pt` retry touch target, token compliance (`safety.test.ts`, `login-hygiene.test.ts`), and `eas.json` iOS profiles verified in static/Jest checks; **NOT RUN:** native iOS EAS/Xcode build, iOS Simulator run, physical iPhone VoiceOver / poor-network verification (`CAT-D-05` Apple Developer account).
+### Platform Status Summary (Post-`38ff5252`)
+- **Android (`apps/mobile/`):** TypeScript, ESLint/Prettier, Jest unit/component suite (`24/24` suites, `477/477` tests), `OfflineBanner` `48dp` retry touch target + `tokens.elevation[1]` hairline card styling, and `PlatformAdapter` verified in static/Jest checks; **NOT RUN:** release APK/AAB build, real-device Vivo V60E D5/D6/D9/D12/poor-network/TalkBack/`320dp` verification.
+- **iOS (`apps/mobile/`):** `OfflineBanner` `44pt` retry touch target, token compliance (`safety.test.ts`, `login-hygiene.test.ts`), `eas.json` iOS profiles, and `EXPO_OFFLINE=1` Expo config evaluation verified in static/Jest checks; **NOT RUN:** native iOS EAS/Xcode build (`Xcode.app`/`simctl` absent), iOS Simulator run, physical iPhone VoiceOver/poor-network verification (`CAT-D-05` Apple Developer account).
 
 ---
 
@@ -89,7 +95,9 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | **M0** | `558235dd687ae17d9bbc62766877845ac8ea3150` | `agent/antigravity-implementation` | `docs(handoff): add R1 specification reconciliation and R4 handoff baseline` (`8` files in `docs/handoff/`) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
 | **M1** | `3020b3ce299dabd9059961e2ac051654b99fdd7f` | `agent/antigravity-implementation` | `feat(mobile): M1 platform parity, PrivacyMask, ScreenErrorBoundary, AbortSignal & redacted diagnostics` (`15` files in `apps/mobile/`) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
 | **Control Init** | `0a5527b4525b8ddf52a5062fe1e89c5c239d4bbd` | `agent/antigravity-implementation` | `docs(handoff): add SHARED_ENGINEERING_CONTROL.md coordination ledger` (`docs/handoff/SHARED_ENGINEERING_CONTROL.md`) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
-| **M2** | *Pending immediate commit right after `check_repo.py`* | `agent/antigravity-implementation` | `feat(mobile): M2 network resilience, session-scoped cache purge & OfflineBanner` (`8` files in `apps/mobile/` + updated `docs/handoff/SHARED_ENGINEERING_CONTROL.md`) | Queued for immediate `git push origin agent/antigravity-implementation` | `REVIEW PENDING` |
+| **M2** | `6d2f38bb69903ba3fe526c2aa8dc0408d4cc42fa` | `agent/antigravity-implementation` | `feat(mobile): M2 network resilience, session-scoped cache purge & OfflineBanner` (`8` files in `apps/mobile/` + `docs/handoff/SHARED_ENGINEERING_CONTROL.md`) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
+| **Gate 2 Repair** | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | `agent/antigravity-implementation` | `fix(mobile): resolve Gate 2 review & boundary probe findings` (`9` files in `apps/mobile/`, `+427/-29`, `477/477` tests) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
+| **Audit Sync** | *Queued immediately after `check_repo.py`* | `agent/antigravity-implementation` | `docs(handoff): add complete Antigravity audit disclosure & Claude review packet` (`5` new audit docs + `6` synchronized `docs/handoff/*.md` files resolving `M-01` & `L-02`) | Queued for immediate `git push origin agent/antigravity-implementation` | `REVIEW PENDING` |
 
 ---
 
@@ -100,7 +108,9 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | **M0 Baseline Pack** | `558235dd687ae17d9bbc62766877845ac8ea3150` | `docs/handoff/*.md` (R1 + R4 baseline docs) | Antigravity | `REVIEW PENDING` | Verify branch origin `336e0f5`, zero non-handoff edits, `check_repo.py` 5/5. |
 | **M1 Hardening & Parity** | `3020b3ce299dabd9059961e2ac051654b99fdd7f` | `apps/mobile/` (15 files: auth/transport/logger/parity/boundaries/tests) | Antigravity | `REVIEW PENDING` | Verify negative security tests (`AbortSignal`, redaction, `DEVICE_GATE`, `PrivacyMask`, `reportsApi` transport guard) and Production-Readiness Gaps. |
 | **Control Ledger Init** | `0a5527b4525b8ddf52a5062fe1e89c5c239d4bbd` | `docs/handoff/SHARED_ENGINEERING_CONTROL.md` | Antigravity | `REVIEW PENDING` | Confirm Claude read access to file + Git history per §9 operational rule. |
-| **M2 Resilience & Cache Purge** | *M2 commit SHA (pushed right after write)* | `apps/mobile/` (`resilientFetch.ts`, `sessionScopedCache.ts`, `OfflineBanner.tsx`, `(tabs)/_layout.tsx`, `OrgContextProvider.tsx`, 3 test suites) + `SHARED_ENGINEERING_CONTROL.md` | Antigravity | `REVIEW PENDING` | Verify headless synchronous purge (`F04`/`N04`), prototype-pollution key guards, GET-only backoff, 4s slow-timer cleanup, and §1.3 static hygiene compliance. |
+| **M2 Resilience & Cache Purge** | `6d2f38bb69903ba3fe526c2aa8dc0408d4cc42fa` | `apps/mobile/` (`resilientFetch.ts`, `sessionScopedCache.ts`, `OfflineBanner.tsx`, `(tabs)/_layout.tsx`, `OrgContextProvider.tsx`, 3 test suites) | Antigravity | `REVIEW PENDING` | Verify headless synchronous purge (`F04`/`N04`), prototype-pollution key guards, GET-only backoff, 4s slow-timer cleanup, and §1.3 static hygiene compliance. |
+| **Gate 2 Repair** | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | `apps/mobile/` (9 files: `H-01`, `L-01`, `L-02` code edges, Gate 2b Findings 1–4, `+5` tests -> `477/477`) | Antigravity | `REVIEW PENDING` | Independently verify `handleConnectivityRetry` non-destructive probe, CSPRNG `createRequestId()`, multi-scheme/relative redaction + `Object.create(null)`, cache `RangeError`/TTL/NFC, and `reportAbort()` reset. |
+| **Audit Disclosure & Sync** | *This commit* | `docs/handoff/*.md` (5 new audit docs + 6 synced docs resolving `M-01`/`L-02`) | Antigravity | `REVIEW PENDING` | See `./CLAUDE_INDEPENDENT_REVIEW_PACKET.md` for full audit sequence and re-run commands. |
 
 ---
 
@@ -108,15 +118,22 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 - **Status:** `PENDING INDEPENDENT REVIEW`
 - **Canonical Review Ledgers:** [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md) and [CLAUDE_REVIEW_FINDINGS.md](./CLAUDE_REVIEW_FINDINGS.md)
-- *Reserved exclusively for Claude. No findings have been logged yet; nothing is marked `REVIEWED` or `VERIFIED`.*
+- *Reserved exclusively for Claude's external independent review. Internal Antigravity Gate 2a/2b self-audit checks and fixes are tracked in Section 8 below; external Claude review has not started and nothing is marked `REVIEWED` or `VERIFIED`.*
 
 ---
 
 ## 8. Correction Tracking (Antigravity Updates / Claude Verifies)
 
+*(Tracks internal Teamwork Gate 2a/2b review & boundary probe findings resolved by Antigravity ahead of Claude's external review.)*
+
 | Finding ID | Slice | Fix Commit SHA | Antigravity Correction Summary | Workflow State | Claude Verification Status |
 |---|---|---|---|---|---|
-| *(None yet)* | — | — | *No Claude review findings raised yet (`PENDING INDEPENDENT REVIEW`).* | `N/A` | `REVIEW PENDING` |
+| **H-01** | Gate 2a / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Replaced `orgContext.loadInitialContext()` on `TabsLayout` `OfflineBanner` `onRetry` with non-destructive `handleConnectivityRetry` (`contextApi.getContext()` probe + `retryProbeInFlightRef`), preserving `<Tabs>` & `sessionScopedCache` on `NETWORK_ERROR` (+1 regression test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
+| **L-01** | Gate 2a / M1 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Updated `createRequestId()` (`src/auth/apiClient.ts:64-87`) to prefer CSPRNG (`crypto.randomUUID()` / `crypto.getRandomValues()`). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
+| **Gate 2b F1 & L-02** | Gate 2b / M1 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Extended `clientLogger.ts` to strip custom-scheme & relative URL queries, redact `code`/`jwt`/`x-api-key`/camelCase token strings, and clone into `Object.create(null)` (+2 tests). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
+| **Gate 2b F2 & F3** | Gate 2b / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Updated `SessionScopedCache` to throw `RangeError` on `NaN`/non-positive constructor bounds, treat `ttlMs <= 0` as immediate delete/non-store, and NFC-normalize filter inputs (+1 test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
+| **Gate 2b F4 & L-02** | Gate 2b / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Added `reportAbort()` in `DefaultNetworkStatusMonitor` & `executeWithBackoff` so aborts after the 4s slow threshold clear `isSlow: false` (+1 test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
+| **M-01 & L-02 (Docs)** | Gate 2a / M0–M2 | *Audit Sync commit (current)* | Synchronized all existing `docs/handoff/*.md` files to `38ff5252` (`6d2f38b` + `38ff5252` SHAs, actual M1/M2 paths, and `477/477` test evidence) alongside the 5 new audit disclosure docs. | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
 
 ---
 
@@ -130,32 +147,29 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 ### 9.2 M1 Evidence (`3020b3ce299dabd9059961e2ac051654b99fdd7f`)
 - **`python3 scripts/check_repo.py .`:** `PASS` (5/5)
-- **Mobile Suite (`cd apps/mobile`):**
-  - `bun run lint`: Passed (`0` errors, `0` warnings; Prettier clean)
-  - `bun run typecheck`: Passed (`tsc --noEmit`, exit code `0`)
-  - `bun run test -- --ci`: Passed (`21/21` suites, `406/406` tests, `9.532 s`)
-  - `bun audit --audit-level=high`: Passed (`bun audit v1.3.11`, exit code `0`)
+- **Mobile Suite (`cd apps/mobile`):** `bun run lint` (`0` errors, `0` warnings; Prettier clean), `bun run typecheck` (`0`), `bun run test -- --ci` (`21/21` suites, `406/406` tests, `9.532 s`), `bun audit --audit-level=high` (`0`).
 
-### 9.3 M2 Evidence (Current Milestone)
+### 9.3 M2 Evidence (`6d2f38bb69903ba3fe526c2aa8dc0408d4cc42fa`)
+- **Mobile Suite (`cd apps/mobile`):** `bun run lint` (`0` errors, `0` warnings; Prettier clean), `bun run typecheck` (`0`), `bun run test -- --ci` (`24/24` suites, `472/472` tests, `5.773 s`), `bun audit --audit-level=high` (`0`).
+
+### 9.4 Gate 2 Repair & Full Audit Evidence (`38ff525210f8173ff76c71a81e1d16bed9ce8032`)
 - **Toolchains:** `bun 1.3.11`, `node v25.8.1`, `python3 3.11.15`
+- **Repo Hygiene & Diff Checks (`336e0f5..38ff5252`):**
+  - `python3 scripts/check_repo.py .`: `PASS` (5/5: `required`, `links`, `env`, `forbidden`, `pins`)
+  - `git diff --check 336e0f5..38ff5252`: Exit code `0`
 - **Mobile Suite (`cd /Users/k.sathvik/Downloads/isolutions-textile-erp/apps/mobile`):**
   - `bun run lint`: Passed (`0` errors, `0` warnings; Prettier `All matched files use Prettier code style!`)
   - `bun run typecheck`: Passed (`tsc --noEmit`, exit code `0`)
-  - `bun run test -- --ci`: Passed (`24/24` suites, `472/472` tests, `0` failed, `0` skipped, `5.773 s`)
-    - `__tests__/networkResilience.test.ts`: Passed (300ms debounce cancellation & prior `AbortController` abort, single-flight `dedupeInFlight` + multi-caller `AbortSignal`, 3-retry exponential backoff + jitter for GETs only, non-retry on `REQUEST_ABORTED`/400/401/403/404/409/422/`CONFIG_ERROR`/POST/PUT/PATCH/DELETE, 4s slow-connection timer cleanup in `finally`, pluggable `NetworkStatusProvider`)
-    - `__tests__/cachePurge.test.ts`: Passed (strict composite key isolation across `(tenantId, userId, companyId, branchId, outletId, fyId, permissionEpoch, key)`, `__proto__`/`constructor`/`prototype` key rejection, bounded LRU eviction, TTL expiration + server-UTC `"as of"` watermark, headless synchronous purge without React on `sessionManager.logout()`, 401/15-min `AUTH_SESSION_EXPIRED`, `CONTEXT_REVOKED`, and `OrgContextProvider` context switches/resets + redacted `clientLogger` assertions)
-    - `__tests__/offlineBanner.test.tsx`: Passed (hidden when healthy, offline + `"as of <time>"` watermark copy, offline no-saved-data copy, 4s slow-connection copy, `accessibilityRole="status"`, `accessibilityLiveRegion="polite"`, `48dp`/`44pt` retry button, reactive mounting inside `TabsLayout`)
+  - `bun run test -- --ci --json`: Passed (**`24/24` suites, `477/477` tests passed**, `0` failed, `0` skipped, `0` pending, `0` todo, `0` snapshots, `6.098 s`, `0` warnings)
   - `bun audit --audit-level=high`: Passed (`bun audit v1.3.11`, exit code `0`)
-- **SPEC §1.3 Liquid Glass UI/Performance & Security Hardening Verification:**
-  - **Refined Liquid Glass Compliance:** `OfflineBanner` uses `@isolutions/design-tokens` (`tokens.elevation[1]`, `palette.surfaceRaised`, `palette.border`, `tokens.radius.md`, `tokens.spacing.*`) with zero raw hex/rgb/rgba/numeric style literals and zero banned blur/animation libraries — verified by `__tests__/safety.test.ts` and `__tests__/login-hygiene.test.ts` (both passing).
-  - **Performance & Cancellation Compliance:** 300ms debounce, single-flight GET dedup, `AbortController` propagation, and `finally`-cleaned 4s slow-connection timer implemented in `src/network/resilientFetch.ts`.
-  - **Security Hardening Compliance:** `SessionScopedCache` is `Map`-backed, rejects `__proto__`/`constructor`/`prototype` and control characters, normalizes identifiers with `.normalize('NFC')`, purges synchronously on logout/401/idle/`CONTEXT_REVOKED`, and emits redacted `clientLogger` diagnostics without PII/tokens/query params.
-- **Repo Hygiene & Diff Checks (executed post-edit before commit):**
-  - `python3 scripts/check_repo.py .` & `git diff --check` (recorded in final step output).
+  - `EXPO_OFFLINE=1 ./node_modules/.bin/expo config --type public --json`: Exit code `0` (SDK `58.0.0`)
+- **Design Tokens (`cd packages/design-tokens`):**
+  - `npm test` (`jest`): Passed (`2/2` suites, `21` passed, `1` todo, `0` failed, `1.462 s`)
+- **Full Suite Breakdown & Probe Records:** See [ANTIGRAVITY_TEST_AND_VALIDATION_REPORT.md](./ANTIGRAVITY_TEST_AND_VALIDATION_REPORT.md).
 
-### 9.4 Explicitly `NOT RUN` Verification Scope (Honest Disclosure)
-- **Native Builds:** Android EAS/Gradle APK/AAB build and iOS EAS/Xcode build are **`NOT RUN`**.
-- **Device & Simulator Runs:** Physical Android device testing (Vivo V60E D5/D6/D9/D12/TalkBack, poor-network throttling, `320dp`) and iOS Simulator / physical iPhone runs (VoiceOver, `edgeSwipeBack`, `PrivacyMask`) are **`NOT RUN`**.
+### 9.5 Explicitly `NOT RUN` Verification Scope (Honest Disclosure)
+- **Native Builds:** Android EAS/Gradle APK/AAB build and iOS EAS/Xcode build are **`NOT RUN`** (`Xcode.app`/`simctl` unavailable, `eas` CLI absent).
+- **Device & Simulator Runs:** Physical Android device testing (Vivo V60E D5/D6/D9/D12/TalkBack, poor-network throttling, `320dp`) and iOS Simulator / physical iPhone runs (VoiceOver, `edgeSwipeBack`, `PrivacyMask`) are **`NOT RUN`** (`0` `adb` devices; Apple Dev account `CAT-D-05` pending).
 - **Live Integration & Database Runs:** Live HTTP integration tests against unmerged M3/M4 backend PRs (`CAT-D-01`), live Docker Compose / Valkey / PostgreSQL 17.11 tests, real Desktop ERP database verification (`CAT-D-02`), and `expo-sqlite` / `@react-native-community/netinfo` native adapters (`CAT-D-04`) are **`NOT RUN`**.
 
 ---
@@ -186,22 +200,23 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 1. **Unapproved Native Pins (`CAT-D-04`):** `@react-native-community/netinfo` and `expo-sqlite` await `VERSION-PINS.md` approval; M2 isolates connectivity behind `NetworkStatusProvider` and keeps cache in-memory so zero unapproved native dependencies were added, but OS-level radio reachability detection awaits `netinfo` pinning.
 2. **Unmerged Backend PRs (`CAT-D-01`):** M3/M4 backend endpoints (`#66`–`#71`, `#76`, `#77`) are not merged into `main`, blocking live HTTP integration verification.
 3. **Real ERP Schema & Auth Verifier (`CAT-D-02`):** `MockOrganizationResolver` remains active until `T12` Desktop ERP schema and verifier relay are finalized.
-4. **Native Build & Physical Device Coverage:** Android/iOS EAS builds and real-device accessibility/poor-network checks remain `NOT RUN` until native build environment + Apple Developer account (`CAT-D-05`) are provisioned.
+4. **Native Build & Physical Device Coverage:** Android/iOS EAS builds and real-device accessibility/poor-network checks remain `NOT RUN` until native build environment (`Xcode.app`, `eas`) + Apple Developer account (`CAT-D-05`) are provisioned.
+5. **Independent Claude Review Pending (`REVIEW PENDING`):** No Antigravity slice is `REVIEWED` or `Production-ready` until Claude completes external verification.
 
 ---
 
 ## 12. Next Actions with Responsible Agent
 
 - **Antigravity:**
-  1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit M2 + updated `SHARED_ENGINEERING_CONTROL.md` on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
-  2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, search `AbortController` wiring, `BUG-T09-2` stale snapshot fix) while addressing any M0/M1/M2 findings if Claude sets `CORRECTION REQUIRED`.
+  1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit the audit-disclosure pack & synchronized `docs/handoff/*.md` files on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
+  2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, `resilientFetch` + `sessionScopedCache` + `AbortController` report search wiring, `BUG-T09-2` stale snapshot fix) or resolve any findings raised by Claude.
 - **Claude:**
-  1. Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational).
-  2. Independently review M0 (`558235d`), M1 (`3020b3c`), Control Init (`0a5527b`), and M2 commits (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8 and `./CLAUDE_INDEPENDENT_REVIEW.md` / `./CLAUDE_REVIEW_FINDINGS.md`.
+  1. Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
+  2. Use [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) to independently review `558235d`, `3020b3c`, `0a5527b`, `6d2f38b`, `38ff5252`, and this audit-handoff commit (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8, `./CLAUDE_INDEPENDENT_REVIEW.md`, and `./CLAUDE_REVIEW_FINDINGS.md`.
 
 ---
 
 ## 13. Last Updated Timestamp and Updating Agent
 
-- **Last Updated:** `2026-12-21T13:46:00Z`
-- **Updating Agent:** **Antigravity** (M2 verified locally; queued for M2 commit & push to `origin/agent/antigravity-implementation`)
+- **Last Updated:** `2026-12-21T14:10:00Z`
+- **Updating Agent:** **Antigravity** (`38ff5252` Gate 2 repair verified locally + full audit disclosure & `M-01`/`L-02` doc sync queued for commit & push to `origin/agent/antigravity-implementation`)
