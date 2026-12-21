@@ -77,6 +77,9 @@ module = [
   "core.orgctx.views",
   "core.orgctx.migrations.*",
   "core.orgctx.management.commands.*",
+  "core.billing.apps",
+  "core.billing.models",
+  "core.billing.migrations.*",
 ]
 disallow_subclassing_any = false
 

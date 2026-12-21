@@ -5,6 +5,8 @@ Everything runs against tenant A's real database through the runtime role, like 
 
 from __future__ import annotations
 
+import contextlib
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -46,6 +48,9 @@ def test_trial_grant_is_stored_once(led):
     assert led.ledger.grant(led.tid, "trial", 20, "trial") is False
     assert wallet(led) == (20, 0, 20)
     assert entries(led, "trial") == [20]
+    with pytest.raises(ValueError):
+        led.ledger.grant(led.tid, "trial", 25, "trial")  # a replay with other credits is a bug, never silent
+    assert wallet(led) == (20, 0, 20)
 
 
 # ---------------------------------------------------------------- 2: reserve, then commit
@@ -129,6 +134,27 @@ def test_parallel_reservations_never_overspend_and_parallel_commits_charge_once(
     assert entries(led, "charge") == [-3]
 
 
+def test_two_reservations_racing_for_the_last_credits_cannot_both_win(led, monkeypatch):
+    """Deterministic race: each reserve pauses after reading the balance until the other has read it too (or 1 s).
+
+    With the per-tenant lock the second cannot read until the first has committed, so it sees 5 left and is refused.
+    """
+    ledger, tid, user = led.ledger, led.tid, led.clerk.pk
+    gate, real = threading.Barrier(2), ledger._balance
+
+    def paused(db, tenant_id):
+        b = real(db, tenant_id)
+        with contextlib.suppress(threading.BrokenBarrierError):
+            gate.wait(timeout=1)
+        return b
+
+    with monkeypatch.context() as m:  # scoped: the env fixture's own patches must stay
+        m.setattr(ledger, "_balance", paused)
+        results = _parallel(lambda i: ledger.reserve(tid, f"race-{i:04d}", 15, user_id=user), 2)
+    assert sorted(type(r).__name__ for r in results) == ["InsufficientCredits", "Reservation"]
+    assert wallet(led) == (20, 15, 5)
+
+
 # ---------------------------------------------------------------- 7: abandoned reservations
 def test_expired_reservations_are_released_by_the_sweep(led):
     stale, fresh, done = task(), task(), task()
@@ -190,6 +216,7 @@ def test_wallet_endpoint_shows_the_tenants_own_credits(led):
         ("reserve", ("t" * 65, 1)),
         ("grant", ("bonus", 5, "ref-0001")),
         ("grant", ("charge", -5, "ref-0001")),
+        ("grant", ("charge", 5, "ref-0001")),
         ("grant", ("trial", -5, "ref-0001")),
         ("grant", ("adjustment", 0, "ref-0001")),
         ("grant", ("top_up", 5, "")),

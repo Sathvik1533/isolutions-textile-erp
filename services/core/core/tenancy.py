@@ -200,6 +200,8 @@ def migrate_tenant(db: str) -> None:
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}",
             "GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {}",
             "REVOKE INSERT, UPDATE, DELETE ON django_migrations, orgctx_userepoch FROM {}",
+            "REVOKE UPDATE, DELETE, TRUNCATE ON billing_creditentry FROM {}",  # the credit ledger is append-only
+            "REVOKE DELETE, TRUNCATE ON billing_reservation FROM {}",
         ):
             c.execute(sql.SQL(statement).format(ident).as_string(c.connection))
     connections[alias].close()
@@ -222,12 +224,15 @@ def reset_for_tests() -> None:
             del connections.settings[alias]
 
 
+TENANT_APPS = ("orgctx", "billing")
+
+
 class TenantRouter:
-    """orgctx lives only in tenant databases, everything else only in the control plane. Never guesses a tenant."""
+    """orgctx and billing live only in tenant databases, everything else only in the control plane. Never guesses."""
 
     def allow_migrate(self, db: str, app_label: str, **hints: Any) -> bool:
         tenant_db = db.startswith((RUNTIME_PREFIX, ADMIN_PREFIX))
-        return tenant_db if app_label == "orgctx" else not tenant_db
+        return tenant_db if app_label in TENANT_APPS else not tenant_db
 
     def allow_relation(self, obj1: Any, obj2: Any, **hints: Any) -> bool:
         return True  # orgctx rows reference control-plane ids without a database-level foreign key
