@@ -27,6 +27,15 @@ ONLY WHEN NEEDED:
  - Backend ideas (proposals, NOT approved): docs/handoff/MOBILE_BACKEND_CONTRACT_PROPOSALS.md
 Read piece 2 again before you commit and before you report.
 
+OWNER PRIORITY (22 Dec 2026, binding):
+- P0 functional foundations: app shells, navigation, auth integration, real backend connection, in that order.
+- P1 real features: actual workflows that save and retrieve real data; mocks are labelled MOCK in code and in your report.
+- P2 reliability: integration tests, permission tests, concurrency, recovery, audit.
+- Security is part of functionality, never a later phase: server-side authorization, tenant isolation, input validation, transactions, no secrets, audit events.
+- UX polish is NOT your job now. Do not redesign. Log any UX idea in docs/handoff/UX_BACKLOG.md instead.
+- Never claim a feature works from a mock. Say "implemented against mock" or "live-verified" with evidence.
+- Do not merge, rebase or rewrite history. Commit only with the Git identity already configured (never set a personal email).
+
 Core rules:
 - Never push, merge, amend, or force. Commit locally on your own task branch.
 - Edit only the files in your packet's allowed list. Anything else: stop and report.
