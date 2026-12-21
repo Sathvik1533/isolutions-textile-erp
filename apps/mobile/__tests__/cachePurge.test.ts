@@ -233,6 +233,26 @@ describe('M2 SessionScopedCache & synchronous purge (F04 / N04)', () => {
       await logoutPromise;
     });
 
+    it('CR-05: clears the previous user diagnostics ring buffer when the session ends', async () => {
+      const access = makeFakeJwt({ sid: 'sid-cr05' });
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          access,
+          refresh: 'ref-cr05',
+          token_type: 'Bearer',
+          expires_in: 300,
+        }),
+      );
+      await sessionManager.login('clerk', 'secret');
+      clientLogger.info('cr05.prior_user_event', { requestId: 'cr05-prior-user' });
+      expect(clientLogger.getEvents().some((e) => e.requestId === 'cr05-prior-user')).toBe(true);
+
+      mockFetch.mockResolvedValueOnce(jsonResponse(204, ''));
+      const logoutPromise = sessionManager.logout();
+      expect(clientLogger.getEvents().some((e) => e.requestId === 'cr05-prior-user')).toBe(false);
+      await logoutPromise;
+    });
+
     it('purges cached data synchronously on 401 session termination and 15-min idle expiry (AUTH_SESSION_EXPIRED)', async () => {
       const access = makeFakeJwt({ sid: 'sid-purge-idle' });
       mockFetch.mockResolvedValueOnce(

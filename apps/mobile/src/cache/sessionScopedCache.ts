@@ -487,11 +487,14 @@ export function bindCacheToLifecycle(cache: SessionScopedCache): () => void {
       lastSid = null;
       lastSelectionKey = null;
       cache.purgeAll('session_ended');
+      // CR-05: the previous user's request ids and API paths must not outlive the session.
+      clientLogger.clear();
       return;
     }
     if (lastSid !== null && nextSession.sid !== lastSid) {
       lastSelectionKey = null;
       cache.purgeAll('session_changed');
+      clientLogger.clear();
     }
     lastSid = nextSession.sid;
   });
