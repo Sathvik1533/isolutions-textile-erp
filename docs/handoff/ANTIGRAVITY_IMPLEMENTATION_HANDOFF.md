@@ -3,9 +3,55 @@
 - **Workspace:** `<repo-root>`
 - **Active Branch:** `agent/antigravity-implementation`
 - **Base Commit:** `336e0f5078377170faebe605fec563dfa1762be8` (`feat/MR1-t09-t11-grid-tree-tabs`)
-- **Latest Code SHA:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` (`fix(mobile): resolve Gate 2 review & boundary probe findings`)
-- **Review Status:** `PENDING REVIEW` (nothing marked `REVIEWED`)
+- **Latest Code SHA:** `51910cd` (Claude, 21 Dec 2026). Antigravity's last code SHA: `38ff525210f8173ff76c71a81e1d16bed9ce8032`.
+- **Review Status:** see §0 and [CLAUDE_REVIEW_FINDINGS.md](./CLAUDE_REVIEW_FINDINGS.md). Sections 1–3 below are Antigravity's original summary, kept unchanged as the record of its work.
 - **Scope Rule:** Edit ONLY `apps/mobile/` and `docs/handoff/`. Do NOT touch `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, `docs/DECISIONS.md`, `apps/web/`, `connector/`, `packages/contracts/`, or any external checkout/worktree.
+
+---
+
+## 0. Claude takeover (owner instruction, 21 Dec 2026)
+
+### 0.1 Owner instructions in force
+- Antigravity is **paused** (its usage is exhausted). **Claude** is the primary implementation engineer and the **only Git writer** for Mobile App V1.
+- Scope: `apps/mobile/` and `docs/handoff/` only. No change to Desktop ERP, Web ERP, the Standalone Website or shared-platform code.
+- Order of work: M2 completion → operational foundations → M3 → M4 → M5 → regression and release readiness. Do not stop at plans.
+- Git: commit and push each logical unit to `origin/agent/antigravity-implementation` (fast-forward only). Never force-push, amend shared commits, push to `main`, merge or deploy. The repository is **public**; the owner approved public pushes to this branch on 21 Dec 2026, and every push is preceded by a scan for local paths and secrets.
+- Product rules: no Mobile-only wallet; one user task = one credit decision (internal model or tool calls and retries are not extra credits); AI output is never posted without human review; no paid provider or production credential; `REMEMBER`, `WATCH` and `AUTOMATE` are not approved V1 features; no unapproved dependency; no invented accounting formula or production host.
+- Evidence: never report a native build or device test as passed unless it ran. A fix is `FIXED` by its author and `VERIFIED` only by someone else.
+
+### 0.2 Repository, branch and head
+| Item | Value |
+|---|---|
+| Remote | `Sathvik1533/isolutions-textile-erp` (public) |
+| Branch | `agent/antigravity-implementation` |
+| Head at takeover | `ec3c11c` (Antigravity audit sync) |
+| Head now | `51910cd` plus this docs commit |
+| Node | 24.22.3 (`engines: >=24 <25`, `.nvmrc` 24) |
+
+### 0.3 Work completed since the takeover
+| SHA | What | Finding / milestone |
+|---|---|---|
+| `8b060a1` | Independent review, findings CR-01..CR-06, local paths removed from handoff docs | CR-03 |
+| `89891db` | Diagnostics log cleared at session end | CR-05 |
+| `1fdddf3` | Cold-cache test timeouts fixed at the root cause | CR-02 |
+| `e0aeca3` | Home path removed from `apps/mobile/README.md` | CR-03 |
+| `a5532ac` | Report requests go through the M2 resilience layer (GET retry, dedupe, offline reporting, writes sent once) | CR-01, M2 |
+| `c987943` | Report catalogue cached per user, context and permission epoch; shown only when the network is lost | CR-01, M2 |
+| `81f93a4` | Report search is aborted when the screen closes or the report changes | M3 |
+| `51910cd` | `engines` field pins Node 24 | CR-07 |
+| docs: `f5b50cd`, `aeea50d`, `ff03d3c`, this commit | Ledger, gap register, completion and readiness reports | — |
+
+Corrections to Antigravity's status claims: `BUG-T09-2` (409 `STALE_SNAPSHOT` disables output) was already fixed in base commit `33b3c3c` and is guarded by `reportsT09T11Challenge.test.tsx`. `expo-sqlite` is already pinned (`~58.0.19`, `docs/VERSION-PINS.md` line 116); it is not installed, because no screen needs persistent storage yet.
+
+### 0.4 Remaining tasks, defects and blockers
+Live list: [MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md](./MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md) and [MOBILE_OPERATIONAL_GAP_REGISTER.md](./MOBILE_OPERATIONAL_GAP_REGISTER.md). Open defects: CR-04 (privacy screen needs a native package pin), CR-06 (no production API host). Tests and release status: [MOBILE_V1_TEST_AND_RELEASE_READINESS.md](./MOBILE_V1_TEST_AND_RELEASE_READINESS.md).
+
+### 0.5 Antigravity resume protocol
+1. Do nothing in Git until the owner reassigns work **and** `SHARED_ENGINEERING_CONTROL.md` §13 names Antigravity as the single writer.
+2. The Antigravity main checkout is still at `ec3c11c`. Run `git fetch` and `git pull --ff-only` on `agent/antigravity-implementation` before reading or editing anything.
+3. Read, in order: this §0, `CLAUDE_REVIEW_FINDINGS.md`, `MOBILE_OPERATIONAL_GAP_REGISTER.md`, the completion report.
+4. First job on return: act as secondary reviewer. Independently verify every item Claude marked `FIXED` (CR-01, CR-02, CR-05, CR-07, search cancel), because an author cannot verify their own fix.
+5. **No simultaneous Git writing.** Only one agent commits or pushes at a time. A hand-over is recorded in §13 with the last pushed SHA, and the receiving agent starts from that SHA.
 
 ---
 

@@ -16,7 +16,7 @@
 | **CR-04** | `MEDIUM` | Privacy screen on real devices | `src/components/PrivacyMask.tsx`, `src/theme/platform.ts:208,231` | The mask is a React overlay drawn after an `AppState` change. Android captures the Recents thumbnail at `onPause`, and iOS takes the app-switcher snapshot right after `inactive`. A JavaScript re-render is not guaranteed to land before either one. There is no `FLAG_SECURE` (Android) or native snapshot cover. Only Jest tests exist. | Report data may stay visible in the Android Recents screen or the iOS app switcher. | Use a native mechanism: `expo-screen-capture` (needs a `VERSION-PINS.md` approval) or a config plugin that sets `FLAG_SECURE`, plus an iOS native snapshot cover. Prove it with a device screenshot of Recents. | Device test D-PRIV-1, Android Recents and iOS app switcher. | `OPEN` — `BLOCKED: dependency pin approval (CAT-D-04)` |
 | **CR-05** | `LOW` | Diagnostics retention | `src/diagnostics/clientLogger.ts` ring buffer (200 events) | `grep -rn "clientLogger.clear" app src` finds no non-test caller. | Request IDs and API paths (path segments can hold record IDs) from the previous user survive logout in memory. | Call `clientLogger.clear()` on session end, next to `sessionScopedCache.purgeAll`. | `cachePurge.test.ts` "CR-05: clears the previous user diagnostics ring buffer when the session ends" (failed before the fix, passes after). | `FIXED` in `89891db` (by Claude; awaits independent verification) |
 | **CR-06** | `INFO` | Release config | `apps/mobile/eas.json` `preview`, `production` | `EXPO_PUBLIC_API_BASE_URL` is unset in both. `apiClient` fails closed with `CONFIG_ERROR` (good). `EXPO_PUBLIC_REPORTS_TRANSPORT` is read nowhere (confirms OBS-EAS-01). | Release builds cannot reach any backend until the production API host is set. | Owner/infra: choose the API host (DNS policy: `.com` primary). Engineering: remove the unused key. | `expo config` shows the host for `production`. | `OPEN` — `BLOCKED: production API host decision` |
-| **CR-07** | `MEDIUM` | Build reproducibility | `apps/mobile/README.md` (Node 24 required), `.github/workflows/typescript.yml:58` (`node-version: "24"`) | Antigravity's evidence lists `node v25.8.1`; this machine's default `node` is `v20.19.6`. The README says Expo SDK 58 does not support Node 25. The root `.nvmrc` says `24`, but nothing enforces it (no `engines` field, no CI-independent check). | Local evidence ran on a Node version CI and Expo do not use, so it can differ from CI. | Add `"engines": {"node": ">=24 <25"}` and record the Node version in every evidence entry. | `node -v` is printed in the evidence. All Claude evidence from `1fdddf3` on uses Node 24.22.3. | `ACCEPTED` → `ASSIGNED: Claude` |
+| **CR-07** | `MEDIUM` | Build reproducibility | `apps/mobile/README.md` (Node 24 required), `.github/workflows/typescript.yml:58` (`node-version: "24"`) | Antigravity's evidence lists `node v25.8.1`; this machine's default `node` is `v20.19.6`. The README says Expo SDK 58 does not support Node 25. The root `.nvmrc` says `24`, but nothing enforces it (no `engines` field, no CI-independent check). | Local evidence ran on a Node version CI and Expo do not use, so it can differ from CI. | Add `"engines": {"node": ">=24 <25"}` and record the Node version in every evidence entry. | `node -v` is printed in the evidence. All Claude evidence from `1fdddf3` on uses Node 24.22.3. | `FIXED` in `51910cd` (`engines` added; lockfile unchanged). By Claude; awaits independent verification. |
 
 ## 2. Verdicts on Antigravity's internal Gate 2 findings
 
@@ -32,7 +32,15 @@
 | M-01 / L-02 docs sync | `REVIEWED` with correction | The docs are consistent with the commits, but they overstate M2 as functional (CR-01) and the remote as private (CR-03). |
 | OBS-EAS-01 | `CONFIRMED` | Folded into CR-06. |
 
-## 3. What Antigravity got right (verified)
+## 3. Corrections to Antigravity's status claims
+
+| Claim in Antigravity docs | Fact | Evidence |
+|---|---|---|
+| `BUG-T09-2` (409 `STALE_SNAPSHOT` must disable output) "not implemented, scheduled M3" | Already fixed in base commit `33b3c3c` (MR1). Two guards in `app/reports/[id].tsx`. | `reportsT09T11Challenge.test.tsx` "BUG-T09-2" passes; removing both guards makes it fail (removing one does not, because the other still holds). |
+| `expo-sqlite` "awaits `VERSION-PINS.md` approval" | Already pinned: `~58.0.19`, `docs/VERSION-PINS.md` line 116. Not installed, because nothing needs persistent storage yet. | `grep -n sqlite docs/VERSION-PINS.md` |
+| Search abort "pending M3" | Done in `81f93a4`. | `reportsScreens.test.tsx` "M3 search cancellation" |
+
+## 4. What Antigravity got right (verified)
 
 - Scope discipline: `git diff --name-only 336e0f5..ec3c11c` touches only `apps/mobile/` and `docs/handoff/`.
 - `apiClient.ts`: caller `AbortSignal` composition; a cancel is told apart from a timeout; the listener is removed in `finally`; failures log method plus path only (no query string).

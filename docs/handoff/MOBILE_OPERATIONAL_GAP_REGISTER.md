@@ -1,14 +1,14 @@
 # Mobile Operational Gap Register
 
 - **Owner:** Claude (Mobile execution owner since the 21 Dec 2026 takeover).
-- **Branch / head when written:** `agent/antigravity-implementation` @ `c987943`.
+- **Branch / head when last updated:** `agent/antigravity-implementation` @ `51910cd`.
 - **Rule:** engineering-owned gaps are fixed. A gap that needs an owner decision, account, paid service or infrastructure gets the smallest unblocking action, and work around it continues.
 
 | ID | Area | Gap (evidence) | Owner | Status | Smallest action to close |
 |---|---|---|---|---|---|
 | OG-01 | CI | `typescript.yml` triggers only on `pull_request` and on `push` to `main`; this branch has no PR, so no CI ran on any pushed commit. | Owner (create PR) | `OPEN` | Approve a **draft** PR `agent/antigravity-implementation` → its base, for CI only (no merge). |
 | OG-02 | Test reliability | Cold-cache Jest failures (CR-02). | Engineering | `FIXED` `1fdddf3` | Confirm green in CI once OG-01 is done. |
-| OG-03 | Toolchain | Node 24 is required (`.nvmrc`, CI), but evidence was produced on Node 25 and Node 20 (CR-07). | Engineering | `OPEN` | Add an `engines` field and print `node -v` in every evidence entry. |
+| OG-03 | Toolchain | Node 24 is required (`.nvmrc`, CI), but evidence was produced on Node 25 and Node 20 (CR-07). | Engineering | `FIXED` `51910cd` | Evidence entries record `node -v` (24.22.3). |
 | OG-04 | Network resilience | M2 layer unwired (CR-01). | Engineering | `FIXED` `a5532ac`, `c987943` | Independent verification. |
 | OG-05 | Offline data | Only the report catalogue is cached; search snapshots and pages are not. | Engineering | `OPEN` (by design for now) | Decide per screen with M3; snapshots expire server-side, so stale search results need an explicit "expired" state. |
 | OG-06 | Diagnostics privacy | Logger buffer survived logout (CR-05). | Engineering | `FIXED` `89891db` | Independent verification. |

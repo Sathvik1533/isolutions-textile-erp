@@ -1,7 +1,9 @@
 # Shared Engineering Control Ledger — Mobile App V1 (`agent/antigravity-implementation`)
 
-- **Workflow Status (21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `IMPLEMENTED` / `REVIEW PENDING` after Claude's CR-01 fix (was `CORRECTION REQUIRED`; Claude cannot verify its own fix) · Gate 2 Repair `REVIEWED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
-- **Takeover (owner instruction, 21 Dec 2026):** Claude is now the Mobile execution owner and the sole Git writer for this workstream. Antigravity is paused.
+- **Workflow Status (21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `IMPLEMENTED` / `REVIEW PENDING` after Claude's CR-01 fix (was `CORRECTION REQUIRED`; Claude cannot verify its own fix) · Gate 2 Repair `REVIEWED` · M3 `IMPLEMENTING` (search cancel `81f93a4`; T15 exports and T18 charts blocked) · M4, M5 `PLANNED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
+- **Roles (owner instruction, 21 Dec 2026):** primary implementation engineer = **Claude**; secondary reviewer = **Antigravity (paused)**; sole Git writer = **Claude**.
+- **Current milestone:** M3 (reports completion) → M4. **Current task:** M4 wallet balance and AI task client on the shared contract. **Latest completed task:** CR-07 Node 24 `engines` (`51910cd`); before it M3 search cancellation (`81f93a4`).
+- **Open defects:** CR-04 (blocked: pin approval), CR-06 (blocked: API host). **Evidence:** Jest 25/25 suites, 502/502 tests, warm and `--no-cache`, Node 24.22.3; no CI run (OG-01).
 - **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The owner approved public pushes to this branch on 21 Dec 2026. Every push is preceded by a diff scan for paths and secrets.
 
 ---
@@ -38,14 +40,16 @@
 ## 2. Current Branch and Latest Synchronized Commit
 
 - **Active Implementation Branch:** `agent/antigravity-implementation`
-- **Latest Synchronized Code Commit on `origin/agent/antigravity-implementation`:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` (`fix(mobile): resolve Gate 2 review & boundary probe findings`, `PUSHED / ORIGIN SYNCHRONIZED`)
-- **Current Working Commit (Queued Immediately After `check_repo.py`):** Audit disclosure & cross-document synchronization across `docs/handoff/*.md` (`docs(handoff): add complete Antigravity audit disclosure & Claude review packet`), resolving `M-01` & `L-02` documentation drift for immediate `git push origin agent/antigravity-implementation`.
+- **Latest pushed commit:** `51910cd` (`chore(mobile): declare engines node >=24 <25 (CR-07)`), plus the docs commit that adds this text. Full list: §5 and §5.1.
+- **Antigravity's last commit:** `ec3c11c`. The Antigravity main checkout is still at that commit and must `git pull --ff-only` before any further work.
 
 ---
 
 ## 3. Agent Responsibilities and Operating Rules
 
 Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md` updated, without editing simultaneously or overwriting each other's updates.
+
+**Since the 21 Dec 2026 takeover the columns are swapped:** Claude does the Antigravity column (implementation, commits, corrections). Antigravity, when the owner resumes it, does the Claude column (independent review and verification). The resume protocol is in [ANTIGRAVITY_IMPLEMENTATION_HANDOFF.md](./ANTIGRAVITY_IMPLEMENTATION_HANDOFF.md) §0.5.
 
 | Responsibility | Antigravity | Claude |
 |---|---|---|
@@ -115,6 +119,9 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | `aeea50d` | Docs: CR-02/CR-03/CR-07 | `check_repo` 5/5 | pushed |
 | `a5532ac` | CR-01 part 1: report requests through the resilience layer | 498/498 warm and cold | pushed |
 | `c987943` | CR-01 part 2: catalogue cache, offline-only fallback | 501/501 warm and cold; audit exit 0 | pushed |
+| `ff03d3c` | Docs: CR-01, commit register, operational gap register | `check_repo` 5/5 | pushed |
+| `81f93a4` | M3: abort the in-flight search on screen close or report change | 502/502 warm and cold; mutation (remove the abort) fails the new test | pushed |
+| `51910cd` | CR-07: `engines` node `>=24 <25` | 502/502 warm and cold; `bun install --frozen-lockfile` unchanged | pushed |
 
 CI note: `.github/workflows/typescript.yml` runs only on pull requests and on pushes to `main`. This branch has no PR, so **no CI has run on any of these commits** (OG-01).
 
@@ -232,18 +239,18 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 
 ## 12. Next Actions with Responsible Agent
 
-- **Antigravity:**
-  1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit the audit-disclosure pack & synchronized `docs/handoff/*.md` files on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
-  2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, `resilientFetch` + `sessionScopedCache` + `AbortController` report search wiring, `BUG-T09-2` stale snapshot fix) or resolve any findings raised by Claude.
-- **Claude (execution owner from 21 Dec takeover):**
-  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Done after review: CR-05 (`89891db`), CR-02 (`1fdddf3`), CR-03 Mobile scope (`e0aeca3`); pushed `f5b50cd` (owner-approved public push). CR-01 (`a5532ac`, `c987943`). Next in order: CR-07, operational gap register items, M3 engineering groundwork (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
-  1. (Done) Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
-  2. Use [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) to independently review `558235d`, `3020b3c`, `0a5527b`, `6d2f38b`, `38ff5252`, and this audit-handoff commit (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8, `./CLAUDE_INDEPENDENT_REVIEW.md`, and `./CLAUDE_REVIEW_FINDINGS.md`.
+- **Claude (primary, sole Git writer):**
+  1. M4: typed wallet balance and AI task client on the shared contract (`{credits, reserved, available}` from PR #77; `POST /api/v1/ai/tasks` with `Idempotency-Key`). No Mobile-only wallet, no extra credits for retries.
+  2. M3 remainder that is not blocked: loading, empty, error, offline and stale states on report screens.
+  3. M5 groundwork that is not blocked: accessibility at 320 dp and 200% text.
+  4. Keep the completion report, readiness report, findings and gap register current after every unit.
+- **Antigravity (paused):** nothing until the owner resumes it. Then follow the resume protocol and verify Claude's `FIXED` items.
+- **Owner:** see the decision list in [MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md](./MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md) §4.
 
 ---
 
 ## 13. Last Updated Timestamp and Updating Agent
 
 - **Last Updated:** `2026-12-21` (IST evening)
-- **Updating Agent:** **Claude** (independent review recorded; takeover started)
+- **Updating Agent:** **Claude** (takeover; docs unit after `51910cd`)
 - **Current single writer:** Claude. Antigravity is paused by the owner. Before editing, anyone must check this field and `git fetch` first.
