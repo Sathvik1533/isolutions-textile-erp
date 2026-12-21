@@ -1,6 +1,6 @@
 # Antigravity Implementation Handoff — Mobile App V1 (Android & iOS)
 
-- **Workspace:** `/Users/k.sathvik/Downloads/isolutions-textile-erp`
+- **Workspace:** `<repo-root>`
 - **Active Branch:** `agent/antigravity-implementation`
 - **Base Commit:** `336e0f5078377170faebe605fec563dfa1762be8` (`feat/MR1-t09-t11-grid-tree-tabs`)
 - **Latest Code SHA:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` (`fix(mobile): resolve Gate 2 review & boundary probe findings`)

@@ -1,6 +1,6 @@
 # Antigravity Implementation Inventory — Mobile App V1 (A–H)
 
-- **Workspace:** `/Users/k.sathvik/Downloads/isolutions-textile-erp`
+- **Workspace:** `<repo-root>`
 - **Branch:** `agent/antigravity-implementation`
 - **Code Head Audited:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` (vs upstream base `336e0f5078377170faebe605fec563dfa1762be8`)
 - **Review Status:** `REVIEW PENDING`

@@ -1,7 +1,7 @@
 # Antigravity Implementation Status Report — Mobile App V1
 
 - **Report Date (UTC):** `2026-12-21`
-- **Repository:** `/Users/k.sathvik/Downloads/isolutions-textile-erp`
+- **Repository:** `<repo-root>`
 - **Branch:** `agent/antigravity-implementation`
 - **Latest Synchronized Code SHA:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` *(followed by this `docs/handoff/` audit-disclosure & sync commit)*
 - **Base Commit:** `336e0f5078377170faebe605fec563dfa1762be8` (`feat/MR1-t09-t11-grid-tree-tabs`, `0` behind `origin/main` `3c0c64f`)

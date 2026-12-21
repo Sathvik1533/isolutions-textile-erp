@@ -1,6 +1,6 @@
 # Claude Independent Review Packet — `agent/antigravity-implementation`
 
-- **Target Repository:** `/Users/k.sathvik/Downloads/isolutions-textile-erp`
+- **Target Repository:** `<repo-root>`
 - **Branch Under Audit:** `agent/antigravity-implementation` (tracking `origin/agent/antigravity-implementation`)
 - **Base Commit:** `336e0f5078377170faebe605fec563dfa1762be8` (`feat/MR1-t09-t11-grid-tree-tabs`)
 - **Latest Code Head:** `38ff525210f8173ff76c71a81e1d16bed9ce8032` *(followed by this `docs/handoff/` audit-disclosure & sync commit)*
@@ -25,9 +25,9 @@
 ### 1.2 Upstream, Sibling Worktrees & Open PRs (Untouched by Antigravity)
 - **Local `main`:** `b3f077fa3b35edd81454d4b84ce1c5771a56bc2c` (untouched).
 - **Preserved Dirty Sibling Worktrees (Verified Cleanly Untouched):**
-  - `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` (`docs/mobile-discovery-and-handoff` @ `89ce7af`, dirty `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, `docs/reconciliation/`).
-  - `/Users/k.sathvik/Downloads/iSolutions-mobile-discovery-v2` (detached `1331271`, `docs/mobile-discovery-v2/` + ZIP).
-  - Codex/Claude worktrees (`/Users/k.sathvik/cx1-*`..`cx6-*`, `iSolutions-docs-worktree`, `iSolutions-tests-worktree`).
+  - `<sibling: Claude developer checkout>` (`docs/mobile-discovery-and-handoff` @ `89ce7af`, dirty `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, `docs/reconciliation/`).
+  - `<sibling: mobile-discovery-v2 checkout>` (detached `1331271`, `docs/mobile-discovery-v2/` + ZIP).
+  - Codex/Claude worktrees (`<owner home>/cx1-*`..`cx6-*`, `iSolutions-docs-worktree`, `iSolutions-tests-worktree`).
 - **Open Unmerged Upstream PRs (Not in `336e0f5` / `agent/antigravity-implementation`):** `#59` (Supabase dev), M3 `#66`–`#71`+`#76`, M4 `#60`–`#74`, `#77` (`T19` whole-credit ledger), `#75` (`docs/mobile-discovery-and-handoff`).
 
 ---
@@ -76,20 +76,20 @@
 
 ### 3.2 Reproducible Local Verification Commands
 ```bash
-cd /Users/k.sathvik/Downloads/isolutions-textile-erp
+cd <repo-root>
 git fetch origin
 git diff --stat 336e0f5..HEAD
 git diff --check
 python3 scripts/check_repo.py .
 
-cd /Users/k.sathvik/Downloads/isolutions-textile-erp/apps/mobile
+cd <repo-root>/apps/mobile
 bun run lint
 bun run typecheck
 bun run test -- --ci
 bun audit --audit-level=high
 EXPO_OFFLINE=1 ./node_modules/.bin/expo config --type public --json
 
-cd /Users/k.sathvik/Downloads/isolutions-textile-erp/packages/design-tokens
+cd <repo-root>/packages/design-tokens
 npm test
 ```
 

@@ -1,21 +1,23 @@
 # Shared Engineering Control Ledger — Mobile App V1 (`agent/antigravity-implementation`)
 
-- **Workflow Status (Claude-Owned Final Verdict):** `REVIEW PENDING` *(Neither M0, M1, M2, Gate 2 Repair, nor the Audit Disclosure commit is marked `REVIEWED` or `VERIFIED` until Claude completes independent review.)*
+- **Workflow Status (Claude-Owned Final Verdict, 21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `CORRECTION REQUIRED` (CR-01) · Gate 2 Repair `REVIEWED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
+- **Takeover (owner instruction, 21 Dec 2026):** Claude is now the Mobile execution owner and the sole Git writer for this workstream. Antigravity is paused.
+- **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The docs previously called it "private". Pushing is paused until the owner confirms (CR-03).
 
 ---
 
 ## 1. Repository Identity and Verified Baseline
 
-- **Repository:** `/Users/k.sathvik/Downloads/isolutions-textile-erp` (`https://github.com/Sathvik1533/isolutions-textile-erp.git`)
+- **Repository:** `<repo-root>` (`https://github.com/Sathvik1533/isolutions-textile-erp.git`)
 - **Verified Base Commit:** `336e0f5078377170faebe605fec563dfa1762be8` (`feat/MR1-t09-t11-grid-tree-tabs`, `0` behind `origin/main` `3c0c64f`, includes MR1 PRs `#70` & `#73` with `364/364` baseline Jest tests)
 - **4-App Ecosystem Boundary (`OD-01`, `OD-11`, `OD-18`):**
   - Exclusive implementation scope for this branch: **Mobile App (Android & iOS)** under `apps/mobile/` and coordination/handoff docs under `docs/handoff/`.
   - Shared contracts and flows remain 4-app compatible (Desktop ERP, Web ERP, Mobile App, Standalone Website).
   - Zero modifications permitted to `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md`, `docs/DECISIONS.md`, `apps/web/`, `connector/`, `services/`, or `packages/contracts/`.
 - **Preserved Sibling Workspaces (Untouched):**
-  - `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` (`docs/mobile-discovery-and-handoff`, `89ce7af`, uncommitted `AGENTS.md`/`CLAUDE.md`/`HANDOFF.md` + `docs/reconciliation/`)
-  - `/Users/k.sathvik/Downloads/iSolutions-mobile-discovery-v2` (detached `1331271`, `docs/mobile-discovery-v2/`)
-  - All linked worktrees (`iSolutions-docs-worktree`, `iSolutions-tests-worktree`, `/Users/k.sathvik/cx1-*` through `cx6-*`)
+  - `<sibling: Claude developer checkout>` (`docs/mobile-discovery-and-handoff`, `89ce7af`, uncommitted `AGENTS.md`/`CLAUDE.md`/`HANDOFF.md` + `docs/reconciliation/`)
+  - `<sibling: mobile-discovery-v2 checkout>` (detached `1331271`, `docs/mobile-discovery-v2/`)
+  - All linked worktrees (`iSolutions-docs-worktree`, `iSolutions-tests-worktree`, `<owner home>/cx1-*` through `cx6-*`)
 - **Handoff, Reconciliation & Audit Disclosure Index (`docs/handoff/`):**
   - [SPECIFICATION_EVOLUTION_MASTER_REPORT.md](./SPECIFICATION_EVOLUTION_MASTER_REPORT.md) (R1)
   - [POST_V3_6_OWNER_DECISIONS_AND_CHANGE_REGISTER.md](./POST_V3_6_OWNER_DECISIONS_AND_CHANGE_REGISTER.md) (R1)
@@ -105,20 +107,27 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 | Queue Item | Commit SHA | Scope | Submitted By | Review Status | Reviewer Notes |
 |---|---|---|---|---|---|
-| **M0 Baseline Pack** | `558235dd687ae17d9bbc62766877845ac8ea3150` | `docs/handoff/*.md` (R1 + R4 baseline docs) | Antigravity | `REVIEW PENDING` | Verify branch origin `336e0f5`, zero non-handoff edits, `check_repo.py` 5/5. |
-| **M1 Hardening & Parity** | `3020b3ce299dabd9059961e2ac051654b99fdd7f` | `apps/mobile/` (15 files: auth/transport/logger/parity/boundaries/tests) | Antigravity | `REVIEW PENDING` | Verify negative security tests (`AbortSignal`, redaction, `DEVICE_GATE`, `PrivacyMask`, `reportsApi` transport guard) and Production-Readiness Gaps. |
-| **Control Ledger Init** | `0a5527b4525b8ddf52a5062fe1e89c5c239d4bbd` | `docs/handoff/SHARED_ENGINEERING_CONTROL.md` | Antigravity | `REVIEW PENDING` | Confirm Claude read access to file + Git history per §9 operational rule. |
-| **M2 Resilience & Cache Purge** | `6d2f38bb69903ba3fe526c2aa8dc0408d4cc42fa` | `apps/mobile/` (`resilientFetch.ts`, `sessionScopedCache.ts`, `OfflineBanner.tsx`, `(tabs)/_layout.tsx`, `OrgContextProvider.tsx`, 3 test suites) | Antigravity | `REVIEW PENDING` | Verify headless synchronous purge (`F04`/`N04`), prototype-pollution key guards, GET-only backoff, 4s slow-timer cleanup, and §1.3 static hygiene compliance. |
-| **Gate 2 Repair** | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | `apps/mobile/` (9 files: `H-01`, `L-01`, `L-02` code edges, Gate 2b Findings 1–4, `+5` tests -> `477/477`) | Antigravity | `REVIEW PENDING` | Independently verify `handleConnectivityRetry` non-destructive probe, CSPRNG `createRequestId()`, multi-scheme/relative redaction + `Object.create(null)`, cache `RangeError`/TTL/NFC, and `reportAbort()` reset. |
-| **Audit Disclosure & Sync** | *This commit* | `docs/handoff/*.md` (5 new audit docs + 6 synced docs resolving `M-01`/`L-02`) | Antigravity | `REVIEW PENDING` | See `./CLAUDE_INDEPENDENT_REVIEW_PACKET.md` for full audit sequence and re-run commands. |
+| **M0 Baseline Pack** | `558235dd687ae17d9bbc62766877845ac8ea3150` | `docs/handoff/*.md` (R1 + R4 baseline docs) | Antigravity | `REVIEWED` — scope verified; local paths scrubbed (CR-03) | Verify branch origin `336e0f5`, zero non-handoff edits, `check_repo.py` 5/5. |
+| **M1 Hardening & Parity** | `3020b3ce299dabd9059961e2ac051654b99fdd7f` | `apps/mobile/` (15 files: auth/transport/logger/parity/boundaries/tests) | Antigravity | `REVIEWED` — transport/logger/PW-M04/DEVICE_GATE verified; CR-04 open | Verify negative security tests (`AbortSignal`, redaction, `DEVICE_GATE`, `PrivacyMask`, `reportsApi` transport guard) and Production-Readiness Gaps. |
+| **Control Ledger Init** | `0a5527b4525b8ddf52a5062fe1e89c5c239d4bbd` | `docs/handoff/SHARED_ENGINEERING_CONTROL.md` | Antigravity | `REVIEWED` — Claude read access confirmed; safeguards added | Confirm Claude read access to file + Git history per §9 operational rule. |
+| **M2 Resilience & Cache Purge** | `6d2f38bb69903ba3fe526c2aa8dc0408d4cc42fa` | `apps/mobile/` (`resilientFetch.ts`, `sessionScopedCache.ts`, `OfflineBanner.tsx`, `(tabs)/_layout.tsx`, `OrgContextProvider.tsx`, 3 test suites) | Antigravity | `CORRECTION REQUIRED` — CR-01 (not wired into app) | Verify headless synchronous purge (`F04`/`N04`), prototype-pollution key guards, GET-only backoff, 4s slow-timer cleanup, and §1.3 static hygiene compliance. |
+| **Gate 2 Repair** | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | `apps/mobile/` (9 files: `H-01`, `L-01`, `L-02` code edges, Gate 2b Findings 1–4, `+5` tests -> `477/477`) | Antigravity | `REVIEWED` — H-01, L-01, F1 `VERIFIED`; F2–F4 test evidence only | Independently verify `handleConnectivityRetry` non-destructive probe, CSPRNG `createRequestId()`, multi-scheme/relative redaction + `Object.create(null)`, cache `RangeError`/TTL/NFC, and `reportAbort()` reset. |
+| **Audit Disclosure & Sync** | *This commit* | `docs/handoff/*.md` (5 new audit docs + 6 synced docs resolving `M-01`/`L-02`) | Antigravity | `REVIEWED` with corrections CR-01, CR-02, CR-03 | See `./CLAUDE_INDEPENDENT_REVIEW_PACKET.md` for full audit sequence and re-run commands. |
 
 ---
 
 ## 7. Review Findings and Severity (Claude-Owned Section)
 
-- **Status:** `PENDING INDEPENDENT REVIEW`
-- **Canonical Review Ledgers:** [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md) and [CLAUDE_REVIEW_FINDINGS.md](./CLAUDE_REVIEW_FINDINGS.md)
-- *Reserved exclusively for Claude's external independent review. Internal Antigravity Gate 2a/2b self-audit checks and fixes are tracked in Section 8 below; external Claude review has not started and nothing is marked `REVIEWED` or `VERIFIED`.*
+- **Status:** `REVIEW COMPLETE` for `336e0f5..ec3c11c` (21 Dec 2026). Full ledger: [CLAUDE_REVIEW_FINDINGS.md](./CLAUDE_REVIEW_FINDINGS.md).
+
+| ID | Severity | Summary | Status |
+|---|---|---|---|
+| CR-01 | HIGH | M2 network monitor, backoff and cache are not called by any app code; `OfflineBanner` cannot appear in production | `ASSIGNED: Claude` |
+| CR-02 | MEDIUM | Cold-cache Jest run fails (head: 25 tests, base: 7); the "477/477" evidence is warm-cache only | `ASSIGNED: Claude` |
+| CR-03 | MEDIUM | Repository is PUBLIC; 71 doc lines exposed local paths; "private remote" was wrong | `FIXED` (scrub) / push `BLOCKED: owner` |
+| CR-04 | MEDIUM | `PrivacyMask` is a JS overlay; no `FLAG_SECURE` or native snapshot cover | `BLOCKED: pin approval` |
+| CR-05 | LOW | Diagnostics ring buffer not cleared on logout | `ASSIGNED: Claude` |
+| CR-06 | INFO | No production API host in `eas.json` (fails closed); unused env key | `BLOCKED: host decision` |
 
 ---
 
@@ -128,12 +137,12 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 
 | Finding ID | Slice | Fix Commit SHA | Antigravity Correction Summary | Workflow State | Claude Verification Status |
 |---|---|---|---|---|---|
-| **H-01** | Gate 2a / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Replaced `orgContext.loadInitialContext()` on `TabsLayout` `OfflineBanner` `onRetry` with non-destructive `handleConnectivityRetry` (`contextApi.getContext()` probe + `retryProbeInFlightRef`), preserving `<Tabs>` & `sessionScopedCache` on `NETWORK_ERROR` (+1 regression test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
-| **L-01** | Gate 2a / M1 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Updated `createRequestId()` (`src/auth/apiClient.ts:64-87`) to prefer CSPRNG (`crypto.randomUUID()` / `crypto.getRandomValues()`). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
-| **Gate 2b F1 & L-02** | Gate 2b / M1 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Extended `clientLogger.ts` to strip custom-scheme & relative URL queries, redact `code`/`jwt`/`x-api-key`/camelCase token strings, and clone into `Object.create(null)` (+2 tests). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
-| **Gate 2b F2 & F3** | Gate 2b / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Updated `SessionScopedCache` to throw `RangeError` on `NaN`/non-positive constructor bounds, treat `ttlMs <= 0` as immediate delete/non-store, and NFC-normalize filter inputs (+1 test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
-| **Gate 2b F4 & L-02** | Gate 2b / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Added `reportAbort()` in `DefaultNetworkStatusMonitor` & `executeWithBackoff` so aborts after the 4s slow threshold clear `isSlow: false` (+1 test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
-| **M-01 & L-02 (Docs)** | Gate 2a / M0–M2 | *Audit Sync commit (current)* | Synchronized all existing `docs/handoff/*.md` files to `38ff5252` (`6d2f38b` + `38ff5252` SHAs, actual M1/M2 paths, and `477/477` test evidence) alongside the 5 new audit disclosure docs. | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEW PENDING` |
+| **H-01** | Gate 2a / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Replaced `orgContext.loadInitialContext()` on `TabsLayout` `OfflineBanner` `onRetry` with non-destructive `handleConnectivityRetry` (`contextApi.getContext()` probe + `retryProbeInFlightRef`), preserving `<Tabs>` & `sessionScopedCache` on `NETWORK_ERROR` (+1 regression test). | `IMPLEMENTED` / `REVIEW PENDING` | `VERIFIED` |
+| **L-01** | Gate 2a / M1 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Updated `createRequestId()` (`src/auth/apiClient.ts:64-87`) to prefer CSPRNG (`crypto.randomUUID()` / `crypto.getRandomValues()`). | `IMPLEMENTED` / `REVIEW PENDING` | `VERIFIED` |
+| **Gate 2b F1 & L-02** | Gate 2b / M1 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Extended `clientLogger.ts` to strip custom-scheme & relative URL queries, redact `code`/`jwt`/`x-api-key`/camelCase token strings, and clone into `Object.create(null)` (+2 tests). | `IMPLEMENTED` / `REVIEW PENDING` | `VERIFIED` |
+| **Gate 2b F2 & F3** | Gate 2b / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Updated `SessionScopedCache` to throw `RangeError` on `NaN`/non-positive constructor bounds, treat `ttlMs <= 0` as immediate delete/non-store, and NFC-normalize filter inputs (+1 test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEWED` (tests only; unwired, CR-01) |
+| **Gate 2b F4 & L-02** | Gate 2b / M2 | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | Added `reportAbort()` in `DefaultNetworkStatusMonitor` & `executeWithBackoff` so aborts after the 4s slow threshold clear `isSlow: false` (+1 test). | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEWED` (tests only; unwired, CR-01) |
+| **M-01 & L-02 (Docs)** | Gate 2a / M0–M2 | *Audit Sync commit (current)* | Synchronized all existing `docs/handoff/*.md` files to `38ff5252` (`6d2f38b` + `38ff5252` SHAs, actual M1/M2 paths, and `477/477` test evidence) alongside the 5 new audit disclosure docs. | `IMPLEMENTED` / `REVIEW PENDING` | `REVIEWED` with corrections CR-01, CR-03 |
 
 ---
 
@@ -157,7 +166,7 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 - **Repo Hygiene & Diff Checks (`336e0f5..38ff5252`):**
   - `python3 scripts/check_repo.py .`: `PASS` (5/5: `required`, `links`, `env`, `forbidden`, `pins`)
   - `git diff --check 336e0f5..38ff5252`: Exit code `0`
-- **Mobile Suite (`cd /Users/k.sathvik/Downloads/isolutions-textile-erp/apps/mobile`):**
+- **Mobile Suite (`cd <repo-root>/apps/mobile`):**
   - `bun run lint`: Passed (`0` errors, `0` warnings; Prettier `All matched files use Prettier code style!`)
   - `bun run typecheck`: Passed (`tsc --noEmit`, exit code `0`)
   - `bun run test -- --ci --json`: Passed (**`24/24` suites, `477/477` tests passed**, `0` failed, `0` skipped, `0` pending, `0` todo, `0` snapshots, `6.098 s`, `0` warnings)
@@ -210,13 +219,15 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 - **Antigravity:**
   1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit the audit-disclosure pack & synchronized `docs/handoff/*.md` files on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
   2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, `resilientFetch` + `sessionScopedCache` + `AbortController` report search wiring, `BUG-T09-2` stale snapshot fix) or resolve any findings raised by Claude.
-- **Claude:**
-  1. Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
+- **Claude (execution owner from 21 Dec takeover):**
+  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Next in order: CR-05, CR-02, CR-01 (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
+  1. (Done) Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
   2. Use [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) to independently review `558235d`, `3020b3c`, `0a5527b`, `6d2f38b`, `38ff5252`, and this audit-handoff commit (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8, `./CLAUDE_INDEPENDENT_REVIEW.md`, and `./CLAUDE_REVIEW_FINDINGS.md`.
 
 ---
 
 ## 13. Last Updated Timestamp and Updating Agent
 
-- **Last Updated:** `2026-12-21T14:10:00Z`
-- **Updating Agent:** **Antigravity** (`38ff5252` Gate 2 repair verified locally + full audit disclosure & `M-01`/`L-02` doc sync queued for commit & push to `origin/agent/antigravity-implementation`)
+- **Last Updated:** `2026-12-21` (IST evening)
+- **Updating Agent:** **Claude** (independent review recorded; takeover started)
+- **Current single writer:** Claude. Antigravity is paused by the owner. Before editing, anyone must check this field and `git fetch` first.

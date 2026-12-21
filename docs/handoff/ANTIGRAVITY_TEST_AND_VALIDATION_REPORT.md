@@ -1,7 +1,7 @@
 # Antigravity Test & Validation Report — Mobile App V1
 
 - **Audit Timestamp (UTC):** `2026-12-21T14:05:30Z` *(latest code run on `38ff5252`, plus final `check_repo.py` / `git diff --check` re-run on this docs commit)*
-- **Repository / Branch:** `/Users/k.sathvik/Downloads/isolutions-textile-erp` (`agent/antigravity-implementation`)
+- **Repository / Branch:** `<repo-root>` (`agent/antigravity-implementation`)
 - **Latest Code Commit Verified:** `38ff525210f8173ff76c71a81e1d16bed9ce8032`
 - **Review Status:** `REVIEW PENDING` (awaiting Claude independent verification)
 
