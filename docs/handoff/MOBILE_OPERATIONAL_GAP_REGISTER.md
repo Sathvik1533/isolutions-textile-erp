@@ -6,7 +6,7 @@
 
 | ID | Area | Gap (evidence) | Owner | Status | Smallest action to close |
 |---|---|---|---|---|---|
-| OG-01 | CI | `typescript.yml` triggers only on `pull_request` and on `push` to `main`; this branch has no PR, so no CI ran on any pushed commit. | Owner (create PR) | `OPEN` | Approve a **draft** PR `agent/antigravity-implementation` → its base, for CI only (no merge). |
+| OG-01 | CI | No CI had run on this branch. | Engineering | `FIXED` 22 Dec | Draft PR #78 opened (owner-authorised, never to be merged without the owner). CI results: see OG-12 and OG-13. |
 | OG-02 | Test reliability | Cold-cache Jest failures (CR-02). | Engineering | `FIXED` `1fdddf3` | Confirm green in CI once OG-01 is done. |
 | OG-03 | Toolchain | Node 24 is required (`.nvmrc`, CI), but evidence was produced on Node 25 and Node 20 (CR-07). | Engineering | `FIXED` `51910cd` | Evidence entries record `node -v` (24.22.3). |
 | OG-04 | Network resilience | M2 layer unwired (CR-01). | Engineering | `FIXED` `a5532ac`, `c987943` | Independent verification. |
@@ -14,6 +14,9 @@
 | OG-06 | Diagnostics privacy | Logger buffer survived logout (CR-05). | Engineering | `FIXED` `89891db` | Independent verification. |
 | OG-07 | Privacy screen | JS overlay only; no `FLAG_SECURE` / native snapshot cover (CR-04). | Owner (dependency pin) | `BLOCKED` | Approve one package in `VERSION-PINS.md` (candidate: `expo-screen-capture`, the version matching Expo SDK 58), then a device test of Recents and the app switcher. |
 | OG-08 | Endpoint config | `preview`/`production` EAS profiles have no `EXPO_PUBLIC_API_BASE_URL`; the app fails closed (CR-06). | Owner (domain/host) | `BLOCKED` | Name the production API host (DNS policy: `.com` primary). |
-| OG-09 | Native builds | No `eas` CLI, Xcode or connected device here; no Android/iOS build has been run on this branch. | Owner (accounts, device) | `BLOCKED` | Android: one connected device or an EAS account. iOS: Apple Developer Program (CAT-D-05) + a Mac with Xcode. |
+| OG-09 | Native builds | No `eas` CLI, full Xcode or connected device here (`adb` exists, no phone attached); no Android/iOS build has been run on this branch. | Owner (accounts, device) | `BLOCKED` | Android: one connected device or an EAS account. iOS: Apple Developer Program (CAT-D-05) + a Mac with Xcode. |
 | OG-10 | Backend integration | Live tests need the M3/M4 backend PRs (#66–#71, #76, #77) merged. | Owner (review) | `BLOCKED` | Review and merge order: the M3 stack first (see `SHARED_ENGINEERING_CONTROL.md` §10). |
+| OG-12 | CI secret scan | Gitleaks (full history) flagged a fake key in a logger-redaction test, commit `38ff525`. | Engineering | `FIXED` `4494c5e` | Reviewed false-positive entry in `.gitleaksignore` with a reason (documented repo process). CI secret scan now passes. |
+| OG-13 | CI dependency audit | `bun audit --audit-level=high` fails: `plist` <5.0.1 (GHSA-rwwr-mcmf-whxp), build-time only, also on `main`. | Owner (D10) | `OPEN` | Approve the `plist` override (tested locally; iOS prebuild path untested). |
+| OG-14 | iOS toolchain | No full Xcode, no iOS Simulator; no `eas`; no `android/` or `ios/` folders; `adb` present but no phone connected. | Owner | `OPEN` | Follow [MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md](./MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md); owner connects the SSD and a phone on 23 Dec. |
 | OG-11 | Public repository | Old commits on `main` and this branch still contain local home paths; current Mobile docs are clean (CR-03). | Owner | `OPEN` (history) | Docs PR for `HANDOFF.md`, `docs/PROGRESS.md`, `docs/reports/CODEX.md`; a history rewrite only with a separate approved plan. |

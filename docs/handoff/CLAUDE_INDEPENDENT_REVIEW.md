@@ -50,3 +50,11 @@ Not reviewed line by line: the full bodies of `resilientFetch.ts` (858 lines) an
   2. **Test evidence did not say whether the cache was warm or cold** (CR-02). Evidence should record the exact flags.
   3. The control file listed workflow states but no single "current writer" field. One was added in §13.
 - **Operational status:** the shared workflow is confirmed for reading and review. Pushing stays **blocked** until the owner confirms the public remote is acceptable, or makes it private.
+
+
+## 22 Dec 2026 addendum: first CI evidence (draft PR #78)
+
+- **What ran:** the repository's TypeScript workflow on `agent/antigravity-implementation` (owner-authorised draft PR, never to be merged without the owner).
+- **Passed in CI:** repo hygiene, workflow lint, dependency review, design-tokens tests, and for the Mobile app: lint, type check and **26/26 suites, 532/532 tests** (about 15 s on a clean runner). This is the first independent confirmation that the local results hold on a fresh machine.
+- **Failed in CI:** secret scan (CR-08, fixed in `4494c5e`) and the Mobile dependency audit (CR-09, awaiting owner decision D10).
+- **What this does and does not prove:** CI proves a clean-runner build and test pass. It does not prove device behaviour, live backend integration or production readiness.

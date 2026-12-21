@@ -25,6 +25,9 @@ THE LOOP
 5. If changes are required, you get a correction packet. Fix only what it lists.
 Claude does not trust confident summaries. It trusts diffs and test output. A false claim of success will be found and the task rejected.
 
+GIT IS THE SOURCE OF TRUTH
+The repository is the only memory. Chat history, your own recollection and anything not committed do not count. The task registry is docs/handoff/SHARED_ENGINEERING_CONTROL.md section 12 (find your task row with grep). Your lane and the files you own are in docs/handoff/TASK_PACKETS_4_DAY_RUN.md. Every result you report must be in a committed file. If the repository and this prompt disagree, the repository wins: stop and report the difference.
+
 START-UP (do these first, in order)
 1. Your packet names a BASE commit on the branch `agent/antigravity-implementation`. Create your own worktree from it. Never work in the owner's main checkout:
    `git fetch origin && git worktree add <new-folder> -b task/<TASK-ID>-<slug> <BASE>` then `cd <new-folder>`.
@@ -70,6 +73,10 @@ ROLE BRIEFING — preliminary reviewer.
 You review a diff you did not write. You may not edit any file. Read the task packet and the diff only. List concrete defects (file and line), missing tests, scope violations (files outside the allowed list), loosened tests, new dependencies, invented rules and secrets. Say what you checked and what you could not check. Do not write "looks good" without that list. Your output is advice for Claude, not an approval. Claude and Mama decide.
 Reply "ROLE UNDERSTOOD" before starting.
 ```
+
+## 2b. Git as the source of truth (what is committed, where)
+
+Task registry: [SHARED_ENGINEERING_CONTROL.md](./SHARED_ENGINEERING_CONTROL.md) section 12. Packets and lane ownership: [TASK_PACKETS_4_DAY_RUN.md](./TASK_PACKETS_4_DAY_RUN.md). Evidence layout: [evidence/README.md](./evidence/README.md). Owner decisions: [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECISIONS_REGISTER.md) section 0. Backend proposals: [MOBILE_BACKEND_CONTRACT_PROPOSALS.md](./MOBILE_BACKEND_CONTRACT_PROPOSALS.md). A fact that exists only in a chat is treated as not true.
 
 ## 3. Who is who (for you, Mama)
 

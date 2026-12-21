@@ -43,7 +43,7 @@
 
 | # | Check | Evidence | State |
 |---|---|---|---|
-| D1 | Protected CI green on the release commit | CI run link | `NOT MET` (no PR, so no CI has run on this branch) |
+| D1 | Protected CI green on the release commit | CI run link | `PARTIAL`: draft PR #78 ran CI on 22 Dec. 6 of 7 checks pass including lint, types and 532/532 tests; the audit step fails on a new `plist` advisory (D10). Not green until that is fixed. |
 | D2 | Android release build installs and passes the critical paths on a real phone | Device log, screenshots | `NOT MET` |
 | D3 | iOS release build on a real iPhone or TestFlight | Same | `NOT MET` (needs an Apple Developer account) |
 | D4 | 320 dp width and 200% text, TalkBack, VoiceOver | Device recordings; Jest guards (MOB-A1) are only partial proof | `NOT MET` |

@@ -244,26 +244,31 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 
 ---
 
-## 12. Next Actions with Responsible Agent (ordered implementation queue, 22 Dec 2026)
+## 12. Next Actions with Responsible Agent (task registry; Git is the source of truth)
 
-Status words follow the workflow states. "Who" is the implementer; every task is reviewed by Claude before it counts. Category as in [GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md](./GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md) §3.
+Draft PR **#78** (CI only, never to be merged without the owner) exists for this branch. Lanes, file ownership and packets: [TASK_PACKETS_4_DAY_RUN.md](./TASK_PACKETS_4_DAY_RUN.md). Owner decisions: [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECISIONS_REGISTER.md) section 0. Backend proposals: [MOBILE_BACKEND_CONTRACT_PROPOSALS.md](./MOBILE_BACKEND_CONTRACT_PROPOSALS.md). Every task is reviewed by Claude before it counts.
 
-| Order | Task | Category | Who implements | State | Blocked by |
-|---|---|---|---|---|---|
-| 1 | **MOB-A1** 320 dp / 200% text guard tests (packet: protocol §9) | A | Local model, then Claude review | `PLANNED` | Local model setup (SSD, Ollama, OpenCode) |
-| 2 | **MOB-A2** report screen states: loading, empty, error, offline, stale each reachable and tested | A | Local model | `PLANNED` | none |
-| 3 | **MOB-A3** F09 share options view model (pure function; WhatsApp and email only; no network, no send) | A | Local model (packet: [TASK_PACKETS_4_DAY_RUN.md](./TASK_PACKETS_4_DAY_RUN.md)) | `PLANNED` | none |
-| 4 | **MOB-B1** feedback message validation (pure function; the form and sending come later) | B | Local model (same packet file) | `PLANNED` | Endpoint and 1000-character limit need owner approval (GD-05) |
-| 5 | M4 AI task screens (GP-04 to GP-06) | C | Claude (money and wallet are Claude-only) | `BLOCKED` | Owner decision 8 |
-| 6 | M3 T15 exports, T18 charts | C | Claude | `BLOCKED` | Pins, R2, chart definitions |
-| 7 | M5 sessions screen | C | Claude | `BLOCKED` | Backend sessions endpoint |
-| 8 | CR-04 native privacy screen | C | Claude | `BLOCKED` | Pin approval |
-| 9 | Independent verification of Claude's own `FIXED` items (CR-01, CR-02, CR-05, CR-07, search cancel, credit balance) | review | A different reviewer (Antigravity when resumed, or an owner-chosen reviewer) | `REVIEW PENDING` | A second reviewer |
+| Order | Task (lane) | Who implements | State | Depends on |
+|---|---|---|---|---|
+| 1 | **MOB-A1** 320 dp / 200% text guard tests (B) | Local model | `PLANNED` | Local model setup |
+| 2 | **MOB-A2** report state tests (A) | Local model | `PLANNED` | none |
+| 3 | **MOB-A3** share options logic (E) | Local model | `PLANNED` | none |
+| 4 | **MOB-C1** export job status logic (C) | Local model | `PLANNED` | none |
+| 5 | **MOB-D1** AI prompt check (D) | Local model | `PLANNED` | none |
+| 6 | **MOB-B1** feedback validation (F) | Local model | `PLANNED` | GD-05 for the limit |
+| 7 | **MOB-E1** share panel (E) | Local model | `PLANNED` | MOB-A3 merged |
+| 8 | Typed export API client and export screen | Claude | `BLOCKED` | D7 (list and download endpoints), D2 (pins), D5 (R2) |
+| 9 | Chart framework (five charts, no real numbers) | Claude | `PLANNED` | none for the frame; D3 for numbers |
+| 10 | AI task screens (ASK, EXPLAIN, CAPTURE) and CAPTURE review UI | Claude | `BLOCKED` | D1, D7 |
+| 11 | Device sessions client and UI | Claude | `BLOCKED` | D7 (auth endpoints) |
+| 12 | Privacy screen wiring (CR-04) | Claude | `BLOCKED` | D2 |
+| 13 | Fix CI dependency audit (CR-09) | Claude | `BLOCKED` | D10 |
+| 14 | Device test runs (Android phone first) | Owner or tester, Claude reviews evidence | `PLANNED` | 23 Dec: SSD, phone; procedure in [MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md](./MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md) |
+| 15 | Independent verification of Claude's own `FIXED` items (CR-01, 02, 05, 07, 08, search cancel, credit balance) | A second reviewer | `REVIEW PENDING` | A second reviewer |
 
-- **Claude (primary, Git writer):** reviews every task above, keeps the ledgers current, and implements the Claude-only tasks (auth, wallet, money, contracts).
-- **Local and free-tier models:** tasks 1 to 4 only, using the packet and the BYOK prompt.
+- **Claude (primary, Git writer):** reviews every task, keeps the ledgers current, does the Claude-only rows.
+- **Local and free-tier models:** rows 1 to 7 only, one at a time on this Mac (8 GiB RAM).
 - **Antigravity (paused):** nothing until the owner resumes it.
-- **Owner:** see GD-01..GD-09 in [OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md](./OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md) and decision 8 in [MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md](./MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md) §4.
 
 ---
 

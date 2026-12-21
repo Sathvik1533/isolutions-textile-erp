@@ -2,6 +2,27 @@
 
 - **Purpose:** Isolate genuine Category D owner/external decisions so unrelated, dependency-ready Mobile App (Android & iOS) slices in Milestones M0–M5 proceed immediately without guessing business, accounting, pricing, or vendor rules.
 
+## 0. Consolidated Mobile M3 to M5 decision register (22 Dec 2026, single list; owner is not interrupted for anything else)
+
+Engineering continues on everything that does not depend on these. "Continue meanwhile" says what keeps moving. Contract detail: [MOBILE_BACKEND_CONTRACT_PROPOSALS.md](./MOBILE_BACKEND_CONTRACT_PROPOSALS.md). Growth-only decisions GD-01..GD-09 stay in [OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md](./OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md).
+
+| ID | Exact decision | Recommended | Why needed | If approved | If deferred | Continue meanwhile? |
+|---|---|---|---|---|---|---|
+| D1 | AI task mapping for ASK, EXPLAIN, CAPTURE (was "decision 8") | Option 1: ASK = `speak_to_erp`, EXPLAIN = `bi_assistant`, CAPTURE = new `smart_entry` | Mobile cannot submit a task without it | Backend adds the enum value and the result, credit-error and upload fields; Mobile builds the task screens | AI tab stays "balance only" | Yes: prompt validation, availability logic, UI states, tests (MOB-D1) |
+| D2 | Approve packages and pins: `expo-print`, `expo-sharing`, `expo-screen-capture` (Expo SDK 58 versions) | Approve all three | Print/share (T15, F09) and the native privacy screen (CR-04) cannot be built or proven without them | I add them to `VERSION-PINS.md` and wire the code | No export file handling, no Recents privacy | Yes: logic and UI against stubs; nothing installed |
+| D3 | Confirm the open definitions of the five approved charts (see contract proposals §4) | Mama answers per chart | Charts must match the ERP's own numbers | Charts built to the confirmed rules | Frame, states and layouts ready; no real numbers shown | Yes |
+| D4 | Merge order of backend PRs | Reports stack #66 to #71, #76; MR1 #70, #73; credits #77 (order in contract proposals §7) | Live integration tests need merged contracts | I rerun Mobile against merged `main` | Mobile stays tested on fixtures only | Yes |
+| D5 | Purchase one private Cloudflare R2 bucket | Approve when D2 and T15 backend are ready | Export files and CAPTURE uploads | Backend stores and serves files | No real export download | Yes |
+| D6 | Production API host (domain policy: `.com` primary) | Name the host when infrastructure is ready | Release builds fail closed without it | I set the EAS production variable | No release build can reach a server | Yes |
+| D7 | Backend contract extensions: result and `smart_entry` (D1), `402 AI_CREDITS_INSUFFICIENT`, AI uploads, exports list and download, auth sessions list and revoke, communication send with pending approval | Approve as proposals and assign to the backend owner | Mobile cannot work against endpoints that do not exist | Contract PRs, then Mobile integration | Mobile shows "not available yet" states | Yes |
+| D8 | Native devices and Apple: connect one Android phone; Apple Developer Program account and a Mac with full Xcode for iOS | Connect a phone first | Device evidence for accessibility, poor network, privacy screen; TestFlight | Procedure in [MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md](./MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md) | No device evidence; milestones cannot reach "device tested" | Yes |
+| D10 | Approve an override that pins the build-time package `plist` to `^5.2.2` (it is 3.1.1 today) in `apps/mobile/package.json` and the lockfile | Approve, in a separate small commit | CI `bun audit` fails on a new high advisory (GHSA-rwwr-mcmf-whxp) in `plist`, reached only through Expo's iOS config tools. The same version is on `main`, so every CI run touching `apps/**` fails. | Audit goes green. Tested locally: audit clean, `expo config` loads, 532/532 tests. **Not tested:** the iOS prebuild path (needs Xcode). | CI on PR 78 and later Mobile PRs stays red on this one step | Yes |
+| D9 | Cloud model providers for open-source agents (GD-08) | Local models only until named | Policy §6 | Named provider allowed | Local only | Yes |
+
+Already answered, not asked again: draft PR for CI (opened as #78 on 22 Dec, never to be merged without owner approval); Gitleaks false-positive handling (documented process used).
+
+---
+
 ## 1. Category D Decisions (Require Explicit Owner / Mama / External Partner Decision)
 
 | Decision ID | Topic & Source | What Is Unresolved | Owner | What It Blocks | What Proceeds Meanwhile (Not Blocked) |

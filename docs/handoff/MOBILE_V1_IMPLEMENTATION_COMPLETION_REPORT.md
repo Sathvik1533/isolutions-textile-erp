@@ -45,7 +45,7 @@
 3. M5 accessibility checks at 320 dp and 200% text.
 4. Regression run, readiness report update.
 
-## 4. Owner decisions needed (each unblocks named work)
+## 4. Owner decisions needed (superseded by the consolidated register: [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECISIONS_REGISTER.md) section 0, D1 to D10; the list below is kept for history)
 
 | # | Decision | Unblocks |
 |---|---|---|
@@ -57,3 +57,20 @@
 | 6 | R2 bucket purchase | Export files (T15) |
 | 7 | Backend task: session list and single-device revoke in the auth service | M5 sessions screen |
 | 8 | Approve the AI V1 strategy (AI-D1..D10) and T20, including which contract `task_kind` each Mobile action uses; backend adds a task result field, an insufficient-credit problem code and a `CAPTURE` image input | M4 AI task screens |
+
+## 5. Evidence levels per milestone (22 Dec 2026, honest)
+
+`Yes` means evidence exists. `Partial` means some parts only. `No` means none. "Reviewed" means someone other than the author checked it.
+
+| Level | M3 reports | M4 AI and credits | M5 sessions, sharing, accessibility |
+|---|---|---|---|
+| Implemented | Partial (search cancel, resilience, catalogue cache; exports and charts not built) | Partial (credit balance only) | No |
+| Integrated with a real backend | No (backend PRs unmerged) | No (PR #77 unmerged) | No (endpoints do not exist) |
+| Unit tested | Yes for what exists (532/532 locally and in CI) | Yes for the balance (30 tests) | No |
+| Integration tested | No | No | No |
+| Independently reviewed | No (Claude's own fixes are `FIXED`, not `VERIFIED`) | No | No |
+| Device tested | No | No | No |
+| Staging ready | No | No | No |
+| Production ready | No | No | No |
+
+No milestone is complete. Each unresolved dependency is a numbered decision in the register (D1 to D10).
