@@ -2,6 +2,7 @@
 
 - **Workflow Status (21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `IMPLEMENTED` / `REVIEW PENDING` after Claude's CR-01 fix (was `CORRECTION REQUIRED`; Claude cannot verify its own fix) · Gate 2 Repair `REVIEWED` · M3 `IMPLEMENTING` (search cancel `81f93a4`; T15 exports and T18 charts blocked) · M4, M5 `PLANNED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
 - **Roles (owner instruction, 21 Dec 2026):** primary implementation engineer = **Claude**; secondary reviewer = **Antigravity (paused)**; sole Git writer = **Claude**.
+- **Multi-model transition (owner directive, 22 Dec 2026):** premium agents are at their limits. Local and free-tier models implement bounded tasks through any BYOK agent tool; Claude writes the task packets and reviews; Mama accepts. Rules: [MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md](./MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md) and [UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md](./UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md). Implementation agents commit locally and never push; the single Git writer below pushes after review.
 - **Current milestone:** M3 (reports completion) → M4. **Current task:** M3 report screen states (loading, empty, error, offline, stale), then M5 accessibility at 320 dp / 200% text. **Latest completed task:** M4 credit balance (`51960b6`). M4 AI task screens are blocked on owner decision 8 in the completion report.
 - **Open defects:** CR-04 (blocked: pin approval), CR-06 (blocked: API host). **Evidence:** Jest 26/26 suites, 532/532 tests, warm and `--no-cache`, Node 24.22.3; no CI run (OG-01).
 - **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The owner approved public pushes to this branch on 21 Dec 2026. Every push is preceded by a diff scan for paths and secrets.
@@ -34,6 +35,9 @@
   - [ANTIGRAVITY_TEST_AND_VALIDATION_REPORT.md](./ANTIGRAVITY_TEST_AND_VALIDATION_REPORT.md) (Audit Disclosure)
   - [ANTIGRAVITY_REQUIREMENTS_TRACEABILITY.md](./ANTIGRAVITY_REQUIREMENTS_TRACEABILITY.md) (Audit Disclosure)
   - [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) (Audit Review Packet)
+  - [SPECIFICATION_ZIP_DIFFERENTIATOR_AND_RECONCILIATION_REPORT.md](./SPECIFICATION_ZIP_DIFFERENTIATOR_AND_RECONCILIATION_REPORT.md) (22 Dec reconciliation of the Growth Pack against v3.6)
+  - [GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md](./GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md), [FOUR_PRODUCT_GROWTH_FEATURE_TRACEABILITY.md](./FOUR_PRODUCT_GROWTH_FEATURE_TRACEABILITY.md), [PRODUCT_ISOLATION_AND_CROSS_PRODUCT_IMPACT_REVIEW.md](./PRODUCT_ISOLATION_AND_CROSS_PRODUCT_IMPACT_REVIEW.md), [OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md](./OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md)
+  - [MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md](./MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md), [UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md](./UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md) (22 Dec multi-model workflow)
 
 ---
 
@@ -239,20 +243,31 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 
 ---
 
-## 12. Next Actions with Responsible Agent
+## 12. Next Actions with Responsible Agent (ordered implementation queue, 22 Dec 2026)
 
-- **Claude (primary, sole Git writer):**
-  1. Done: M4 credit balance (`51960b6`). AI task screens wait for owner decision 8 (task-kind mapping, result field, insufficient-credit code).
-  2. M3 remainder that is not blocked: loading, empty, error, offline and stale states on report screens.
-  3. M5 groundwork that is not blocked: accessibility at 320 dp and 200% text.
-  4. Keep the completion report, readiness report, findings and gap register current after every unit.
-- **Antigravity (paused):** nothing until the owner resumes it. Then follow the resume protocol and verify Claude's `FIXED` items.
-- **Owner:** see the decision list in [MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md](./MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md) §4.
+Status words follow the workflow states. "Who" is the implementer; every task is reviewed by Claude before it counts. Category as in [GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md](./GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md) §3.
+
+| Order | Task | Category | Who implements | State | Blocked by |
+|---|---|---|---|---|---|
+| 1 | **MOB-A1** 320 dp / 200% text guard tests (packet: protocol §9) | A | Local model, then Claude review | `PLANNED` | Local model setup (SSD, Ollama, OpenCode) |
+| 2 | **MOB-A2** report screen states: loading, empty, error, offline, stale each reachable and tested | A | Local model | `PLANNED` | none |
+| 3 | **MOB-A3** F09 share view model (pure function; no network, no send) | A | Claude writes the packet; local model implements | `PLANNED` | none |
+| 4 | **MOB-B1** in-app feedback form plus typed client behind a flag; no ERP data | B | Local model | `PLANNED` | Backend endpoint is a separate task (GD-05) |
+| 5 | M4 AI task screens (GP-04 to GP-06) | C | Claude (money and wallet are Claude-only) | `BLOCKED` | Owner decision 8 |
+| 6 | M3 T15 exports, T18 charts | C | Claude | `BLOCKED` | Pins, R2, chart definitions |
+| 7 | M5 sessions screen | C | Claude | `BLOCKED` | Backend sessions endpoint |
+| 8 | CR-04 native privacy screen | C | Claude | `BLOCKED` | Pin approval |
+| 9 | Independent verification of Claude's own `FIXED` items (CR-01, CR-02, CR-05, CR-07, search cancel, credit balance) | review | A different reviewer (Antigravity when resumed, or an owner-chosen reviewer) | `REVIEW PENDING` | A second reviewer |
+
+- **Claude (primary, Git writer):** reviews every task above, keeps the ledgers current, and implements the Claude-only tasks (auth, wallet, money, contracts).
+- **Local and free-tier models:** tasks 1 to 4 only, using the packet and the BYOK prompt.
+- **Antigravity (paused):** nothing until the owner resumes it.
+- **Owner:** see GD-01..GD-09 in [OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md](./OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md) and decision 8 in [MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md](./MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md) §4.
 
 ---
 
 ## 13. Last Updated Timestamp and Updating Agent
 
 - **Last Updated:** `2026-12-21` (IST evening)
-- **Updating Agent:** **Claude** (after `51960b6`)
+- **Updating Agent:** **Claude** (22 Dec reconciliation and multi-model policy, after `e1a723e`)
 - **Current single writer:** Claude. Antigravity is paused by the owner. Before editing, anyone must check this field and `git fetch` first.
