@@ -541,6 +541,37 @@ describe('MR1 Reports screens (List & Detail)', () => {
       });
     }
 
+    it('M3 search cancellation: leaving the screen aborts the in-flight search request', async () => {
+      seedStoredOrg();
+      seedStoredSession();
+      setupStandardFetch();
+      const standard = mockFetch.getMockImplementation();
+      let searchSignal: AbortSignal | null | undefined;
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/search')) {
+          searchSignal = init?.signal;
+          return new Promise(() => {});
+        }
+        return standard?.(url, init);
+      });
+
+      const view = await renderWithAllProviders(<ReportDetailScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId('report-search-button')).toBeTruthy();
+      });
+      await fireEvent.press(screen.getByTestId('report-search-button'));
+      await waitFor(() => {
+        expect(searchSignal).toBeDefined();
+      });
+      expect(searchSignal?.aborted).toBe(false);
+
+      await act(async () => {
+        view.unmount();
+      });
+
+      expect(searchSignal?.aborted).toBe(true);
+    });
+
     it('renders initial copy without auto-loading, builds all 4 filter types, reloads cascading child options, and shows retry/truncated states', async () => {
       seedStoredOrg();
       seedStoredSession();

@@ -203,6 +203,8 @@ export default function ReportDetailScreen() {
   const drillReqSeqRef = useRef(0);
   const isSearchingRef = useRef(false);
   const activeSearchSeqRef = useRef(0);
+  // M3 search cancellation: the in-flight search is aborted when the screen closes or the report changes.
+  const searchAbortRef = useRef<AbortController | null>(null);
   const filterRevisionRef = useRef(0);
 
   const [manifestState, setManifestState] = useState<ManifestLoadState>({ kind: 'loading' });
@@ -562,6 +564,8 @@ export default function ReportDetailScreen() {
     return () => {
       manifestLoadSeqRef.current += 1;
       isSearchingRef.current = false;
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
     };
   }, [
     canLoadReport,
@@ -698,13 +702,19 @@ export default function ReportDetailScreen() {
     setSearchState(began.state);
 
     const normalizedFilters = normalizeSearchFilters(manifest.parameters, filtersRef.current);
+    const searchAbort = new AbortController();
+    searchAbortRef.current = searchAbort;
 
     void reportsApi
-      .search(manifest.id, {
-        search_seq: seq,
-        filters: normalizedFilters,
-        page_size: effectivePageSize,
-      })
+      .search(
+        manifest.id,
+        {
+          search_seq: seq,
+          filters: normalizedFilters,
+          page_size: effectivePageSize,
+        },
+        searchAbort.signal,
+      )
       .then((res) => {
         if (!mountedRef.current || loadSeq !== manifestLoadSeqRef.current) {
           return;
