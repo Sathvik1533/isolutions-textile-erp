@@ -210,128 +210,94 @@
   },
   "snapshot_response": {
     "snapshot_id": "snp_syn_0001_00001",
+    "report_id": "stock_pieces",
     "manifest_version": 1,
-    "query_context": {
-      "tenant_id": "ten_syn_0001",
+    "context": {
       "company_id": "cmp_syn_0001_01",
       "branch_id": "brn_syn_0001_01",
       "outlet_id": "out_syn_0001_01",
-      "fiscal_year_id": "fyr_syn_0001_26",
-      "report_id": "rpt_syn_00534"
+      "financial_year_id": "fyr_syn_0001_26"
+    },
+    "filters": {
+      "received": {
+        "from": "2026-04-01",
+        "to": "2027-03-31"
+      },
+      "quality": "all"
     },
     "watermark": "2026-12-18T01:05:00Z",
-    "summary": {
-      "piece_count": 5,
-      "total_quantity": "534.25",
-      "average_quantity": "106.85",
-      "unit": "m"
-    },
-    "cursor": "cur_syn_v1_end",
-    "permission_epoch": 1,
-    "items": [
+    "expires_at": "2026-12-18T02:05:00Z",
+    "summary": [
       {
-        "piece_id": "pce_syn_0001_P001",
-        "tenant_id": "ten_syn_0001",
-        "company_id": "cmp_syn_0001_01",
-        "branch_id": "brn_syn_0001_01",
-        "outlet_id": "out_syn_0001_01",
-        "fiscal_year_id": "fyr_syn_0001_26",
-        "piece_code": "P001",
-        "lot_code": "00534",
+        "id": "pieces",
+        "label": "Pieces",
+        "op": "count",
+        "value": 5
+      },
+      {
+        "id": "total_m",
+        "label": "Total meters",
+        "op": "sum",
+        "column": "meters",
+        "value": "534.25"
+      },
+      {
+        "id": "avg_m",
+        "label": "Average meters",
+        "op": "avg",
+        "column": "meters",
+        "value": "106.85"
+      }
+    ],
+    "total_rows": 5,
+    "page_size": 25,
+    "rows": [
+      {
+        "id": "pce_syn_0001_P001",
+        "piece_no": "P001",
         "quality": "Cotton 60",
         "design": "D101",
         "colour": "Red",
-        "quantity": "101.50",
-        "unit": "m",
-        "rate_amount": "240.00",
-        "currency": "INR",
-        "version": 1,
-        "source_epoch": 1,
-        "recorded_at": "2026-12-18T01:00:00Z"
+        "lot": "00534",
+        "meters": "101.50"
       },
       {
-        "piece_id": "pce_syn_0001_P002",
-        "tenant_id": "ten_syn_0001",
-        "company_id": "cmp_syn_0001_01",
-        "branch_id": "brn_syn_0001_01",
-        "outlet_id": "out_syn_0001_01",
-        "fiscal_year_id": "fyr_syn_0001_26",
-        "piece_code": "P002",
-        "lot_code": "00534",
+        "id": "pce_syn_0001_P002",
+        "piece_no": "P002",
         "quality": "Rayon 40",
         "design": "D102",
         "colour": "Blue",
-        "quantity": "102.50",
-        "unit": "m",
-        "rate_amount": "195.00",
-        "currency": "INR",
-        "version": 1,
-        "source_epoch": 1,
-        "recorded_at": "2026-12-18T01:01:00Z"
+        "lot": "00534",
+        "meters": "102.50"
       },
       {
-        "piece_id": "pce_syn_0001_P003",
-        "tenant_id": "ten_syn_0001",
-        "company_id": "cmp_syn_0001_01",
-        "branch_id": "brn_syn_0001_01",
-        "outlet_id": "out_syn_0001_01",
-        "fiscal_year_id": "fyr_syn_0001_26",
-        "piece_code": "P003",
-        "lot_code": "00534",
+        "id": "pce_syn_0001_P003",
+        "piece_no": "P003",
         "quality": "Cotton 80",
         "design": "D103",
         "colour": "Green",
-        "quantity": "101.00",
-        "unit": "m",
-        "rate_amount": "275.50",
-        "currency": "INR",
-        "version": 1,
-        "source_epoch": 1,
-        "recorded_at": "2026-12-18T01:02:00Z"
+        "lot": "00534",
+        "meters": "101.00"
       },
       {
-        "piece_id": "pce_syn_0001_P004",
-        "tenant_id": "ten_syn_0001",
-        "company_id": "cmp_syn_0001_01",
-        "branch_id": "brn_syn_0001_01",
-        "outlet_id": "out_syn_0001_01",
-        "fiscal_year_id": "fyr_syn_0001_26",
-        "piece_code": "P004",
-        "lot_code": "00534",
+        "id": "pce_syn_0001_P004",
+        "piece_no": "P004",
         "quality": "Polyester",
         "design": "D104",
         "colour": "Yellow",
-        "quantity": "109.00",
-        "unit": "m",
-        "rate_amount": "160.00",
-        "currency": "INR",
-        "version": 1,
-        "source_epoch": 1,
-        "recorded_at": "2026-12-18T01:03:00Z"
+        "lot": "00534",
+        "meters": "109.00"
       },
       {
-        "piece_id": "pce_syn_0001_P005",
-        "tenant_id": "ten_syn_0001",
-        "company_id": "cmp_syn_0001_01",
-        "branch_id": "brn_syn_0001_01",
-        "outlet_id": "out_syn_0001_01",
-        "fiscal_year_id": "fyr_syn_0001_26",
-        "piece_code": "P005",
-        "lot_code": "00534",
+        "id": "pce_syn_0001_P005",
+        "piece_no": "P005",
         "quality": "Linen",
         "design": "D105",
         "colour": "Black",
-        "quantity": "120.25",
-        "unit": "m",
-        "rate_amount": "320.00",
-        "currency": "INR",
-        "version": 1,
-        "source_epoch": 1,
-        "recorded_at": "2026-12-18T01:04:00Z"
+        "lot": "00534",
+        "meters": "120.25"
       }
-    ],
-    "version": 1,
-    "source_epoch": 1
+    ]
   },
   "problem_details": [
     {

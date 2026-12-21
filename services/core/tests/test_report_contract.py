@@ -120,7 +120,9 @@ def test_report_flow_matches_the_contract(grp):  # noqa: F811
     snapshot = f"/api/v1/snapshots/{sid}"
     call(grp, t, "post", f"{snapshot}/page", f"{snapshots}/page", {"page_size": 10, "page": 1})
     call(grp, t, "post", f"{snapshot}/page", f"{snapshots}/page", {"page_size": 10, "around": found["rows"][0]["id"]})
-    grouped = call(grp, t, "post", f"{snapshot}/group", f"{snapshots}/group", {"dimensions": ["lot"], "page_size": 10, "page": 1})  # fmt: skip
+    grouped = call(
+        grp, t, "post", f"{snapshot}/group", f"{snapshots}/group", {"dimensions": ["lot"], "page_size": 10, "page": 1}
+    )
     key = grouped["groups"][0]["key"]
     call(grp, t, "post", f"{snapshot}/drill", f"{snapshots}/drill", {"group_key": key, "page_size": 10, "page": 1})
 
@@ -129,7 +131,9 @@ def test_report_flow_matches_the_contract(grp):  # noqa: F811
     call(grp, t, "delete", f"{stock}/favourite", f"{reports}/favourite", status=204)
 
     call(grp, t, "get", "/api/v1/reports/no_such_report/manifest", f"{reports}/manifest", status=404)
-    call(grp, t, "post", f"{stock}/search", f"{reports}/search", {"search_seq": 1, "filters": {"quality": 7}}, status=400)  # fmt: skip
+    call(
+        grp, t, "post", f"{stock}/search", f"{reports}/search", {"search_seq": 1, "filters": {"quality": 7}}, status=400
+    )
     call(grp, t, "post", f"{stock}/search", f"{reports}/search", {"search_seq": 1, "filters": {}}, status=409)
 
 

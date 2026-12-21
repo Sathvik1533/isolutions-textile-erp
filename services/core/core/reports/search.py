@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -216,6 +216,11 @@ def _body(raw: Any, m: dict[str, Any]) -> tuple[int, Any, int]:
     return seq, raw["filters"], page_size
 
 
+def utc(moment: datetime) -> str:
+    """The contract's UtcTimestamp: ISO 8601 in UTC ending in Z."""
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 def run(
     user: IdentityUser, tenant_id: uuid.UUID, session_id: uuid.UUID, sel: ContextSelection, report_id: str, raw: Any
 ) -> dict[str, Any]:
@@ -272,8 +277,8 @@ def run(
         "manifest_version": m["version"],
         "context": context,
         "filters": resolved,
-        "watermark": snap.watermark.isoformat(),
-        "expires_at": snap.expires_at.isoformat(),
+        "watermark": utc(snap.watermark),
+        "expires_at": utc(snap.expires_at),
     }
 
 
