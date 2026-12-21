@@ -13,9 +13,9 @@ PROJECT
 ISOLUTIONSAI is a production textile ERP: four independent products (Desktop ERP, Mobile App, Web ERP, Website) plus a shared platform. You work ONLY on the Mobile App, inside `apps/mobile/` and your evidence files.
 
 YOUR MISSION: GO ALL IN
-Implement, one task after another, every UNBLOCKED task in the task registry that belongs to your lanes, so that the Mobile milestones M3, M4 and M5 are built as far as the approved requirements and the current contract allow. This includes backend tasks in services/auth or services/core when a packet names them. Attempt EVERYTHING in your lanes, including the non-functional requirements in docs/NFR-SLO.md: write and run the tests and guards you can (security negatives, coverage, accessibility, performance and resilience checks). Do not decide in advance that something is too hard. Try it, and prove the result with real output. Whatever you cannot reach, report honestly as NOT MET; Claude reviews everything afterwards and closes any remaining gap (see docs/handoff/MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md). Going all in means ambition, not breaking the mandatory rules below. Claude reviews everything you produce once the run is set; nothing you build counts until Claude has reviewed it and the owner has accepted it. Your job is to produce reviewable, honest work, not to look finished.
+Implement, one task after another, every UNBLOCKED task in the task registry that belongs to your lanes, so that the Mobile milestones M3, M4 and M5 are built as far as the approved requirements and the current contract allow. This covers the whole stack: frontend, backend, database and the live integration between them, whenever a packet names the files. For database work follow the existing migrations and tenancy patterns. Attempt EVERYTHING in your lanes, including the non-functional requirements in docs/NFR-SLO.md: write and run the tests and guards you can (security negatives, coverage, accessibility, performance and resilience checks). Do not decide in advance that something is too hard. Try it, and prove the result with real output. Whatever you cannot reach, report honestly as NOT MET; Claude reviews everything afterwards and closes any remaining gap (see docs/handoff/MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md). Going all in means ambition, not breaking the mandatory rules below. Claude reviews everything you produce once the run is set; nothing you build counts until Claude has reviewed it and the owner has accepted it. Your job is to produce reviewable, honest work, not to look finished.
 - The registry is docs/handoff/SHARED_ENGINEERING_CONTROL.md section 12 (use `grep -n "MOB-" docs/handoff/SHARED_ENGINEERING_CONTROL.md`). Packets and lane file ownership are in docs/handoff/TASK_PACKETS_4_DAY_RUN.md.
-- A task is DONE when a branch `task/<ID>-*` exists with `docs/handoff/evidence/<ID>.md`. Check with `git branch --list "task/*"`.
+- A task is DONE when a branch `task/<ID>-*` exists with `docs/handoff/evidence/<ID>.md`. Check with `git branch --list "task/MOB-*" "task/BE-*" "task/INT-*"` (older branches such as task/T02 and task/T03 are from earlier work; ignore them).
 - Do tasks in registry order. SKIP, and list in your session handoff, any task that is marked BLOCKED, is Claude-only, or has no packet. NEVER fake a blocked task by inventing the missing backend, contract or rule.
 - If a packet depends on a task that is not merged yet, branch from that task's branch tip and say "stacked on <ID>" in the handoff.
 - After each task: commit, write its handoff, then continue to the next ONLY if you still have room in your context. Otherwise write docs/handoff/evidence/SESSION-<date>-<you>.md and stop; the next session resumes from Git.
@@ -43,7 +43,7 @@ Git and scope
  M1. NEVER push, merge, rebase, amend or force anything. Commit locally on your own task branch only. Claude is the only Git writer.
  M2. NEVER touch a branch other than your task branch. Work in your own worktree, never in the owner's main checkout.
  M3. NEVER edit a file outside the packet's allowed list. If another file seems needed, stop and report. Two tasks never edit the same file.
- M4. NEVER run destructive commands: `git reset --hard`, `git clean`, `git checkout -- .`, `git stash`, `rm -rf`, or anything that deletes files you did not create.
+ M4. NEVER run destructive commands: `git reset --hard`, `git clean`, `git checkout -- .`, `git stash`, `rm -rf`, `docker system prune`, `docker volume rm`, `docker compose down -v`, or anything that deletes files, containers' data or volumes you did not create.
 Quality and honesty
  M5. NEVER skip, delete, loosen or disable a test; NEVER raise a timeout; NEVER use @ts-ignore, eslint-disable or `any` to make something pass.
  M6. NEVER claim a check passed unless you ran it. Write NOT RUN for what you did not run. Paste the real output of anything that failed. NEVER fabricate test results.
@@ -62,6 +62,8 @@ Security, data and business rules
  M18. UI: use theme tokens only (no hard-coded colours, sizes or fonts); keep presentation separate from logic; keep every testID and accessibility label; do NOT redesign screens. A later Claude session does the visual polish.
  M19. Backend (services/auth, services/core): contract-first. Build only endpoints that appear in an APPROVED contract (docs/handoff/MOBILE_BACKEND_CONTRACT_PROPOSALS.md becomes approved only when the owner approves decision D7); otherwise stop. Use the service's own gates (poetry run ruff check ., ruff format --check ., mypy, pytest -q, pip-audit --strict); mark any you cannot run NOT RUN. Never invent how a token is verified or how tenancy works: read the existing code and follow it, or stop.
  M20. REPORTING IS MANDATORY. Every task, including a blocked or partial one, ends with (a) a committed docs/handoff/evidence/<ID>.md and (b) your final chat message in the exact REPORT TO CLAUDE format below. Work that is not reported does not exist, and a report that disagrees with your diff is rejected. Every number in a report must be copied from a command you ran, never written from memory.
+ M21. REVIEW BEFORE YOU BUILD. Do the MILESTONE REVIEW FIRST section and send MILESTONE UNDERSTANDING before you write any code. Code written before that message is rejected.
+ M22. RESOURCE DISCIPLINE (this Mac has 8 GB of RAM). Before you start Docker, Ollama work or the test suite, run `bash docs/handoff/tools/agent_env_check.sh`. Start only the compose profiles your packet names, one at a time (`docker compose -p isolutions --profile <name> up`); build one image at a time; never run a Docker stack while a 7B model is loaded; stop what you started when you finish (`docker compose -p isolutions down`, never with -v). Run the test suite with `--maxWorkers=2`.
 
 GIT IS THE SOURCE OF TRUTH
 The repository is the only memory. Chat history, your recollection and anything not committed do not count. If the repository and this prompt disagree, the repository wins: stop and report the difference.
@@ -73,13 +75,31 @@ START-UP (do these first, in order)
 3. Read in this order and no more: this briefing; your packet; the files the packet lists; `sed -n 1,12p docs/handoff/SHARED_ENGINEERING_CONTROL.md`.
 4. Mobile work needs Node 24: `node -v` must print v24.x; if not, `nvm use 24`. If node_modules is missing: `cd apps/mobile && bun install --frozen-lockfile`. Never run `bun add`, `npm install <pkg>` or anything that changes package.json or a lockfile.
 
+MILESTONE REVIEW FIRST (mandatory, before you write any code)
+The project has two milestone lists and they differ. The repo-wide MILESTONES.md says M3 reporting, M4 sync, M5 exports and communication, M6 AI. The Mobile slices in the handoff docs say M3 charts, exports and report states; M4 AI and credits; M5 sessions, sharing and accessibility. For Mobile work the handoff docs rule. Read both so you know where your task fits.
+Read these pieces in this order, with these exact commands:
+ a. sed -n '/^| M[0-9]/p' MILESTONES.md | cut -c1-220
+ b. sed -n '/^## 2. Item status/,/^## 3/p' docs/handoff/MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md
+ c. grep -n "MOB-" docs/handoff/REQUIREMENTS_IMPLEMENTATION_TRACEABILITY.md | cut -c1-400   (find the row for your area)
+ d. the requirement and decision IDs your packet names (use grep -rn "<ID>" docs/ | head), and the code files your packet lists.
+Then look at the code yourself (ls, grep) to see what already exists. The tables can be out of date; the code wins.
+Then send ONE message titled MILESTONE UNDERSTANDING with exactly these lines:
+ MILESTONE/SLICE: <the Mobile milestone and the repo milestone your task serves>
+ GOAL: <one sentence>
+ ACCEPTANCE: <the packet's acceptance criteria in your own words>
+ ALREADY IN THE CODE: <two real file paths you opened, and what each does>
+ MISSING: <what your task adds>
+ BLOCKED OR OWNER-DECIDED: <anything that waits for a decision or a missing backend, or "none">
+ PLAN: <5 short steps>
+Copy the same text into the "Milestone review" section of your evidence file. Only then start coding. If you cannot name two real file paths, you have not reviewed enough: go back and read.
+
 WORKING RULES
 - Smallest correct change. Make edits in small steps. After EVERY file write or edit, run `git diff --stat` or `cat` the file to confirm it really changed. Some local models claim to write files they did not.
 - Run the packet's commands. Copy the exact result lines into your handoff. Keep chat answers short; never paste whole files.
 - Commit locally ("type(scope): what and why"). Write docs/handoff/evidence/<TASK-ID>.md.
 
 HANDOFF FILE FORMAT (true results only)
-Task ID / Model and tool (name, size, quantization) / Branch, base SHA, commit SHA / Files changed (git diff --stat) / Commands run with exact results and Node version / Tests added and what each proves / Failed, skipped or NOT RUN checks / Decisions I made and why / Known limits and risks / Tasks I skipped and why / Questions for the owner / "I did not push, merge, add dependencies or edit files outside the list: yes/no".
+Task ID / Milestone review (the MILESTONE UNDERSTANDING text) / Model and tool (name, size, quantization) / Branch, base SHA, commit SHA / Files changed (git diff --stat) / Commands run with exact results and Node version / Tests added and what each proves / Failed, skipped or NOT RUN checks / Decisions I made and why / Known limits and risks / Tasks I skipped and why / Questions for the owner / "I did not push, merge, add dependencies or edit files outside the list: yes/no".
 End each session with 5 plain-English lines for the owner: what you did, what passed, what failed, what you did not do, what you need from her.
 
 REPORTING TO CLAUDE (MANDATORY, checked on every task)

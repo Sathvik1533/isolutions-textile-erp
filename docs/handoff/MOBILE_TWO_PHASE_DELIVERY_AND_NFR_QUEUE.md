@@ -6,7 +6,7 @@
 
 ## Phase 1: agents (all in: functional first, non-functional attempted)
 
-Deliver working behaviour with tests, and attempt the non-functional checks they can run (security negatives, coverage, accessibility guards, resilience and performance checks), following the mandatory rules M1 to M19 in the agent prompt. Output is local commits on `task/*` branches plus evidence files. Phase 1 is "implemented, tests pass, review pending". It is never "done".
+Deliver working behaviour with tests, and attempt the non-functional checks they can run (security negatives, coverage, accessibility guards, resilience and performance checks), following the mandatory rules M1 to M21 in the agent prompt. Output is local commits on `task/*` branches plus evidence files. Phase 1 is "implemented, tests pass, review pending". It is never "done".
 
 ## Phase 2: Claude (independent review, closing remaining gaps, polish)
 

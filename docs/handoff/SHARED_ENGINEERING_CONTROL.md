@@ -39,6 +39,7 @@
   - [SPECIFICATION_ZIP_DIFFERENTIATOR_AND_RECONCILIATION_REPORT.md](./SPECIFICATION_ZIP_DIFFERENTIATOR_AND_RECONCILIATION_REPORT.md) (22 Dec reconciliation of the Growth Pack against v3.6)
   - [GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md](./GROWTH_AND_PRODUCT_VIRALITY_REQUIREMENTS_BASELINE.md), [FOUR_PRODUCT_GROWTH_FEATURE_TRACEABILITY.md](./FOUR_PRODUCT_GROWTH_FEATURE_TRACEABILITY.md), [PRODUCT_ISOLATION_AND_CROSS_PRODUCT_IMPACT_REVIEW.md](./PRODUCT_ISOLATION_AND_CROSS_PRODUCT_IMPACT_REVIEW.md), [OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md](./OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md)
   - [MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md](./MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md), [UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md](./UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md) (22 Dec multi-model workflow)
+  - [TOMORROW_SETUP_GUIDE.md](./TOMORROW_SETUP_GUIDE.md) (SSD, Docker, Ollama, OpenCode, live backend), [AGENT_PROMPT_SHORT.md](./AGENT_PROMPT_SHORT.md), helper scripts in `docs/handoff/tools/`
 
 ---
 
@@ -266,7 +267,7 @@ Draft PR **#78** (CI only, never to be merged without the owner) exists for this
 | 14 | Device test runs (Android phone first) | Owner or tester, Claude reviews evidence | `PLANNED` | 23 Dec: SSD, phone; procedure in [MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md](./MOBILE_DEVICE_AND_RELEASE_TEST_PROCEDURE.md) |
 | 15 | Independent verification of Claude's own `FIXED` items (CR-01, 02, 05, 07, 08, search cancel, credit balance) | A second reviewer | `REVIEW PENDING` | A second reviewer |
 | 16 | **BE-1** device sessions in the auth service (security-sensitive; packet in the packets file) | Agent, then Claude security review | `BLOCKED` | D7 |
-| 17 | **BE-2, BE-3, INT-1** credits fields, exports endpoints, live integration smoke | Agents; Claude writes the packets | `BLOCKED` | D7, PR #77, D2, D5, D4 |
+| 17 | **BE-2, BE-3, INT-1** credits fields, exports endpoints, live integration | Agents; Claude writes the packets. INT-1 can start on a local, never-pushed integration branch that merges the reports stack (#66 to #71, #76), which merged cleanly in a trial; #77 needs its conflicts resolved first. | `BLOCKED` (BE-2, BE-3); INT-1 partly startable | BE-2: D7 and #77 rebased; BE-3: D7, D2, D5; INT-1: Docker stack running (see the setup guide) |
 | 18 | NFR hardening and UI/UX polish session ([MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md](./MOBILE_TWO_PHASE_DELIVERY_AND_NFR_QUEUE.md), [UI_UX_POLISH_SESSION_PLAN.md](./UI_UX_POLISH_SESSION_PLAN.md)) | Claude | `PLANNED` | Agent work reviewed first; Figma authorized; devices connected |
 
 - **Claude (primary, Git writer):** reviews every task, keeps the ledgers current, does the Claude-only rows.

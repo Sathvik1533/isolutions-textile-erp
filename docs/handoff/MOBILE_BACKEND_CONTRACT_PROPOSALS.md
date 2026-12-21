@@ -75,7 +75,7 @@ Mobile prepares typed interfaces and a presentational list. It shows a "not avai
 | Sync and connector | #60 → #61 → #64 → #65 → #72 → #74; #62 separate | Not needed for Mobile M3 to M5. |
 | Auth schema | #57 → #58 | Not needed for Mobile M3 to M5. |
 
-- **Compatibility check run (read-only):** #76 and #77 both edit `packages/contracts/openapi/v1.json`. A trial merge of the two produced **no text conflict**. This does not prove the combined contract behaves correctly; a contract test run is still needed.
+- **Compatibility check (corrected 22 Dec):** an earlier version of this file said #76 and #77 merge without conflict. That was **wrong**: the check printed the exit code of the wrong command. Re-run properly, `git merge-tree` exits 1 and a trial merge shows #77 **conflicts with the reports stack** in `services/core/core/settings.py`, `tenancy.py`, `urls.py` and `pyproject.toml`. The conflicts are additive (both PRs add entries to the same lists), so they are mechanical to resolve, but `tenancy.py` holds tenant-isolation settings and must be reviewed. The reports stack (#66 to #71) plus #76 merged cleanly onto the Mobile branch in the same trial. Whoever merges second must rebase; the order is the owner's decision (D4).
 - **Risk:** this branch's contract file is the old TEMP version. Mobile tests use their own fixtures, so they will not notice a changed backend. Re-run the Mobile suite against the merged contract after each merge.
 - **Not done:** no PR was merged or changed. The merge order and any merge need the owner's approval.
 

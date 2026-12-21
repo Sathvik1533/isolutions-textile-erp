@@ -54,7 +54,7 @@ handoff=$(git diff --name-only "$base..$branch" | grep -E '^docs/handoff/evidenc
 [ -n "$handoff" ] || flag "no evidence/handoff file on the branch"
 if [ -n "$handoff" ]; then
   body=$(git show "$branch:$handoff" 2>/dev/null || true)
-  for h in "Task ID" "Commands run" "NOT RUN" "Files changed" "Known limit" "I did not push"; do
+  for h in "Task ID" "Milestone review" "Commands run" "NOT RUN" "Files changed" "Known limit" "I did not push"; do
     printf '%s\n' "$body" | grep -qiF -e "$h" || flag "handoff $handoff is missing the required section: $h"
   done
 fi
