@@ -8,6 +8,7 @@ import {
 import { MappedAuthError, sessionManager } from '../auth/sessionManager';
 import { contextManager } from '../context';
 import { clientLogger } from '../diagnostics/clientLogger';
+import { executeWithBackoff, resilientFetch } from '../network/resilientFetch';
 import { mockReportsTransport } from './mockReportsTransport';
 import type {
   ReportCatalogueResponse,
@@ -264,7 +265,29 @@ async function ensureFreshAccessIfNearExpiry(initiatingSid: string | null): Prom
   }
 }
 
-async function performLiveGet<T>(
+/**
+ * CR-01: every live reports read goes through the M2 resilience layer: bounded GET retries with
+ * backoff, single-flight dedupe and connectivity reporting (drives OfflineBanner). The dedupe key
+ * carries the session and context so concurrent identical reads never cross users or contexts.
+ */
+function performLiveGet<T>(
+  path: string,
+  label: string,
+  signal?: AbortSignal,
+): Promise<ReportsApiResult<T>> {
+  const operation = `GET ${path}`;
+  const sid = sessionManager.getSession()?.sid ?? 'no-session';
+  const sel = contextManager.getSnapshot().selection;
+  const ctx = sel
+    ? `${sel.company}|${sel.branch}|${sel.outlet ?? ''}|${sel.financial_year}`
+    : 'no-context';
+  return resilientFetch(
+    ({ signal: attemptSignal }) => performLiveGetOnce<T>(path, label, attemptSignal),
+    { method: 'GET', signal, operation, dedupeKey: `${sid}|${ctx}|${operation}` },
+  );
+}
+
+async function performLiveGetOnce<T>(
   path: string,
   label: string,
   signal?: AbortSignal,
@@ -306,7 +329,23 @@ async function performLiveGet<T>(
   };
 }
 
-async function performLiveAuthorized(
+/**
+ * CR-01: writes report connectivity (offline banner, slow notice) but are never retried here:
+ * executeWithBackoff allows retries only for GET, so a lost response cannot duplicate an action.
+ */
+function performLiveAuthorized(
+  method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<{ readonly response: Response; readonly requestId: string }> {
+  return executeWithBackoff(
+    ({ signal: attemptSignal }) => performLiveAuthorizedOnce(method, path, body, attemptSignal),
+    { method, signal, operation: `${method} ${path}` },
+  );
+}
+
+async function performLiveAuthorizedOnce(
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,

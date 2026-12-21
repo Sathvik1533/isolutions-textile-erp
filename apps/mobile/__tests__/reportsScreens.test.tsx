@@ -331,10 +331,19 @@ describe('MR1 Reports screens (List & Detail)', () => {
       });
 
       await renderWithAllProviders(<ReportsTabScreen />);
-      await waitFor(() => {
-        expect(screen.getByTestId('reports-error-state')).toBeTruthy();
-      });
+      // CR-01: a transient 503 on a read is retried with backoff (1 try + 3 retries) before the
+      // error state appears, so allow for the real backoff delays.
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('reports-error-state')).toBeTruthy();
+        },
+        { timeout: 15_000 },
+      );
       expect(screen.getByText('Support code: req-cat-503')).toBeTruthy();
+      const catalogueCalls = mockFetch.mock.calls.filter(([url]) =>
+        String(url).endsWith('/api/v1/reports'),
+      );
+      expect(catalogueCalls).toHaveLength(4);
 
       catalogueMode = 'empty';
       await fireEvent.press(screen.getByLabelText('Retry'));

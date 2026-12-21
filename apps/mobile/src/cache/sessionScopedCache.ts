@@ -2,6 +2,7 @@ import { sessionManager } from '../auth/sessionManager';
 import { contextManager } from '../context/contextManager';
 import type { ContextSnapshot } from '../context/types';
 import { clientLogger } from '../diagnostics/clientLogger';
+import { clearInFlightRequests } from '../network/resilientFetch';
 
 export const DEFAULT_CACHE_MAX_ENTRIES = 100;
 export const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -489,12 +490,15 @@ export function bindCacheToLifecycle(cache: SessionScopedCache): () => void {
       cache.purgeAll('session_ended');
       // CR-05: the previous user's request ids and API paths must not outlive the session.
       clientLogger.clear();
+      // CR-01: a late response to the previous user's shared read must not land after logout.
+      clearInFlightRequests();
       return;
     }
     if (lastSid !== null && nextSession.sid !== lastSid) {
       lastSelectionKey = null;
       cache.purgeAll('session_changed');
       clientLogger.clear();
+      clearInFlightRequests();
     }
     lastSid = nextSession.sid;
   });

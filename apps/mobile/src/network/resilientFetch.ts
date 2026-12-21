@@ -823,6 +823,11 @@ export function getInFlightCount(): number {
   return defaultDeduper.inFlightCount();
 }
 
+/** Aborts and forgets every shared in-flight read (session end, session change, test isolation). */
+export function clearInFlightRequests(): void {
+  defaultDeduper.clear();
+}
+
 export interface ResilientFetchOptions extends ExecuteWithBackoffOptions {
   readonly dedupeKey?: string;
   readonly deduper?: InFlightDeduper;

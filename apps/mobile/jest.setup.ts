@@ -198,3 +198,10 @@ jest.mock('lucide-react-native', () => {
     void rn[name];
   }
 }
+
+// CR-01: shared in-flight reads are module-global; never let one test's request feed the next.
+afterEach(() => {
+  (
+    require('./src/network/resilientFetch') as typeof import('./src/network/resilientFetch')
+  ).clearInFlightRequests();
+});
