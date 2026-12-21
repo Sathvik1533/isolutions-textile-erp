@@ -2,8 +2,8 @@
 
 - **Workflow Status (21 Dec 2026):** M0 `REVIEWED` · M1 `REVIEWED` (CR-04 open, blocked) · M2 `IMPLEMENTED` / `REVIEW PENDING` after Claude's CR-01 fix (was `CORRECTION REQUIRED`; Claude cannot verify its own fix) · Gate 2 Repair `REVIEWED` · M3 `IMPLEMENTING` (search cancel `81f93a4`; T15 exports and T18 charts blocked) · M4, M5 `PLANNED`. Details: [CLAUDE_INDEPENDENT_REVIEW.md](./CLAUDE_INDEPENDENT_REVIEW.md).
 - **Roles (owner instruction, 21 Dec 2026):** primary implementation engineer = **Claude**; secondary reviewer = **Antigravity (paused)**; sole Git writer = **Claude**.
-- **Current milestone:** M3 (reports completion) → M4. **Current task:** M4 wallet balance and AI task client on the shared contract. **Latest completed task:** CR-07 Node 24 `engines` (`51910cd`); before it M3 search cancellation (`81f93a4`).
-- **Open defects:** CR-04 (blocked: pin approval), CR-06 (blocked: API host). **Evidence:** Jest 25/25 suites, 502/502 tests, warm and `--no-cache`, Node 24.22.3; no CI run (OG-01).
+- **Current milestone:** M3 (reports completion) → M4. **Current task:** M3 report screen states (loading, empty, error, offline, stale), then M5 accessibility at 320 dp / 200% text. **Latest completed task:** M4 credit balance (`51960b6`). M4 AI task screens are blocked on owner decision 8 in the completion report.
+- **Open defects:** CR-04 (blocked: pin approval), CR-06 (blocked: API host). **Evidence:** Jest 26/26 suites, 532/532 tests, warm and `--no-cache`, Node 24.22.3; no CI run (OG-01).
 - **Remote visibility:** `PUBLIC` (verified with `gh repo view`). The owner approved public pushes to this branch on 21 Dec 2026. Every push is preceded by a diff scan for paths and secrets.
 
 ---
@@ -122,6 +122,8 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | `ff03d3c` | Docs: CR-01, commit register, operational gap register | `check_repo` 5/5 | pushed |
 | `81f93a4` | M3: abort the in-flight search on screen close or report change | 502/502 warm and cold; mutation (remove the abort) fails the new test | pushed |
 | `51910cd` | CR-07: `engines` node `>=24 <25` | 502/502 warm and cold; `bun install --frozen-lockfile` unchanged | pushed |
+| `09f953c` | Docs: takeover record, completion and readiness reports | `check_repo` 5/5 | pushed |
+| `51960b6` | M4: shared AI credit balance on the AI tab (read-only) | 532/532 warm and cold; 2 mutations caught | pushed |
 
 CI note: `.github/workflows/typescript.yml` runs only on pull requests and on pushes to `main`. This branch has no PR, so **no CI has run on any of these commits** (OG-01).
 
@@ -240,7 +242,7 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 ## 12. Next Actions with Responsible Agent
 
 - **Claude (primary, sole Git writer):**
-  1. M4: typed wallet balance and AI task client on the shared contract (`{credits, reserved, available}` from PR #77; `POST /api/v1/ai/tasks` with `Idempotency-Key`). No Mobile-only wallet, no extra credits for retries.
+  1. Done: M4 credit balance (`51960b6`). AI task screens wait for owner decision 8 (task-kind mapping, result field, insufficient-credit code).
   2. M3 remainder that is not blocked: loading, empty, error, offline and stale states on report screens.
   3. M5 groundwork that is not blocked: accessibility at 320 dp and 200% text.
   4. Keep the completion report, readiness report, findings and gap register current after every unit.
@@ -252,5 +254,5 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
 ## 13. Last Updated Timestamp and Updating Agent
 
 - **Last Updated:** `2026-12-21` (IST evening)
-- **Updating Agent:** **Claude** (takeover; docs unit after `51910cd`)
+- **Updating Agent:** **Claude** (after `51960b6`)
 - **Current single writer:** Claude. Antigravity is paused by the owner. Before editing, anyone must check this field and `git fetch` first.
