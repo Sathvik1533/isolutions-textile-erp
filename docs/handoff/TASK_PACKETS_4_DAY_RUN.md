@@ -56,6 +56,10 @@ NOTE: if a state is NOT reachable in the current code, do not fix the code. Writ
 
 ---
 
+## Queue run order for the agents
+
+An agent given "take the next unblocked task" works in this order and skips anything marked blocked or Claude-only: **MOB-A2, MOB-A3, MOB-C1, MOB-D1, MOB-B1, MOB-A1, then MOB-E1 (stacked on MOB-A3)**. Packets: MOB-A1 in the protocol file section 9; the rest below. A task is done only when `task/<ID>-*` has `docs/handoff/evidence/<ID>.md`. Claude reviews the whole set afterwards, in order, and merges only approved branches. The agents cannot finish M3, M4 or M5 alone: the blocked rows (exports client, chart numbers, AI task screens, sessions, privacy screen) stay with Claude and the owner decisions D1 to D10.
+
 ## Lanes: who owns which files (no two lanes edit the same file)
 
 "Parallel" here means separate branches and separate files. On an 8 GiB Mac only **one** local model can run at a time, so lanes run one after another. Claude merges each approved branch before the next lane that depends on it.
