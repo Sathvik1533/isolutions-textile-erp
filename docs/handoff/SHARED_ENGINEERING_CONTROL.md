@@ -99,7 +99,7 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | **Control Init** | `0a5527b4525b8ddf52a5062fe1e89c5c239d4bbd` | `agent/antigravity-implementation` | `docs(handoff): add SHARED_ENGINEERING_CONTROL.md coordination ledger` (`docs/handoff/SHARED_ENGINEERING_CONTROL.md`) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
 | **M2** | `6d2f38bb69903ba3fe526c2aa8dc0408d4cc42fa` | `agent/antigravity-implementation` | `feat(mobile): M2 network resilience, session-scoped cache purge & OfflineBanner` (`8` files in `apps/mobile/` + `docs/handoff/SHARED_ENGINEERING_CONTROL.md`) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
 | **Gate 2 Repair** | `38ff525210f8173ff76c71a81e1d16bed9ce8032` | `agent/antigravity-implementation` | `fix(mobile): resolve Gate 2 review & boundary probe findings` (`9` files in `apps/mobile/`, `+427/-29`, `477/477` tests) | `PUSHED / ORIGIN SYNCHRONIZED` | `REVIEW PENDING` |
-| **Audit Sync** | *Queued immediately after `check_repo.py`* | `agent/antigravity-implementation` | `docs(handoff): add complete Antigravity audit disclosure & Claude review packet` (`5` new audit docs + `6` synchronized `docs/handoff/*.md` files resolving `M-01` & `L-02`) | Queued for immediate `git push origin agent/antigravity-implementation` | `REVIEW PENDING` |
+| **Audit Sync** | `ec3c11cc9930aaa56f27b0b1e415db8fc31818aa` | `agent/antigravity-implementation` | `docs(handoff): add complete Antigravity audit disclosure & Claude review packet` (`5` new audit docs + `6` synchronized `docs/handoff/*.md` files resolving `M-01` & `L-02`) | Queued for immediate `git push origin agent/antigravity-implementation` | `REVIEW PENDING` |
 
 ---
 
@@ -126,7 +126,7 @@ Both agents must contribute to and keep the same `SHARED_ENGINEERING_CONTROL.md`
 | CR-02 | MEDIUM | Cold-cache Jest run fails (head: 25 tests, base: 7); the "477/477" evidence is warm-cache only | `ASSIGNED: Claude` |
 | CR-03 | MEDIUM | Repository is PUBLIC; 71 doc lines exposed local paths; "private remote" was wrong | `FIXED` (scrub) / push `BLOCKED: owner` |
 | CR-04 | MEDIUM | `PrivacyMask` is a JS overlay; no `FLAG_SECURE` or native snapshot cover | `BLOCKED: pin approval` |
-| CR-05 | LOW | Diagnostics ring buffer not cleared on logout | `ASSIGNED: Claude` |
+| CR-05 | LOW | Diagnostics ring buffer not cleared on logout | `FIXED` `89891db` (478/478 warm; awaits independent verification) |
 | CR-06 | INFO | No production API host in `eas.json` (fails closed); unused env key | `BLOCKED: host decision` |
 
 ---
@@ -220,7 +220,7 @@ Full register maintained in [OPEN_OWNER_DECISIONS_REGISTER.md](./OPEN_OWNER_DECI
   1. Run `python3 scripts/check_repo.py .` and `git diff --check`, commit the audit-disclosure pack & synchronized `docs/handoff/*.md` files on `agent/antigravity-implementation`, and push to `origin/agent/antigravity-implementation`.
   2. Proceed to **Milestone M3** (`T18` 5 deterministic `react-native-svg` BI charts, `T15` async exports + A4 print UI, `resilientFetch` + `sessionScopedCache` + `AbortController` report search wiring, `BUG-T09-2` stale snapshot fix) or resolve any findings raised by Claude.
 - **Claude (execution owner from 21 Dec takeover):**
-  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Next in order: CR-05, CR-02, CR-01 (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
+  0. Done: independent review of `336e0f5..ec3c11c`, findings CR-01..CR-06, path scrub. Done after review: CR-05 (`89891db`). Next in order: CR-02, CR-01 (wire M2 into `apiClient`/`reportsApi`), then M3. Push waits for the owner's answer on the public repository.
   1. (Done) Confirm read visibility of `docs/handoff/SHARED_ENGINEERING_CONTROL.md` and Git history on `origin/agent/antigravity-implementation` (required before declaring shared workflow operational per §9).
   2. Use [CLAUDE_INDEPENDENT_REVIEW_PACKET.md](./CLAUDE_INDEPENDENT_REVIEW_PACKET.md) to independently review `558235d`, `3020b3c`, `0a5527b`, `6d2f38b`, `38ff5252`, and this audit-handoff commit (`REVIEW PENDING` → `REVIEWED` or `CORRECTION REQUIRED`) and record verdicts in Sections 5–8, `./CLAUDE_INDEPENDENT_REVIEW.md`, and `./CLAUDE_REVIEW_FINDINGS.md`.
 
