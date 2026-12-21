@@ -31,7 +31,7 @@
 
 | Check | Status | Why / what unblocks it |
 |---|---|---|
-| CI (`typescript.yml`) | `PARTIAL` | Draft PR #78 opened 22 Dec (never to be merged without the owner). First CI run: secret scan PASS (after a reviewed false-positive entry, `4494c5e`), repo hygiene PASS, workflow lint PASS, dependency review PASS, design-tokens PASS, **mobile lint, type check and 532/532 tests PASS in CI**, **mobile dependency audit FAIL** (high advisory in build-time package `plist`, also present on `main`; decision D10). |
+| CI (`typescript.yml`) | `PARTIAL` | Draft PR #78 opened 22 Dec (never to be merged without the owner). First CI run: secret scan PASS (after a reviewed false-positive entry, `4494c5e`), repo hygiene PASS, workflow lint PASS, dependency review PASS, design-tokens PASS, **mobile lint, type check and 532/532 tests PASS in CI**, **mobile dependency audit FAIL** (two high advisories: build-time `plist`, also on `main`, and test-tooling `parse5`, new on 22 Dec; decision D10). On the latest push (`b124f67`) lint, type check and all 561 tests pass in CI. |
 | Android release build (APK/AAB) | `NOT RUN` | No `eas` CLI or Android device connected here (OG-09). |
 | iOS build, Simulator, iPhone | `NOT RUN` | No Xcode; Apple Developer account pending (CAT-D-05). |
 | Live backend integration | `NOT RUN` | Backend PRs not merged (OG-10). All tests use mocked HTTP. |
