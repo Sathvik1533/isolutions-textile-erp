@@ -255,6 +255,8 @@ export type ReportsTransportMode = 'mock' | 'live';
 export interface ReportsApiResult<T> {
   readonly data: T;
   readonly permissionEpoch: number | null;
+  /** Set only when the network is down and this is a saved copy; server-UTC time it was saved. */
+  readonly staleAsOfUtc?: string | null;
 }
 
 export type MockReportEndpoint =

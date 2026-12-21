@@ -16,6 +16,32 @@ import { makeFakeJwt } from './auth.test';
 
 jest.setTimeout(20_000);
 
+const USER_A = '11111111-1111-4111-8111-111111111111';
+const USER_B = '22222222-2222-4222-8222-222222222222';
+const TENANT_A = '33333333-3333-4333-8333-333333333333';
+const SELECTED_CONTEXT = {
+  state: 'selected',
+  company: '44444444-4444-4444-8444-444444444444',
+  branch: '55555555-5555-4555-8555-555555555555',
+  outlet: null,
+  financial_year: '66666666-6666-4666-8666-666666666666',
+};
+
+/** Live server: context selected, catalogue answered by `catalogue` (or a network failure). */
+function serve(catalogue: () => Promise<Response>) {
+  mockFetch.mockImplementation((url: string) => {
+    if (String(url).endsWith('/api/v1/context')) {
+      return Promise.resolve(jsonResponse(200, SELECTED_CONTEXT));
+    }
+    if (String(url).endsWith('/api/v1/reports')) {
+      return catalogue();
+    }
+    return Promise.resolve(jsonResponse(204, ''));
+  });
+}
+
+const networkDown = () => Promise.reject(new TypeError('Network request failed'));
+
 const CATALOGUE = { groups: [{ id: 'stock', name: 'Stock', reports: [] }] };
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -50,7 +76,7 @@ beforeEach(async () => {
 
   mockFetch.mockResolvedValueOnce(
     jsonResponse(200, {
-      access: makeFakeJwt({ sid: 'sid-cr01', seq: 1 }),
+      access: makeFakeJwt({ sid: 'sid-cr01', seq: 1, sub: USER_A, tid: TENANT_A, pep: 7 }),
       refresh: 'ref-cr01',
       token_type: 'Bearer',
       expires_in: 300,
@@ -151,5 +177,55 @@ describe('CR-01 M2 resilience wired into real report requests', () => {
     await sessionManager.logout();
 
     expect(seenSignal?.aborted).toBe(true);
+  });
+
+  describe('session-scoped cache through the real catalogue workflow', () => {
+    it('offline: serves the saved catalogue of this user and context, marked with its saved time', async () => {
+      serve(() => Promise.resolve(jsonResponse(200, CATALOGUE)));
+      await contextManager.loadInitialContext();
+      const online = await reportsApi.getCatalogue();
+      expect(online.staleAsOfUtc).toBeUndefined();
+
+      serve(networkDown);
+      const offline = await reportsApi.getCatalogue();
+
+      expect(offline.data).toEqual(CATALOGUE);
+      expect(offline.staleAsOfUtc).toEqual(expect.any(String));
+      expect(networkStatusMonitor.getSnapshot().state).toBe('offline');
+    });
+
+    it('a server answer such as 403 never falls back to the saved copy', async () => {
+      serve(() => Promise.resolve(jsonResponse(200, CATALOGUE)));
+      await contextManager.loadInitialContext();
+      await reportsApi.getCatalogue();
+
+      serve(() =>
+        Promise.resolve(jsonResponse(403, { code: 'PERMISSION_DENIED', detail: 'No access' })),
+      );
+      await expect(reportsApi.getCatalogue()).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('another user never receives the previous user saved catalogue', async () => {
+      serve(() => Promise.resolve(jsonResponse(200, CATALOGUE)));
+      await contextManager.loadInitialContext();
+      await reportsApi.getCatalogue();
+
+      await sessionManager.logout();
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse(200, {
+          access: makeFakeJwt({ sid: 'sid-cr01-b', seq: 1, sub: USER_B, tid: TENANT_A, pep: 7 }),
+          refresh: 'ref-cr01-b',
+          token_type: 'Bearer',
+          expires_in: 300,
+        }),
+      );
+      await sessionManager.login('other', 'pw');
+      serve(() => Promise.resolve(jsonResponse(200, CATALOGUE)));
+      await contextManager.loadInitialContext();
+
+      serve(networkDown);
+      await expect(reportsApi.getCatalogue()).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    });
   });
 });

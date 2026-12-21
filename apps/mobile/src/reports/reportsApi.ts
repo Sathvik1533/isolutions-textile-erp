@@ -6,9 +6,15 @@ import {
   resolveApiBaseUrl,
 } from '../auth/apiClient';
 import { MappedAuthError, sessionManager } from '../auth/sessionManager';
+import { decodeJwtPayload } from '../auth/tokenStorage';
+import { sessionScopedCache, type CacheScope } from '../cache/sessionScopedCache';
 import { contextManager } from '../context';
 import { clientLogger } from '../diagnostics/clientLogger';
-import { executeWithBackoff, resilientFetch } from '../network/resilientFetch';
+import {
+  executeWithBackoff,
+  isNetworkTransportError,
+  resilientFetch,
+} from '../network/resilientFetch';
 import { mockReportsTransport } from './mockReportsTransport';
 import type {
   ReportCatalogueResponse,
@@ -193,6 +199,54 @@ function parsePermissionEpoch(headers: Headers): number | null {
   }
   const parsed = Number.parseInt(raw, 10);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+const CATALOGUE_CACHE_KEY = 'reports.catalogue';
+let lastKnownEpoch: { readonly sid: string; readonly epoch: number } | null = null;
+
+function rememberPermissionEpoch(epoch: number | null): void {
+  const sid = sessionManager.getSession()?.sid;
+  if (sid && epoch !== null) {
+    lastKnownEpoch = { sid, epoch };
+  }
+}
+
+/**
+ * CR-01: cache scope from the verified session (token `tid`/`sub`), the selected context and the
+ * last server-confirmed permission epoch (token `pep` hint as fallback). Any missing part returns
+ * null, which disables both caching and offline fallback (fail closed).
+ */
+function currentCacheScope(): CacheScope | null {
+  const session = sessionManager.getSession();
+  const sel = contextManager.getSnapshot().selection;
+  if (!session?.access || !sel) {
+    return null;
+  }
+  let claims: Record<string, unknown>;
+  try {
+    claims = decodeJwtPayload(session.access);
+  } catch {
+    return null;
+  }
+  const { tid, sub, pep } = claims;
+  const epoch =
+    lastKnownEpoch?.sid === session.sid
+      ? lastKnownEpoch.epoch
+      : typeof pep === 'number' && Number.isSafeInteger(pep)
+        ? pep
+        : null;
+  if (typeof tid !== 'string' || typeof sub !== 'string' || epoch === null) {
+    return null;
+  }
+  return {
+    tenantId: tid,
+    userId: sub,
+    companyId: sel.company,
+    branchId: sel.branch,
+    outletId: sel.outlet ?? null,
+    fyId: sel.financial_year,
+    permissionEpoch: epoch,
+  };
 }
 
 function requestIdFromResponse(response: Response, fallback?: string): string {
@@ -495,7 +549,41 @@ export const reportsApi = {
     if (getReportsTransportMode() === 'mock') {
       return mockReportsTransport.getCatalogue();
     }
-    return performLiveGet<ReportCatalogueResponse>('/api/v1/reports', 'report catalogue', signal);
+    try {
+      const res = await performLiveGet<ReportCatalogueResponse>(
+        '/api/v1/reports',
+        'report catalogue',
+        signal,
+      );
+      rememberPermissionEpoch(res.permissionEpoch);
+      const scope = currentCacheScope();
+      if (scope) {
+        sessionScopedCache.set(scope, CATALOGUE_CACHE_KEY, res.data, {
+          asOfUtc: new Date().toISOString(),
+        });
+      }
+      return res;
+    } catch (err) {
+      // Only a lost network may fall back to the saved copy; a 401/403/4xx/5xx answer never does.
+      if (isNetworkTransportError(err)) {
+        const scope = currentCacheScope();
+        const cached = scope
+          ? sessionScopedCache.getWithStaleStatus<ReportCatalogueResponse>(
+              scope,
+              CATALOGUE_CACHE_KEY,
+              { allowExpired: true },
+            )
+          : null;
+        if (scope && cached?.hit && cached.value) {
+          return {
+            data: cached.value,
+            permissionEpoch: scope.permissionEpoch,
+            staleAsOfUtc: cached.asOfUtc,
+          };
+        }
+      }
+      throw err;
+    }
   },
 
   async starFavourite(
