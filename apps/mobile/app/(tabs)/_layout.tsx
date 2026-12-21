@@ -8,6 +8,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { useOrgSetup } from '@/auth/orgSetup';
 import { Button } from '@/components/Button';
 import { ContextHeaderBar } from '@/components/ContextHeaderBar';
+import { OfflineBanner } from '@/components/OfflineBanner';
 import { SkeletonGate } from '@/components/SkeletonGate';
 import { StateBanner } from '@/components/StateBanner';
 import { useOrgContext } from '@/context';
@@ -187,7 +188,12 @@ export default function TabsLayout() {
   );
 
   if (!orgContext.managed) {
-    return tabsNode;
+    return (
+      <View style={[styles.shell, { backgroundColor: palette.bg }]}>
+        <OfflineBanner />
+        <View style={styles.shell}>{tabsNode}</View>
+      </View>
+    );
   }
 
   return (
@@ -203,6 +209,11 @@ export default function TabsLayout() {
           }}
         />
       </SafeAreaView>
+      <OfflineBanner
+        onRetry={() => {
+          void orgContext.loadInitialContext();
+        }}
+      />
       <View style={styles.shell}>{tabsNode}</View>
     </View>
   );
