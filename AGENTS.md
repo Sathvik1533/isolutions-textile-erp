@@ -17,6 +17,113 @@ No raw credentials, production data, destructive migrations, commands against li
 4. **Data and credentials (DECISIONS #50):** Docker PostgreSQL 17.11 for development and CI; no Supabase or Supabase MCP; never ask for or accept real passwords, keys or real client data in a chat; everything is tested on synthetic data until T12.
 5. **Start every session with `/resume-development`**, and finish by updating HANDOFF.md so the next agent can start where you stopped.
 
+## Mandatory ISOLUTIONSAI Shared Ecosystem Architecture (Sathvik, 21 Dec 2026, verbatim)
+
+This application is one of four independent customer-facing products within the unified ISOLUTIONSAI ecosystem:
+
+1. Desktop ERP
+2. Mobile App
+3. Web ERP
+4. Standalone Website
+
+All four applications must follow the centrally governed ISOLUTIONSAI Shared Ecosystem Architecture.
+
+### Shared Platform Responsibilities
+
+The shared platform centrally governs and provides approved contracts for:
+
+- Central customer identity and account management.
+- Multi-device authentication and session management.
+- Subscription and product/feature entitlement management.
+- Central AI gateway and provider orchestration.
+- One authoritative global AI credit wallet and usage ledger.
+- Shared commercial, usage and revenue monitoring.
+- Common security, audit and integration standards.
+
+### Mandatory AI Credit Policy
+
+Every eligible central customer account receives 15 one-time lifetime free AI credits globally across all four products. One eligible completed user task consumes one credit. This is one shared allowance, not a separate allowance per application, device or installation.
+
+### Application Independence
+
+Each application must retain its own:
+
+- Repository and codebase.
+- Product-specific UI and user experience.
+- Business workflows and authorization rules.
+- Operational data model and data authority.
+- Testing, release and deployment lifecycle.
+
+Central identity does not mean shared business permissions or a shared operational database.
+
+### Developer Boundaries
+
+The developer working on this application must:
+
+1. Inspect the existing shared ecosystem architecture and approved integration contracts before implementation.
+2. Implement only this application's responsibilities.
+3. Integrate with shared services through approved APIs/contracts.
+4. Never independently create duplicate identity, subscription, entitlement or AI wallet systems.
+5. Never modify another application's repository or shared-platform implementation unless explicitly assigned and authorized.
+6. Identify missing or conflicting shared contracts and raise them for architecture review.
+7. Never invent or independently change owner-approved commercial, security or data-authority decisions.
+
+The shared ecosystem architecture is the authoritative source for cross-product decisions. Application-specific specifications govern each product's own implementation.
+
+Do not assume that all four applications must use the same technology stack, database, UI or deployment model.
+
+### How this applies to this repository (PROPOSED path map; owner decisions OD-18 applied; folder table pending approval, see docs/reconciliation/OWNER-DECISIONS-AND-CONFLICT-MATRIX.md H-34 to H-39)
+
+This repository **temporarily co-locates** the Mobile App and the current shared-platform implementation (Sathvik, 21 Dec 2026). Co-location is not ownership: the Mobile App does not own the platform, and logical boundaries between Mobile code and platform code must be kept. Until the folder table is approved, treat paths as follows:
+
+| Path | Area | Who may change it |
+|---|---|---|
+| `apps/mobile/` | Mobile App | Mobile-lane builders, as briefed |
+| `services/auth/`, `services/core/core/identity/`, `services/core/core/orgctx/`, `services/core/core/tenancy.py`, `services/core/core/billing/` (PR #77), `services/ai-sync/` (AI gateway) | Shared platform | Only an agent explicitly assigned in a brief (today: Claude as integrator). Mobile-lane builders consume these through APIs only |
+| `packages/contracts/` | Shared contracts | Contract changes need architecture review and a contract-version bump |
+| Core report, search, snapshot and sync-ingestion modules (T07 to T14 PRs) | Mobile reporting backend and Desktop sync ingestion | As briefed; reuse by Web ERP is an open question (H-37) |
+| `connector/` | Desktop ERP application boundary (Desktop-side adapter, owner decision 21 Dec 2026); the shared API and sync contracts it calls belong to the platform | As briefed, coordinated with the Desktop ERP developer; do not move PR #62 or change ownership without that coordination (H-36) |
+| `apps/web/` | Placeholder only | Do **not** scaffold here. Web ERP gets its own repository, React + Next.js (owner decision 21 Dec 2026). Remove the placeholder only with the evidence in H-35 |
+
+## Global AI Credits — Mandatory Cross-Product Commercial Rule (Sathvik, 21 Dec 2026, verbatim)
+
+ISOLUTIONSAI operates ONE centrally managed AI-credit wallet per eligible central customer account across all four independently purchasable products:
+
+1. Desktop ERP
+2. Mobile App
+3. Web ERP
+4. Standalone Website
+
+The customer receives 15 one-time lifetime free AI credits globally. The allowance is never duplicated or replenished merely because the customer purchases another application, installs another application, registers another device or uses another product.
+
+### Independent Product Purchase + Shared Credit Consumption
+
+- Each application can be purchased, entitled, accessed and used independently.
+- AI credits are shared globally across all four products.
+- A customer who purchases only Web ERP can consume credits through eligible AI features in Web ERP.
+- If the same customer subsequently purchases Desktop ERP, Mobile App or the Standalone Website's eligible authenticated AI features, those products use the remaining balance of the same central wallet.
+- Purchasing all four applications does not create four separate credit allowances.
+- One completed eligible AI task consumes one credit, irrespective of the application from which it was initiated.
+- Failed or cancelled tasks must not be charged under the approved settlement policy.
+
+### Entitlement Boundary
+
+Shared credits do not grant access to an unpurchased application or an unentitled AI feature. Before an AI task is authorized, the system must independently verify:
+
+1. Central customer identity.
+2. Product entitlement.
+3. Feature entitlement.
+4. Available global wallet balance.
+5. Usage limits and authorization rules.
+
+### Central Enforcement
+
+The shared platform is the sole authority for credit reservation, settlement, balance, idempotency and ledger records. No application may maintain an independent authoritative free-credit wallet or independently grant additional free credits.
+
+All four applications must attribute usage to the originating product and feature while updating the same central customer wallet.
+
+Anonymous Website visitors must not consume an authenticated customer's wallet. Any public AI allowance requires a separate owner-approved commercial and abuse-control policy.
+
 ## Definition of done
 Acceptance tests and regression tests pass; error, empty, loading, offline, permission revocation states covered; code reviewed; migration/rollback if applicable; measurable evidence linked; no unresolved critical issues. Update status from Planned to Implemented to Verified, not directly to Released.
 
