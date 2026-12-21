@@ -52,6 +52,12 @@ git branch -r --contains "$branch" 2>/dev/null | grep -v '^$' | head -3 | while 
 echo "== diffstat"; git diff --stat "$base..$branch" | tail -15
 handoff=$(git diff --name-only "$base..$branch" | grep -E '^docs/handoff/evidence/' | head -1 || true)
 [ -n "$handoff" ] || flag "no evidence/handoff file on the branch"
+if [ -n "$handoff" ]; then
+  body=$(git show "$branch:$handoff" 2>/dev/null || true)
+  for h in "Task ID" "Commands run" "NOT RUN" "Files changed" "Known limit" "I did not push"; do
+    printf '%s\n' "$body" | grep -qiF -e "$h" || flag "handoff $handoff is missing the required section: $h"
+  done
+fi
 
 echo
 if [ "$flags" -eq 0 ]; then echo "RESULT: no mechanical red flags. Now read the diff and re-run the gates yourself."; exit 0

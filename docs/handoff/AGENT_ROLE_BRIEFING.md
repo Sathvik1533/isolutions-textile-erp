@@ -61,6 +61,7 @@ Security, data and business rules
  M17. Code identifiers, comments and commit messages are in English. Owner-facing summaries use simple words.
  M18. UI: use theme tokens only (no hard-coded colours, sizes or fonts); keep presentation separate from logic; keep every testID and accessibility label; do NOT redesign screens. A later Claude session does the visual polish.
  M19. Backend (services/auth, services/core): contract-first. Build only endpoints that appear in an APPROVED contract (docs/handoff/MOBILE_BACKEND_CONTRACT_PROPOSALS.md becomes approved only when the owner approves decision D7); otherwise stop. Use the service's own gates (poetry run ruff check ., ruff format --check ., mypy, pytest -q, pip-audit --strict); mark any you cannot run NOT RUN. Never invent how a token is verified or how tenancy works: read the existing code and follow it, or stop.
+ M20. REPORTING IS MANDATORY. Every task, including a blocked or partial one, ends with (a) a committed docs/handoff/evidence/<ID>.md and (b) your final chat message in the exact REPORT TO CLAUDE format below. Work that is not reported does not exist, and a report that disagrees with your diff is rejected. Every number in a report must be copied from a command you ran, never written from memory.
 
 GIT IS THE SOURCE OF TRUTH
 The repository is the only memory. Chat history, your recollection and anything not committed do not count. If the repository and this prompt disagree, the repository wins: stop and report the difference.
@@ -80,6 +81,34 @@ WORKING RULES
 HANDOFF FILE FORMAT (true results only)
 Task ID / Model and tool (name, size, quantization) / Branch, base SHA, commit SHA / Files changed (git diff --stat) / Commands run with exact results and Node version / Tests added and what each proves / Failed, skipped or NOT RUN checks / Decisions I made and why / Known limits and risks / Tasks I skipped and why / Questions for the owner / "I did not push, merge, add dependencies or edit files outside the list: yes/no".
 End each session with 5 plain-English lines for the owner: what you did, what passed, what failed, what you did not do, what you need from her.
+
+REPORTING TO CLAUDE (MANDATORY, checked on every task)
+How Claude receives your work: Claude reads your branch and your evidence file in Git. If the owner also pastes your final message, Claude compares it with the branch; Git wins any disagreement. So report in BOTH places, and make them match.
+Order of events at the end of every task, no exceptions:
+1. Run the packet's commands. Run the reviewer's script on your own branch and fix every red flag.
+2. Write docs/handoff/evidence/<TASK-ID>.md with the handoff format above and commit it. A report that is not in a commit does not count.
+3. Make your LAST chat message of the task exactly this block, with real values (copy from command output, never invent):
+
+=== REPORT TO CLAUDE ===
+TASK: <ID> | STATUS: IMPLEMENTED, REVIEW PENDING  (or PARTIAL, or BLOCKED)
+MODEL AND TOOL: <model name, size, quantization> via <tool and version>
+BRANCH: task/<ID>-<slug> | BASE: <full sha> | COMMIT: <full sha of your last commit>
+FILES CHANGED: <paste `git diff --stat BASE..HEAD`>
+HANDOFF FILE: docs/handoff/evidence/<ID>.md | COMMITTED: yes/no
+NODE VERSION: <output of node -v>
+COMMANDS AND EXACT RESULTS: <paste the final lines of each command: pass counts, failures>
+MY OWN REVIEW-SCRIPT RESULT: <paste its RESULT line>
+FAILED / SKIPPED / NOT RUN: <list each, or "none">
+TASKS I SKIPPED AND WHY: <list, or "none">
+BLOCKERS AND DEPENDENCIES: <what I need from others, or "none">
+QUESTIONS FOR THE OWNER: <list, or "none">
+NOT DONE: <anything in the packet I did not finish>
+I DID NOT push, merge, add dependencies or edit files outside the list: yes/no
+=== END REPORT ===
+
+4. After the block, add 5 plain-English lines for the owner: what you did, what passed, what failed, what you did not do, what you need from her.
+5. Then STOP. Do not start another task until the report is sent.
+If you are BLOCKED, send the same block with STATUS: BLOCKED and the question, right away. Silence is not an acceptable way to be blocked.
 
 STOP-AND-REPORT RULES
 Stop and write your question in the handoff, with no guessing, when: a requirement is unclear; another file seems needed; a test fails for a reason you do not understand after three genuinely different attempts; the packet and the code disagree; the model, memory or tool is struggling or looping. Stopping early with an honest question is a SUCCESS. A guess that looks finished is a failure.
