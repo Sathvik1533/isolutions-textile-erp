@@ -1,5 +1,146 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CHECKPOINT 22 Dec 2026 (Claude): PREMIUM MODELS AT LIMIT, OPEN-SOURCE MODELS IMPLEMENTING. RESUME HERE FIRST
+Git wins over this text. This checkpoint and the 21 Dec one are committed on the PR #75 branch (not yet pushed); the Mobile work is pushed on `agent/antigravity-implementation` (see 1). Home paths were replaced by placeholders.
+
+**1. Where the Mobile work is (pushed, public repo, owner-approved for this branch).**
+- Remote branch `agent/antigravity-implementation`. Last Claude commit when this was written: `c6a592d`. Run `git fetch` and compare with `git log origin/agent/antigravity-implementation -5`; anything newer than `c6a592d` was added after this note.
+- Claude worked in a temporary worktree that may be gone. Do not look for it; use the remote branch.
+- Start reading at `docs/handoff/SHARED_ENGINEERING_CONTROL.md` on that branch (roles, ordered queue in section 12, single Git writer in section 13), then `docs/handoff/MULTI_MODEL_ENGINEERING_OPERATING_POLICY.md` and `docs/handoff/UNIVERSAL_BYOK_AGENT_IMPLEMENTATION_PROTOCOL.md`.
+- Status at that commit: Mobile M0 to M2 done, M3/M4/M5 partly done and blocked on owner decisions (list in `docs/handoff/MOBILE_V1_IMPLEMENTATION_COMPLETION_REPORT.md` section 4 and `docs/handoff/OPEN_GROWTH_AND_ARCHITECTURE_DECISIONS.md`). 532/532 Jest tests passed on Node 24; no CI, device or native build has run. Claude's own fixes are `FIXED`, not `VERIFIED`.
+
+**2. What happened while the premium models were out (to be filled by the open-source work).** Local and free-tier models implement bounded tasks through any BYOK agent. They commit locally on task branches and never push. Each task leaves a handoff file `docs/handoff/evidence/<TASK-ID>.md` on its task branch and a session handoff `docs/handoff/evidence/SESSION-<date>.md`.
+- Task branches are named `task/<ID>-<slug>`. They live in git worktrees created from this checkout, so `git branch --list "task/*"` and `git worktree list` show them.
+- First assigned task: `MOB-A1` (320 dp and 200% text guard tests). Packet is in section 9 of the protocol file.
+
+**3. First thing to do after `/resume-development` (this is the review procedure; do not skip steps).**
+1. Do not trust any handoff. Run `git branch --list "task/*"`, and for each: `git log <base>..<branch> --oneline` and `git diff <base>..<branch> --stat`. Check every changed file against the packet's allowed list.
+2. Read each task's `evidence/<ID>.md` last.
+3. Re-run lint, typecheck and tests on Node 24 (`nvm use 24`), warm and `--no-cache`. Compare with the handoff.
+4. Mutation-check the new logic. Search the diff for new dependencies, loosened or disabled tests, raised timeouts, secrets, files outside scope.
+5. Write a verdict per task (`APPROVED`, `APPROVED WITH CONDITIONS`, `CHANGES REQUIRED`, `BLOCKED`) into `docs/handoff/CLAUDE_REVIEW_FINDINGS.md` and the control file. Security-sensitive tasks first.
+6. Only after review, the single Git writer (Claude) merges the task branch into `agent/antigravity-implementation`, scans the diff for paths and secrets, runs `gh repo view --json visibility`, and pushes fast-forward only. No force-push, no push to `main`.
+7. Anything Claude wrote itself stays `FIXED` until another reviewer confirms.
+
+**4. Owner decisions still open** (none was answered in this session): AI task mapping (decision 8), approval of three packages (`expo-screen-capture`, `expo-print`, `expo-sharing`), production API host, Mama's five chart definitions, backend PR merge order (#66 to #71, #76, #77), R2 purchase, permission to open a draft PR so CI runs, which cloud model providers are acceptable (GD-08), and the PR #75 commit below.
+
+**5. Committed on this branch (PR #75) with the owner's "yes" on 22 Dec, not pushed:** `AGENTS.md`, `CLAUDE.md`, `HANDOFF.md` and 8 files in `docs/reconciliation/`. The one draft, `docs/reconciliation/SHARED-COMMUNICATION-PLATFORM-PROPOSAL.md`, stays untracked on purpose: do not delete, stash or clean it. Pushing this branch needs the owner's explicit "push".
+
+**6. Machine facts checked on 22 Dec** (re-check before relying): Mac M1 with 8 GiB RAM; the external SSD was not mounted and the internal disk had about 11 GiB free; Ollama, OpenCode, cmux and Kiro were not installed; 9router version unknown and old versions have a critical vulnerability (not to be used until checked).
+
+## CHECKPOINT 21 Dec 2026, evening IST (Claude Opus 5.5, owner-decisions and AI-strategy session): READ THIS FIRST
+Git and GitHub win over this text. This session wrote documents and recommendations only: no code, no package, no database change, no commit, no push, no merge.
+
+**1. Uncommitted files: do NOT reset, stash, clean or overwrite them.** Claude created them on purpose. They wait for Sathvik's commit approval.
+- Main checkout `<main checkout>`, branch `docs/mobile-discovery-and-handoff` (PR #75), HEAD `89ce7af`, in sync with origin.
+- Modified: `AGENTS.md` (+107 lines: the owner's verbatim "Mandatory ISOLUTIONSAI Shared Ecosystem Architecture" and "Global AI Credits" sections, plus a proposed repository path map), `CLAUDE.md` (mandatory item 3), and this `HANDOFF.md`.
+- New folder `docs/reconciliation/` (9 files):
+  - `README.md` (index, risk matrix G-01 to G-15, execution plan);
+  - `V3_6_RECONCILIATION_AUDIT.md` (verbatim audit; SHA-256 `ed58bbdd…`; must stay byte-identical);
+  - `OWNER-DECISIONS-AND-CONFLICT-MATRIX.md` (OD-01 to OD-20, conflicts H-01 to H-39, proposed DECISIONS rows D-1 to D-11 numbered #78 to #88, because open PR #59 uses #74, #75 and #77);
+  - `SHARED-PLATFORM-AND-IDENTITY-PROPOSAL.md`;
+  - `AI-CREDITS-RECONCILIATION.md`;
+  - `ADR-PROPOSAL-DATA-AUTHORITY.md`;
+  - `T15-EXPORTS-R2-PLAN.md`;
+  - `T18-CHART-PROPOSAL.md`;
+  - `SHARED-COMMUNICATION-PLATFORM-PROPOSAL.md` (draft; **outside** the approved 10-file commit scope).
+- `scripts/check_repo.py` passes 5/5 on this working tree.
+
+**2. Owner decisions made on 21 Dec.** Full text is in `docs/reconciliation/OWNER-DECISIONS-AND-CONFLICT-MATRIX.md`.
+- **AI is part of V1 in all four applications** (Desktop ERP, Web ERP, Mobile, public Website). There is one shared AI system, and each application has its own native experience (OD-20). The earlier "Mobile AI deferred" decision (OD-03) is **withdrawn**. Never describe AI as deferred.
+- **T20 = AI gateway architecture and contract only** (OD-16). This limits that one work item; it does not move AI out of V1.
+- **Credits:**
+  - 15 free credits, **one time, per eligible central customer account**, shared by all employees and all four applications.
+  - Never re-granted by buying or installing another product.
+  - 1 completed, usable task = 1 credit.
+  - No partial charging until per-task criteria are reviewed.
+  - One shared wallet per customer account; employees never get their own 15, and their usage is recorded against their name.
+  - V1: one customer account = exactly one tenant.
+- **Before any AI work, 5 checks in this order:** identity → product entitlement → feature entitlement → wallet balance → limits and authorization.
+- **Data authority ADR** (one transaction owner per company): direction approved, implementation **not** authorized.
+- **T15 exports:**
+  - files kept 7 days;
+  - download links valid 5 minutes;
+  - in-app Exports list, no push notification;
+  - protection against spreadsheet formula injection.
+  - Do not claim ₹0 cost until it is verified.
+  - Cloudflare R2: **account check only**, by Sathvik on the dashboard (steps in `T15-EXPORTS-R2-PLAN.md` §2). R2 has no hard spending cap.
+- **T18:** the five charts are approved; invent no metrics.
+- **Repository:**
+  - The shared platform stays in this repository for now.
+  - Before Web ERP starts, compare keeping it here with moving it out.
+  - Web ERP gets its own repository (React + Next.js). Never scaffold it in `apps/web`.
+  - The connector belongs to the Desktop ERP boundary.
+  - Do not change CODEOWNERS.
+  - Coordinate PR #62 with the Desktop ERP developer (never write his name in this public repository).
+- **New requirement: shared Communication platform** (WhatsApp and Email). The draft proposal exists. WhatsApp and Email use never consumes AI credits.
+- **New standing rule: plain language.** Write every reply, document and PR text so Mama can follow it. Explain a technical term the first time it appears. Use Hinglish for Mama. Keep the engineering exact. (Saved in Claude memory; proposed for AGENTS.md, pending approval.)
+
+**3. AI V1 recommendation (Draft 2): direction approved, exact scope NOT approved.**
+- Drafts are outside the repository, in Sathvik's private folder: `~/Documents/erp-handoff-private/ai-v1-strategy-21dec/AI-V1-STRATEGY-v2.md`. Draft 1 and a copy of the audit are in the same folder. The scratchpad copies may be wiped.
+- **Shape:** one shared AI system; three AI features in every application:
+  - **ASK:** natural language opens the right report or screen with filters filled; it runs only after the user taps Run, and it never saves, posts, sends or pays by itself.
+  - **EXPLAIN:** "why did this number change", where every figure links to its source and to its supporting records.
+  - **CAPTURE:** a photo or text becomes a reviewed draft; each field is Green/Amber/Red based on our own checks; always approved by a person.
+- **Plus three free helpers with no AI:** REMEMBER (saved defaults and presets), WATCH (rule alerts), AUTOMATE (scheduled routines). "Use ordinary software first; AI only where it measurably helps."
+- **Website:** public information only. Never customer data, never a customer's credits.
+- **12 owner decisions are listed in §13 of Draft 2.** Mama must choose CAPTURE's first document type and its real fields, and set the WATCH alert limits. Sathvik must set the Website visitor budget.
+
+**4. Pull requests (checked 21 Dec evening).**
+- #76 (M3 report contract) and #77 (T19 credit ledger) are both **18/18 checks green**.
+- 22 PRs are open. **Nothing from M3 or M4 is merged.** Sathvik's review is the critical path.
+  - Mobile screens are in #70 and #73.
+  - The decisions PR is #59.
+
+**5. Waiting on Sathvik (y/n each).**
+1. Commit and push the 10 approved files (8 reconciliation docs, AGENTS.md, CLAUDE.md) to #75. Their content changed after the first approval (AI correction), so re-approval is needed. The same 10 conditions apply: diff shown first, `cmp` + SHA-256 of the audit, no amend/rebase/force, no merge.
+2. Add `HANDOFF.md` (this checkpoint) to that commit.
+3. Add AI Draft 2 as `docs/reconciliation/AI-V1-STRATEGY.md` and add a README index row.
+4. Add the Communication proposal, its AGENTS.md subsection and a README row.
+5. Add the plain-language rule to AGENTS.md.
+6. Answer the 12 AI decisions; do the Cloudflare account check; get Mama's answers (CAPTURE template, alert limits, T15 export rules, T18 chart definitions).
+7. **Accept the requirement documents** (see 6 below).
+
+**6. Requirement-document acceptance gate (Sathvik asked for this on 21 Dec).** There is no file named "BRD". The requirement set is:
+- `PRD.md`;
+- the v3.6 specification packs in `~/Desktop/ERP must docs /` (read in place, never copied into this public repository);
+- the 21 Dec owner decisions and the reconciliation pack.
+
+Proposed next step:
+- Claude prepares a one-page **document acceptance register**, about 2 hours. It lists each document with "Accept / Accept with changes / Not accepted", the conflicts already found (H-01 to H-39), and which old statements are superseded (for example the 20-credit and weighted-credit text in BILLING.md, and MD-01 in `docs/mobile-discovery/MOBILE_AI_FEATURES_REQUIREMENTS.md`).
+- Sathvik and Mama accept it in one sitting.
+- Then a decisions PR updates DECISIONS.md, PRD.md, TASKS.md, STAGES.md and BILLING.md, so every agent follows the same accepted text.
+- **Implementation of new scope starts only after this acceptance.**
+
+**7. Plan to finish the Mobile App.** These are estimates. Calendar time depends mostly on owner reviews and answers, not on coding time.
+
+| Step | Milestone | What | Claude work | Waits on |
+|---|---|---|---|---|
+| A | Gate | Document acceptance register + decisions PR | ~4 h + ~15 min CI | Sathvik/Mama acceptance |
+| B | M3/M4 | Review and merge the 20-PR stack (rebase and conflicts by Claude) | ~4 h + CI per PR | Sathvik review |
+| C | M3 | Mobile report screens (#70, #73) merged; phone re-test | ~2 h | B |
+| D | M4 | Real ERP mapping (T12) | ~4 h after the mapping arrives | Desktop ERP developer + Mama |
+| E | M5 | Exports T15, admin/communication T16, audit T17, charts T18, with mobile screens | ~25 h | Mama's answers; R2 check; package approvals |
+| F | M6 | Credits T19, AI gateway T20, ASK T21, EXPLAIN T22, CAPTURE T23, plus REMEMBER/WATCH/AUTOMATE, with mobile screens | ~35 h | AI decisions; provider approval; Mama's template |
+| G | M7 | Staging, load test T25, monitoring T32, restore drill, store review | ~15 h | Cloud spend approval |
+| H | M8 | Pilot with Mama, sign-off | 2–4 weeks calendar | Mama |
+
+- **Total Claude work: about 90 hours (roughly 15–20 sessions).**
+- If reviews and answers come within a day or two each time, **mobile V1 can be pilot-ready in about 5–7 weeks.**
+- **Resume point for mobile development:** after step A, start with step B. Merge order: M3 stack, then the mobile screens, then M4. Work that needs no owner answer can continue meanwhile: T25 load test and T32 monitoring.
+
+**7a. Already supplied, now reconciled.** The "shared-AI PRDs" the afternoon checkpoint was waiting for have been read and reconciled: they are the v3.6 packs in `~/Desktop/ERP must docs /`. That wait is closed.
+
+**Where we stopped (last message of this session).** Claude had just asked Sathvik one y/n question and was waiting for the answer: "Commit the 8 reconciliation docs + AGENTS.md + CLAUDE.md + HANDOFF.md, and add AI Draft 2 as `docs/reconciliation/AI-V1-STRATEGY.md` plus a README index row, in one commit to PR #75? Keep the Communication proposal out until separately approved." **No answer was received.** Do not commit until Sathvik says "y". If he says yes, the first job is to copy AI Draft 2 from the private folder into `docs/reconciliation/AI-V1-STRATEGY.md`, add the README row, re-check the audit with `cmp` and SHA-256 (`ed58bbdd…`), run `scripts/check_repo.py`, show `git status` and `git diff --stat`, then commit and push to #75 (no amend, rebase, force-push or merge). Sathvik also asked on 21 Dec: when the PRD, document and new instructions get implemented, and when the mobile app is complete. The answer is in item 6 (acceptance gate) and item 7 (plan: about 90 h of Claude work, 5 to 7 weeks if reviews are quick).
+
+**Exact next action for the next session:**
+1. Run `/resume-development`, then `git fetch`. Confirm the branch and the uncommitted files listed in item 1. They are expected; do not ask whether to discard them.
+2. Read `docs/reconciliation/README.md` and the OD-20 row. Read AI Draft 2 from the private folder if the AI scope comes up.
+3. Give Sathvik the time estimate first (DECISIONS #51), in plain language.
+4. Ask Sathvik for the item 5 approvals that are still open. Do the approved ones exactly. Never commit or push without a "y".
+5. If he approves step A, build the document acceptance register.
+6. End every reply with the status board (milestones, tasks left, order, on-track verdict).
+
 ## CHECKPOINT 21 Dec 2026, afternoon IST (Claude Opus 5.5, build session): READ THIS FIRST
 Git and GitHub win over this text. Sathvik's standing order of 21 Dec: build everything that needs no real ERP data or Desktop ERP developer input, to production-quality code, until Mama sends data. Use synthetic data behind the canonical DTO adapters, so the real data later is a mapping change (T12), not a rewrite.
 
@@ -111,7 +252,7 @@ Git and GitHub win over this text. Main checkout is now clean on `main` (the old
 ## CHECKPOINT 19 Dec 2026 (Claude, end of session): READ THIS BEFORE THE 18 DEC BLOCK BELOW
 Where this block and the older text below disagree, this block wins. Trust git and GitHub over both: `git fetch`, `gh pr list --state all`.
 
-**Start clean:** the main checkout `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` sits on the old branch `feat/T01-local-foundation` with uncommitted edits to HANDOFF.md, DECISIONS.md and UX-DESIGN.md that were not made in this stretch. Do not reset, stash or overwrite them; ask Sathvik, and work from a fresh worktree of `origin/main`.
+**Start clean:** the main checkout `<main checkout>` sits on the old branch `feat/T01-local-foundation` with uncommitted edits to HANDOFF.md, DECISIONS.md and UX-DESIGN.md that were not made in this stretch. Do not reset, stash or overwrite them; ask Sathvik, and work from a fresh worktree of `origin/main`.
 
 **Merged since the 18 Dec evening checkpoint:** kit PRs #32 to #35, #37, #38 (DG1 brief), #39, #43 (kit sections 1b, 9, 10, 11, 11.4); handoff PRs #44 to #46. **Merged on 19 Dec:** #36 T05.4 mobile (`10f9bca`), #47 CI smoke case for the PgBouncer test image (`107ef09`, CI change approved by Sathvik), #40 CX5 tenancy and connection-budget spike (`3eab407`), #41 CX2b first-request timings (`9470e87`, closes D11), #48 DG1 Android device gate with the gate-only loopback network rule (`5e6e565`, network rule approved by Sathvik, Claude's fix pins the gate off in the production EAS profile), #49 T05P D5 Retry fix, D6 refresh and foreground context re-check, last polish pass (`6653df4`, screens approved by Sathvik), #50 decision #72 (`ad8c6c9`). Decisions #69 to #72 recorded. `main` head at this checkpoint: `ad8c6c9`.
 
@@ -129,7 +270,7 @@ Where this block and the older text below disagree, this block wins. Trust git a
 
 **Next session, in order (Sathvik's work plan of 19 Dec; one task per PR, update this checkpoint after each):** 1. `/resume-development`; `git fetch`; note the ERP notice reminder. 2. **T06.1** permission epochs and grants enforcement, server side, tests first with mutation controls; a revoked grant must give 403 CONTEXT_REVOKED on the very next request, including GET /api/v1/context (the D6 finding). 3. **T06.2** per-tenant routing using the CX5 findings, with cross-tenant leak tests as a non-superuser role. 4. **M2 close-out:** table mapping each M2 exit item (idle, revoke, cross-tenant, no access, device walkthrough) to its evidence; confirm the 15-minute idle logout is tested, add it if not; list NOT RUN items and Mama's walkthrough. 5. **T07 brief and acceptance tests on main first** (report registry and manifest, read-only parameterised queries with tenant and context scope, permission filtering, paging, summary first, stable snapshots, no AI-written SQL, canonical DTO layer so the ERP swap is a mapping change), then the Antigravity launch prompt; then T08 to T11 one at a time (M3). 6. ERP: review files in `~/Documents/erp-handoff-private/notices/` when they arrive (18 contract points first); no real adapter yet. 7. T24 Azure plan discussed last; nothing billable before Sathvik approves the presented plan (figures: B1ms 50 connections, 35 usable; B2s 429 and 414; Central India about Rs 3,720 a month before OS disk, backups, bandwidth, monitoring and GST).
 
-**Standing rules from Sathvik (also in Claude memory):** end every substantive reply with a status board (milestones, tasks, per-agent state, critical path, on-track verdict with a rough time range); evidence labelled "CI amd64" vs "development evidence only", NOT RUN stated; never claim production ready; pushes need his approval except docs under #49; builders never edit DECISIONS, CI, HANDOFF, PROGRESS, TECH-DEBT, AGENTS or CLAUDE.md; real ERP structure never enters the public repo; do not touch Codex's worktrees (`/Users/k.sathvik/cx1-aisync-alembic`, `cx2-cold-start-baseline`, `cx5-tenancy-spike`) or Antigravity's containers.
+**Standing rules from Sathvik (also in Claude memory):** end every substantive reply with a status board (milestones, tasks, per-agent state, critical path, on-track verdict with a rough time range); evidence labelled "CI amd64" vs "development evidence only", NOT RUN stated; never claim production ready; pushes need his approval except docs under #49; builders never edit DECISIONS, CI, HANDOFF, PROGRESS, TECH-DEBT, AGENTS or CLAUDE.md; real ERP structure never enters the public repo; do not touch Codex's worktrees (`<owner home>/cx1-aisync-alembic`, `cx2-cold-start-baseline`, `cx5-tenancy-spike`) or Antigravity's containers.
 
 ## CURRENT STATE — read this first (updated 18 Dec 2026 evening, Claude; superseded where it conflicts with the 19 Dec checkpoint above)
 
@@ -141,7 +282,7 @@ Where this block and the older text below disagree, this block wins. Trust git a
 
 **Decisions of 18 Dec 2026 evening (all recorded, all approved by Sathvik):** #61 to #63 tenancy and Mama's clarifications; #64 T05 answers (synthetic fixtures, migration-managed grants table, April to March years kept dynamic, outlets organization-configurable); #65 D12 recommendation (organization identified at setup, then username and password; Mama's final confirmation pending); #66 synchronization split (T13a schema-independent engine proceeds on synthetic data; T12, T13b and T14 wait for Mama's contract); #67 T24 approved to prepare within 5,000 rupees a month, the costed plan is presented before anything billable; #68 execution model in hours-sized slices.
 
-**Lanes now:** A Antigravity: T05.4 mobile against the merged backend. B Codex: CX5 in progress (do not duplicate; its worktree is `/Users/k.sathvik/cx5-tenancy-spike`), then CX2b, CX6, T13a slice 1. Claude: reviews, T06.1, device gate, ERP kit follow-up. **Key CX5 fact (verified 18 Dec 2026 from Azure's PostgreSQL limits page):** burstable B1ms has 50 connections, 35 usable (15 reserved by Azure); B2s has 429 and 414. With 15 tenants the small tier allows about 2 connections per tenant, so a global budget with lazy bounded pools is mandatory and a pooler is likely; the spike measures it.
+**Lanes now:** A Antigravity: T05.4 mobile against the merged backend. B Codex: CX5 in progress (do not duplicate; its worktree is `<owner home>/cx5-tenancy-spike`), then CX2b, CX6, T13a slice 1. Claude: reviews, T06.1, device gate, ERP kit follow-up. **Key CX5 fact (verified 18 Dec 2026 from Azure's PostgreSQL limits page):** burstable B1ms has 50 connections, 35 usable (15 reserved by Azure); B2s has 429 and 414. With 15 tenants the small tier allows about 2 connections per tenant, so a global budget with lazy bounded pools is mandatory and a pooler is likely; the spike measures it.
 
 **Next session (open a NEW one with `/resume-development`, one bounded task per session):** T06.1 permission epochs and grants enforcement (Claude), then the Android device gate. Antigravity is building T05.4 mobile on `feat/T05-mobile` (its estimate on 18 Dec evening: about 50 to 65 minutes); review it with docs/briefs/REVIEW-CHECKLIST.md when its PR arrives. Codex: CX5 in progress. The Desktop ERP developer and Mama have the messages in docs/ERP-INTEGRATION-KIT.md (sending is Sathvik's action). iOS follows Android's full gates (DECISIONS #71).
 
@@ -170,8 +311,8 @@ Where this block and the older text below disagree, this block wins. Trust git a
 5. T24: present the costed Azure plan (docs/AZURE-COST-PLAN.md) to Sathvik; provision nothing before he approves it.
 6. After each review: update PROGRESS, TECH-DEBT, LEARNING and the board (builders must not).
 
-**Start clean (important):** the main checkout `/Users/k.sathvik/Downloads/iSolutions-V1-Claude-Developer-Pack` is on `feat/T01-local-foundation`, 28 commits behind origin, with three uncommitted files from before this session (`HANDOFF.md`, `docs/DECISIONS.md`, `docs/UX-DESIGN.md`; the DECISIONS copy duplicates #47, which is already on `main`). Do not discard them without Sathvik. Open the new session in a separate worktree: `git worktree add -b work/next /Users/k.sathvik/Downloads/iSolutions-next origin/main`.
-**Cleanup later:** my review worktrees are under the session scratchpad (`rev-cx1`, `rev-cx2`) and `/Users/k.sathvik/Downloads/iSolutions-docs-worktree`; keep the tests worktree until its branch is pushed. `/Users/k.sathvik/cx1-aisync-alembic` and `/Users/k.sathvik/cx2-cold-start-baseline` belong to Codex: do not touch.
+**Start clean (important):** the main checkout `<main checkout>` is on `feat/T01-local-foundation`, 28 commits behind origin, with three uncommitted files from before this session (`HANDOFF.md`, `docs/DECISIONS.md`, `docs/UX-DESIGN.md`; the DECISIONS copy duplicates #47, which is already on `main`). Do not discard them without Sathvik. Open the new session in a separate worktree: `git worktree add -b work/next <owner home>/Downloads/iSolutions-next origin/main`.
+**Cleanup later:** my review worktrees are under the session scratchpad (`rev-cx1`, `rev-cx2`) and `<sibling docs worktree>`; keep the tests worktree until its branch is pushed. `<owner home>/cx1-aisync-alembic` and `<owner home>/cx2-cold-start-baseline` belong to Codex: do not touch.
 
 ---
 
@@ -258,30 +399,30 @@ Where this block and the older text below disagree, this block wins. Trust git a
 - **Most important open item:** TECH-DEBT D04. A worker killed with `kill -9` leaves its task parked in the broker, and it was not redelivered within 40 s locally. The live Compose step is expected to fail until this is understood. Valkey stays CONDITIONAL (D2).
 - **Other open items:** D05 to D10. T02 and T03 fixes beyond the approved list are not applied.
 - **Next:** read `gh pr checks 6` for the pushed head. Expect the Compose job to fail at the kill -9 step. Diagnose from the real log (kombu `restore_visible`, `visibility_timeout`, `unacked` keys), then decide the recovery design with Sathvik. Do not merge.
-- **Handover folder:** `/Users/k.sathvik/t01-handover/` holds Antigravity's bundles; the review fixes are in the repo, not in that folder.
+- **Handover folder:** `<owner home>/t01-handover/` holds Antigravity's bundles; the review fixes are in the repo, not in that folder.
 
 ## Latest T01 checkpoint — 18 Dec 2026, Gemini -> Claude
 
 **Model:** Gemini
-**Handover bundles:** `/Users/k.sathvik/t01-handover/` (`t01-fixes/`, `slice-8/`, `slice-9/`, `slice-10/`, plus `LATEST.md`)
+**Handover bundles:** `<owner home>/t01-handover/` (`t01-fixes/`, `slice-8/`, `slice-9/`, `slice-10/`, plus `LATEST.md`)
 **Branch chain (local only, unpushed):** `slice/T01-slice7` (`ce83081`) -> `slice/T01-fixes` (`2276d74`) -> `slice/T01-slice8` (`f28b84d`) -> `slice/T01-slice9` (`55e4a0d`) -> `slice/T01-slice10` (HEAD). `main` and `docs/DECISIONS.md` untouched.
 
 ### Status of Unit A (T01 Fixes) & Unit B (Slices 8–10)
-- **Unit A (`slice/T01-fixes`, bundle `/Users/k.sathvik/t01-handover/t01-fixes/`):** **Done locally (`development evidence only`; self-review, not independent).**
+- **Unit A (`slice/T01-fixes`, bundle `<owner home>/t01-handover/t01-fixes/`):** **Done locally (`development evidence only`; self-review, not independent).**
   - `services/auth/authsvc/problems.py` & `core_client.py`: added `AUTH_UNAVAILABLE` (`"Temporarily unavailable. Try again shortly."`) and `problem_body(...)`; unified error handling across both `client is not None` and `client=None` paths mapping `(httpx.HTTPError, httpx.InvalidURL)`, upstream `>= 500`, and non-JSON/non-dict responses to `(503, problem_body(..., 503, "AUTH_UNAVAILABLE"), rid)` with sanitized warning logs only (zero token/URL/HTML leakage, never `500`).
   - `.gitleaksignore` & `services/core/core/internal.py`: removed redundant `a9b5cdb` `.gitleaksignore` entry (`test_idempotency.py` uses `"test-idempotency-key-0001"`), added `# shortcut:` comment above `ServiceCheckView`, and added `D03` in `docs/TECH-DEBT.md`.
   - **Local evidence (`development evidence only`):** `services/auth` **68/68** `pytest` (13/13 in `test_core_client.py`, real `127.0.0.1` `client=None` + negative no-leak tests), `services/core` **44/44** `pytest` (6/6 in `test_internal.py`), `ruff`, `format`, `mypy`, `pip-audit --strict` clean; `check_repo.py` 5/5; `unittest` 12/12.
-- **Unit B — Slice 8 (`slice/T01-slice8`, bundle `/Users/k.sathvik/t01-handover/slice-8/`):** **Done locally (`development evidence only`; self-review, not independent).**
+- **Unit B — Slice 8 (`slice/T01-slice8`, bundle `<owner home>/t01-handover/slice-8/`):** **Done locally (`development evidence only`; self-review, not independent).**
   - `infra/compose/verify.py` & `scripts/test_compose_verify.py`: added `parse_mem_mib()`, `evaluate_memory_budget()` (`<= 4096.0 MiB`, `RestartCount == 0`, `OOMKilled is False`), all-service `RestartCount`/`OOMKilled` checks in `check_stack()`, and `measure_memory("idle" | "after light load")` scoped strictly to `docker compose -p isolutions ps -q` container IDs.
   - **Local evidence (`development evidence only`):** `python3 -m unittest discover -s scripts -v` **22/22** passed (10 new positive/negative tests in `test_compose_verify.py`), `ruff check/format` on `verify.py` clean, `py_compile` clean, 6/6 Compose profile configs clean, `memory_pressure -Q` 36% free.
-- **Unit B — Slice 9 (`slice/T01-slice9`, bundle `/Users/k.sathvik/t01-handover/slice-9/`):** **Done locally (`development evidence only`; self-review, not independent).**
+- **Unit B — Slice 9 (`slice/T01-slice9`, bundle `<owner home>/t01-handover/slice-9/`):** **Done locally (`development evidence only`; self-review, not independent).**
   - `.github/workflows/python.yml`: pinned `postgres:17.11`, `valkey/valkey:9.2.2` (`--health-cmd "valkey-cli ping"`), and `VALKEY_BROKER_URL` matching `aisync/config.py`.
   - `.github/workflows/docker.yml` & `scripts/test_dockerfile_guard.sh`: added Trivy `CRITICAL,HIGH` scan (`aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0`), hardened container startup smoke check (`--read-only --cap-drop ALL --security-opt no-new-privileges`, `GET /healthz` 200, `docker stop` exit 0), and once-per-workflow negative import-guard test.
   - `services/{core,auth,ai-sync}/tests/test_graceful_drain.py`: positive (~0.4s in-flight HTTP `200`) and negative (post-`SIGTERM` connection refused/closed, no `SIGKILL`) drain tests using test-only handlers under real `gunicorn` / `uvicorn`.
   - **Local evidence (`development evidence only`):** `services/core` **45/45**, `services/auth` **69/69**, `services/ai-sync` **84/84** `pytest` (plus 30/30 drain repeatability); `ruff`, `format`, `mypy`, `pip-audit --strict` clean; `bash scripts/test_dockerfile_guard.sh` failed non-zero (`rc=1`, `ModuleNotFoundError: No module named 'packaging'`) as expected; `check_repo.py` 5/5; `unittest` 22/22.
-- **Unit B — Slice 10 (`slice/T01-slice10`, bundle `/Users/k.sathvik/t01-handover/slice-10/`):** **Done locally (`development evidence only`; self-review, not independent).**
+- **Unit B — Slice 10 (`slice/T01-slice10`, bundle `<owner home>/t01-handover/slice-10/`):** **Done locally (`development evidence only`; self-review, not independent).**
   - Updated `docs/PROGRESS.md`, `HANDOFF.md`, `docs/LEARNING.md` (Slice 8 & 9 concepts added as `taught` with check questions, never `checked`), `docs/DATA-FLOWS.md` (F-05 `auth` -> `core` + `503 AUTH_UNAVAILABLE`, F-06 `aisync` durable idempotency), `docs/PRODUCTION-PATTERNS.md`, `docs/SERVICE-INTEGRATION.md`, and `docs/TECH-DEBT.md` (`D02` updated, `D03` verified consistent, T00.2 spike rows kept open until T04).
-- **Independent Unit C (`task/T02`) & Unit D (`task/T03`) branches:** Branched independently from `origin/feat/T01-local-foundation` (`a9b5cdb`); not part of `slice/T01-slice10` (see `/Users/k.sathvik/t01-handover/LATEST.md` for combined status).
+- **Independent Unit C (`task/T02`) & Unit D (`task/T03`) branches:** Branched independently from `origin/feat/T01-local-foundation` (`a9b5cdb`); not part of `slice/T01-slice10` (see `<owner home>/t01-handover/LATEST.md` for combined status).
 
 ### `CI NOT RUN (local only)` / not run locally
 - **Hosted GitHub Actions (`CI NOT RUN (local only)` — no remote push performed):**
@@ -299,14 +440,14 @@ Where this block and the older text below disagree, this block wins. Trust git a
 4. **Slice 9 (`docker.yml` & `uvicorn` drain):** Confirm `aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0` (`CRITICAL,HIGH`, `ignore-unfixed: true`, `exit-code: "1"`, `permissions: {contents: read}`) and `test_graceful_drain.py` accepting `returncode in (0, -signal.SIGTERM)` (for child `uvicorn 0.58.0` after `lifespan.shutdown()`) are acceptable.
 
 ### Exact next action for Claude
-1. Review `/Users/k.sathvik/t01-handover/{t01-fixes,slice-8,slice-9,slice-10}/STATUS.md`, `patches/`, and `checks/`.
+1. Review `<owner home>/t01-handover/{t01-fixes,slice-8,slice-9,slice-10}/STATUS.md`, `patches/`, and `checks/`.
 2. With Sathvik's approval (and squash decision on `a9b5cdb`), fast-forward/push `slice/T01-slice10` to `feat/T01-local-foundation` to execute `python.yml`, `docker.yml` (Trivy + `Compose foundation (CI amd64)`), `security.yml`, and `auth-contract.yml`.
 3. Ask Sathvik the Slice 5–9 check questions in `docs/LEARNING.md` before marking any entry `checked`.
 
 ## Earlier T01 checkpoint (Slice 7) — 18 Dec 2026, Gemini 4 Hydrogen -> Claude
 
 **Model:** Gemini 4 Hydrogen (Medium)
-**Handover bundle:** `/Users/k.sathvik/t01-handover/slice-7/` (also `LATEST.md` in `/Users/k.sathvik/t01-handover/`)
+**Handover bundle:** `<owner home>/t01-handover/slice-7/` (also `LATEST.md` in `<owner home>/t01-handover/`)
 
 ### Status of assigned slices
 - **A (Slice 5 verification):** **Done.** Verified `66a4abf` and `7777a6b` against all Slice 5 acceptance criteria. All 14/14 CI checks passed on `7777a6b`, including `Compose foundation (CI amd64)` ([run 50161999328](https://github.com/Sathvik1533/isolutions-textile-erp/actions/runs/50161999328/job/154687218802)). No gaps found.
@@ -325,7 +466,7 @@ Where this block and the older text below disagree, this block wins. Trust git a
 3. **Gitleaks:** `a9b5cdb` is in `origin/feat/T01-local-foundation` history with `valid-key-12345678` on line 22 of `test_idempotency.py`. Confirm `.gitleaksignore` entry for that synthetic test string is acceptable (or if Sathvik prefers squashing `a9b5cdb` before merge).
 
 ### Exact next action for Claude
-1. Review `/Users/k.sathvik/t01-handover/slice-7/STATUS.md`, `patches/`, and `checks/`.
+1. Review `<owner home>/t01-handover/slice-7/STATUS.md`, `patches/`, and `checks/`.
 2. Review Slice 6 (`5ac8cc1`) and Slice 7 (`slice/T01-slice7`) security & design questions above.
 3. With Sathvik's approval, apply/push `slice/T01-slice7` to `feat/T01-local-foundation` to run `Compose foundation (CI amd64)` for Slice 7 Valkey 9.2.2 + Celery 5.7.0 acceptance, then proceed to Slice 8 (`docker stats` / memory) if accepted.
 
@@ -461,7 +602,7 @@ Read this section before resuming older plans. T00.2 is complete. Do not rerun i
 - **Working rules confirmed by Sathvik, 18 Dec 2026** — (a) Resource Saver: **enabled**, owner confirmed 18 Dec 2026. (b) Mac memory: check `memory_pressure` before heavy operations; record baseline and peak; do not run unneeded services at once (Homebrew PostgreSQL and Redis stay running and untouched); build images one at a time if needed; watch container limits and OOM kills; label each failure as an **application defect** or **local resource exhaustion** with evidence. Never weaken an acceptance criterion or change the architecture because of local hardware limits: record the limit and, if needed, rerun on CI (amd64) or ask. (c) A missing hosted CodeRabbit review does **not** block work when the alternative review (`/review-pr` or equivalent) and the required CI checks pass. Paid CodeRabbit features, Autofix, repairs and merge automation stay disabled.
 - **Completed security** — R10 authoritative Auth/PostgreSQL verification on every protected request; unknown status → 503. R8 zero grace, strict refresh rotation and reuse revocation. D13/D14 approved. Both Django versions passed 87/87 in normal and deprecation-error modes on main. Test links and measured latency are in PROGRESS and AUTH-ARCHITECTURE.
 - **Outstanding scope** — M0 remains open for T27 evidence. D6 and D12 pending Mama, non-blocking for backend foundation. T01 has NOT started. T03 owns themes, T04 owns mobile login and real single-flight/storage behavior. ERP integration, networking, isolation and load evidence stay in assigned tasks.
-- **Latest CodeRabbit direction** — user switched from ERP-only configuration to one reusable public central policy for all repositories. Published https://github.com/Sathvik1533/coderabbit at `9453b07`. Local clone is `/Users/k.sathvik/coderabbit-global`. V2 policy validated. Its DEVELOPER-SETUP.md is local and uncommitted.
+- **Latest CodeRabbit direction** — user switched from ERP-only configuration to one reusable public central policy for all repositories. Published https://github.com/Sathvik1533/coderabbit at `9453b07`. Local clone is `<owner home>/coderabbit-global`. V2 policy validated. Its DEVELOPER-SETUP.md is local and uncommitted.
 - **Actual account state** — signed-in Chrome access worked. Triage → PR Automations showed no saved automations. Auto-fix readiness reported “Coding Agent billing required.” The user has a 14-day trial. Trial review access does not establish available Agent credits. No paid usage, repair automation or merge automation was enabled. Spending authorization remains unanswered.
 - **Activation limits** — central policy requires CodeRabbit App access to the central and target repos. Local repo configs replace central settings unless inheritance is enabled. Actual central-policy adoption and hosted review have NOT been verified. **Update 18 Dec (Claude):** the App is installed (it commented on PR #4, 17 Dec 15:34 UTC) but skips automatic review because the repo has fewer than 10 stars; that run used defaults and predates the central policy. Reviews need a manual `@coderabbitai review`. Never tick its "Autofix" box (paid Agent usage). PRs #1–#4 have no actual CodeRabbit review. The public file cannot grant write/merge permissions.
 - **PR #5 contents** — `.coderabbit.yaml` (now `inheritance: true`, no same-path clash with the central `**/*` rule), `.github/workflows/coderabbit.yml`, `docs/CODE-REVIEW.md`, PR template, AGENTS/CLAUDE/CICD/LEARNING/PROGRESS/TASKS/HANDOFF updates, and the VERSION-PINS correction (simplejwt row replaced by PyJWT/cryptography/httpx; licence line fixed). The older revision-2 spike tables keep simplejwt on purpose as history.
