@@ -33,6 +33,7 @@ OWNER PRIORITY (22 Dec 2026, binding):
 - P2 reliability: integration tests, permission tests, concurrency, recovery, audit.
 - Security is part of functionality, never a later phase: server-side authorization, tenant isolation, input validation, transactions, no secrets, audit events.
 - UX polish is NOT your job now. Do not redesign. Log any UX idea in docs/handoff/UX_BACKLOG.md instead.
+- A separate UI/UX workstream exists (docs/handoff/PREMIUM_SCREEN_SPEC.md, UX-08). Do not start it. Do not restyle screens while doing functional work.
 - Never claim a feature works from a mock. Say "implemented against mock" or "live-verified" with evidence.
 - Do not merge, rebase or rewrite history. Commit only with the Git identity already configured (never set a personal email).
 
