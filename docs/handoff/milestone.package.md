@@ -8,6 +8,7 @@
 
 | File | What it holds |
 |---|---|
+| [KIRO_START.md](./KIRO_START.md) | Kiro's start page: read Git first, the reading order, the current task (K1), Git rules and the report block |
 | [KIRO_MILESTONE_QUEUE.md](./KIRO_MILESTONE_QUEUE.md) | Frontend tasks K1 to K9, and the Claude-only list C1 to C8 |
 | [KIRO_MILESTONE_PACKETS.md](./KIRO_MILESTONE_PACKETS.md) | Backend, sync and AI packets B1, S1, A1, A2 with their gates and tests |
 | [MOBILE_BACKEND_CONTRACT_PROPOSALS.md](./MOBILE_BACKEND_CONTRACT_PROPOSALS.md) | The contract proposals (not approved until D7) |
