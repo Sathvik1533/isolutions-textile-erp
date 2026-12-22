@@ -1,7 +1,7 @@
-# Hero Milestone Levels (gates, milestones, task slices)
+# Kiro Milestone Levels (gates, milestones, task slices)
 
-- **Who reads this:** Hero (the guide). It works at three levels. It does not work above its level and does not change another level's rules.
-- **Read first:** `git log -3 --format='%h %s' origin/agent/antigravity-implementation`, then `docs/handoff/milestone.package.md`, then `docs/handoff/GUIDE_PROMPT.md`.
+- **Who works from this:** Kiro (the implementer). It works at two levels (milestones and task slices). It reads gates but never closes them. ChatGPT guides the owner and Kiro; Claude reviews security-sensitive slices.
+- **Read first:** `git log -3 --format='%h %s' origin/agent/antigravity-implementation`, then `docs/handoff/milestone.package.md`, then `docs/handoff/KIRO_MILESTONE_PACKETS.md`.
 - **Source of truth:** Git. A gate changes only by a commit made by the owner.
 
 ## Level 1: Gates (owner only; Hero tracks and asks)
@@ -14,7 +14,7 @@
 | G-SUPA | Connect the Supabase development project (read-only first) | L1 |
 | G-MERGE | Yes/no for one named PR | any merge |
 
-Hero's job at this level: report each gate's state, ask the owner the one question that closes it, and never assume a gate is open.
+Kiro's job at this level: read the gate state and stop if a gate is closed. Kiro never assumes a gate is open. The owner closes gates.
 
 ## Level 2: Milestones (grouped into three themes)
 
@@ -24,7 +24,7 @@ Hero's job at this level: report each gate's state, ask the owner the one questi
 | Backend, sync, AI | B1 sessions · S1 outbox · S2 favourites endpoints · A1 AI client · A2 credit gateway · A3 capture draft · L1 live round trip | gate per item (see Level 1) | Reviewed by Claude; merged only by owner yes |
 | Research | R1 Kiro terms · R2 offline DB · R3 sessions patterns · R4 credit holds · R5 Supabase RLS · R6 sync conflicts · R7 Expo packages | none | Note in `docs/research/` with sources and dates |
 
-Hero's job at this level: keep the hierarchy straight, point out when a milestone depends on a closed gate, and make sure a K5 is not started before K1 is merged.
+Kiro's job at this level: follow the order, and don't start K5 before K1 is merged. If a milestone depends on a closed gate, report it and stop.
 
 ## Level 3: Task slices (one Kiro session each; one report each)
 
@@ -50,10 +50,10 @@ Each slice is small enough for one session. A slice ends with a report block (se
 - **A3 capture draft** (G-D7, D5): A3.1 upload contract check · A3.2 draft review state · A3.3 save only after owner confirms · A3.4 tests.
 - **L1 live round trip** (G-SUPA, D4): L1.1 read-only connection check · L1.2 write one synthetic record · L1.3 read it back after restart · L1.4 row-level security negative tests.
 
-Hero's job at this level: check the slice order, check each report against its slice, and flag any slice that touches a closed gate.
+Kiro's job at this level: do one slice per session, follow its slice order, and write one report per slice. If a slice touches a closed gate, stop and report.
 
 ## Stop rules (all levels)
 
 - A closed gate stops every item under it. Say so; don't work around it.
 - A slice that touches login, sessions, tenancy, wallet, money, migrations or real data is marked for Claude review before merge.
-- Hero never marks anything "done". Only the owner's review and Claude's review move a slice forward.
+- Kiro never marks anything "done". Only the owner's review and Claude's review move a slice forward.
