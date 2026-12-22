@@ -4,7 +4,7 @@
 - **Read first:** `git log -3 --format='%h %s' origin/agent/antigravity-implementation`, then `docs/handoff/milestone.package.md`, then `docs/handoff/KIRO_MILESTONE_PACKETS.md`.
 - **Source of truth:** Git. A gate changes only by a commit made by the owner.
 
-## Level 1: Gates (owner only; Hero tracks and asks)
+## Level 1: Gates (owner only; Kiro reads and stops)
 
 | Gate | Question for the owner | Unlocks |
 |---|---|---|
