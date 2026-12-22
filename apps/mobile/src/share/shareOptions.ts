@@ -38,9 +38,7 @@ export interface SharePayload {
 // Result type
 // ---------------------------------------------------------------------------
 
-export type ShareOptionsResult =
-  | { ok: true; payload: SharePayload }
-  | { ok: false; error: string };
+export type ShareOptionsResult = { ok: true; payload: SharePayload } | { ok: false; error: string };
 
 // ---------------------------------------------------------------------------
 // Named constants
