@@ -904,6 +904,30 @@ export const contextManager = {
     }
   },
 
+  async recoverFromContextProblem(code: string): Promise<void> {
+    if (code === 'CONTEXT_REVOKED') {
+      await restartRootOptions(true, false);
+    } else if (code === 'CONTEXT_REQUIRED') {
+      await restartRootOptions(false, false);
+    } else if (code === 'CONTEXT_NO_ACCESS') {
+      generation += 1;
+      inFlightLoad = null;
+      inFlightSelect = null;
+      inFlightSwitch = null;
+      inFlightRetry = null;
+      lastFailedOp = null;
+      setSnapshot({
+        status: 'no_access',
+        selection: null,
+        labels: {},
+        currentStep: null,
+        revokedNotice: false,
+        levelRestartNotice: false,
+        error: null,
+      });
+    }
+  },
+
   async contextAwareFetch(path: string, options: RequestInit = {}): Promise<Response> {
     const myGen = generation;
     let response: Response;
@@ -928,22 +952,7 @@ export const contextManager = {
       const problem = await parseProblemResponse(response, requestId);
 
       if (myGen === generation) {
-        if (problem.code === 'CONTEXT_REVOKED') {
-          await restartRootOptions(true, false);
-        } else if (problem.code === 'CONTEXT_REQUIRED') {
-          await restartRootOptions(false, false);
-        } else if (problem.code === 'CONTEXT_NO_ACCESS') {
-          lastFailedOp = null;
-          setSnapshot({
-            status: 'no_access',
-            selection: null,
-            labels: {},
-            currentStep: null,
-            revokedNotice: false,
-            levelRestartNotice: false,
-            error: null,
-          });
-        }
+        await contextManager.recoverFromContextProblem(problem.code);
       }
     }
 

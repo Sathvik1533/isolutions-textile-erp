@@ -4,7 +4,7 @@
  * Spec: docs/DESIGN-SYSTEM.md, "Platform adapter specification". Values marked "proposed" are starting budgets
  * that must be confirmed with release-build measurements on real devices before they are called targets.
  */
-import { Platform } from 'react-native';
+import { BackHandler, Platform } from 'react-native';
 import { touch } from '@isolutions/design-tokens';
 
 export type SupportedOs = 'ios' | 'android';
@@ -50,6 +50,135 @@ export interface PlatformAdapter {
   readonly textContentType: Readonly<
     Partial<Record<'username' | 'email' | 'password' | 'oneTimeCode', string>>
   >;
+  /** Safe, bounded, PII-free device label for session audit metadata (`device_label`). */
+  readonly formatDeviceLabel: () => string;
+  /** Computes safe bottom inset clearance (safe-area inset + OS home-indicator margin). */
+  readonly getBottomClearance: (safeAreaBottomInset: number) => number;
+  /** Registers an Android hardware back press listener when `interceptHardwareBack` is enabled. */
+  readonly registerHardwareBackHandler: (handler: () => boolean) => () => void;
+}
+
+const MAX_DEVICE_LABEL_LENGTH = 48;
+const EMULATOR_HINT_PATTERN =
+  /(?:^|[\s_-])(sdk|emulator|simulator|goldfish|ranchu|genymotion|vbox)(?:$|[\s_0-9-])/i;
+const PII_OR_UNSAFE_MODEL_PATTERN = /(@|'s\b|’s\b|\+?\d{7,}|serial|imei|uuid)/i;
+
+function readPlatformConstants(): Record<string, unknown> {
+  try {
+    const raw = (Platform as unknown as { constants?: unknown }).constants;
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+      return raw as Record<string, unknown>;
+    }
+  } catch {
+    // Ignore mocked/unavailable Platform.constants
+  }
+  return {};
+}
+
+function sanitizeModelSegment(value: unknown): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  const trimmed = value.replace(/[\r\n\t]+/g, ' ').trim();
+  if (!trimmed || PII_OR_UNSAFE_MODEL_PATTERN.test(trimmed)) {
+    return '';
+  }
+  const cleaned = trimmed
+    .replace(/[^A-Za-z0-9 ._/-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length > 36) {
+    return cleaned.slice(0, 36).trim();
+  }
+  return cleaned;
+}
+
+function clampDeviceLabel(label: string): string {
+  const collapsed = label.replace(/\s+/g, ' ').trim();
+  if (collapsed.length <= MAX_DEVICE_LABEL_LENGTH) {
+    return collapsed;
+  }
+  return collapsed.slice(0, MAX_DEVICE_LABEL_LENGTH).trim();
+}
+
+/**
+ * Formats a clean, bounded, PII-free device label (never reading serial numbers,
+ * user-assigned device names, phone numbers, or emails).
+ */
+export function formatDeviceLabel(
+  osOverride?: string,
+  constantsOverride?: Readonly<Record<string, unknown>>,
+): string {
+  const os = osOverride ?? Platform.OS;
+  const constants = constantsOverride ?? readPlatformConstants();
+
+  if (os === 'ios') {
+    const rawModel = typeof constants.Model === 'string' ? constants.Model : '';
+    const isSimulator =
+      constants.isSimulator === true ||
+      EMULATOR_HINT_PATTERN.test(rawModel) ||
+      (typeof constants.systemName === 'string' &&
+        EMULATOR_HINT_PATTERN.test(constants.systemName));
+    if (isSimulator) {
+      return 'iOS Simulator';
+    }
+    const isPad =
+      constants.interfaceIdiom === 'pad' ||
+      (constantsOverride === undefined &&
+        (Platform as unknown as { isPad?: boolean }).isPad === true);
+    if (isPad) {
+      return 'iOS iPad';
+    }
+    return 'iOS Device';
+  }
+
+  const brand = typeof constants.Brand === 'string' ? constants.Brand : '';
+  const manufacturer = typeof constants.Manufacturer === 'string' ? constants.Manufacturer : '';
+  const model = typeof constants.Model === 'string' ? constants.Model : '';
+
+  if (
+    EMULATOR_HINT_PATTERN.test(brand) ||
+    EMULATOR_HINT_PATTERN.test(manufacturer) ||
+    EMULATOR_HINT_PATTERN.test(model)
+  ) {
+    return 'Android Emulator';
+  }
+
+  const safeModel = sanitizeModelSegment(model);
+  if (safeModel) {
+    return clampDeviceLabel(`Android ${safeModel}`);
+  }
+
+  return 'Android Device';
+}
+
+export function getBottomClearance(
+  safeAreaBottomInset: number,
+  adapter: PlatformAdapter = getPlatformAdapter(),
+): number {
+  const normalizedInset =
+    Number.isFinite(safeAreaBottomInset) && safeAreaBottomInset > 0 ? safeAreaBottomInset : 0;
+  return normalizedInset + adapter.safeAreaBottomClearance;
+}
+
+export function registerHardwareBackHandler(
+  handler: () => boolean,
+  adapter: PlatformAdapter = getPlatformAdapter(),
+): () => void {
+  if (!adapter.interceptHardwareBack) {
+    return () => {};
+  }
+  try {
+    if (typeof BackHandler?.addEventListener !== 'function') {
+      return () => {};
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', handler);
+    return () => {
+      subscription.remove();
+    };
+  } catch {
+    return () => {};
+  }
 }
 
 const HAPTICS: Readonly<Record<HapticName, HapticDescriptor>> = {
@@ -78,6 +207,11 @@ const ANDROID: PlatformAdapter = {
   safeAreaBottomClearance: 0,
   maskOnBackground: true,
   textContentType: {},
+  formatDeviceLabel: () => formatDeviceLabel('android'),
+  getBottomClearance: (safeAreaBottomInset: number) =>
+    getBottomClearance(safeAreaBottomInset, ANDROID),
+  registerHardwareBackHandler: (handler: () => boolean) =>
+    registerHardwareBackHandler(handler, ANDROID),
 };
 
 const IOS: PlatformAdapter = {
@@ -101,6 +235,10 @@ const IOS: PlatformAdapter = {
     password: 'password',
     oneTimeCode: 'oneTimeCode',
   },
+  formatDeviceLabel: () => formatDeviceLabel('ios'),
+  getBottomClearance: (safeAreaBottomInset: number) => getBottomClearance(safeAreaBottomInset, IOS),
+  registerHardwareBackHandler: (handler: () => boolean) =>
+    registerHardwareBackHandler(handler, IOS),
 };
 
 /** Pure lookup. Any OS that is not iOS (Android, web, unknown) gets the conservative Android budgets. */

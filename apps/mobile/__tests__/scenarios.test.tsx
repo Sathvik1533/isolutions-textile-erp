@@ -48,12 +48,14 @@ describe('T04 real-world scenarios', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockFetch.mockReset();
     mockSecureStoreBacking.clear();
     originalDev = globals.__DEV__;
     originalFetch = globalThis.fetch;
     globalThis.fetch = mockFetch as unknown as typeof fetch;
     await sessionManager.logout();
     mockSecureStoreBacking.clear();
+    mockFetch.mockReset();
     jest.clearAllMocks();
     mockRouter.canGoBack.mockReturnValue(false);
     jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(jest.fn());
@@ -193,6 +195,7 @@ describe('T04 real-world scenarios', () => {
         expect(JSON.parse(lastCall[1].body as string)).toEqual({
           username: sample.trimmed,
           password: 'pa55 with spaces',
+          device_label: expect.any(String),
         });
         mockRouter.replace.mockClear();
       }

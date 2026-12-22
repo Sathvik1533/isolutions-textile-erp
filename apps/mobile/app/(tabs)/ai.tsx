@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CreditBalanceCard } from '@/components/CreditBalanceCard';
 import { StateBanner } from '@/components/StateBanner';
 import { useTheme } from '@/theme/ThemeContext';
 
@@ -42,6 +43,8 @@ export default function AiStudioTabScreen() {
             Speak to ERP, Verified Business Intelligence, and Smart Entry staging arrive in M6.
           </Text>
         </View>
+
+        <CreditBalanceCard />
 
         <View style={{ flexDirection: 'row', gap: tokens.spacing.sm }}>
           {STATES.map((item) => {

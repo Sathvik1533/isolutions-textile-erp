@@ -1,16 +1,19 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import { Bot, FileBarChart2, Home, Menu } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/auth/AuthContext';
+import { ApiClientError } from '@/auth/apiClient';
 import { useOrgSetup } from '@/auth/orgSetup';
 import { Button } from '@/components/Button';
 import { ContextHeaderBar } from '@/components/ContextHeaderBar';
+import { OfflineBanner } from '@/components/OfflineBanner';
 import { SkeletonGate } from '@/components/SkeletonGate';
 import { StateBanner } from '@/components/StateBanner';
-import { useOrgContext } from '@/context';
+import { contextApi, contextManager, useOrgContext } from '@/context';
+import { isNetworkTransportError, networkStatusMonitor } from '@/network/resilientFetch';
 import { useTheme } from '@/theme/ThemeContext';
 
 export default function TabsLayout() {
@@ -20,6 +23,54 @@ export default function TabsLayout() {
   const orgContext = useOrgContext();
   const { palette, tokens } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
+  const retryProbeInFlightRef = useRef(false);
+
+  const handleConnectivityRetry = useCallback(() => {
+    if (retryProbeInFlightRef.current) {
+      return;
+    }
+    retryProbeInFlightRef.current = true;
+    void (async () => {
+      try {
+        const res = await contextApi.getContext();
+        networkStatusMonitor.reportSuccess('offline_banner.retry');
+
+        const currentSelection = contextManager.getSnapshot().selection;
+        const selectionChanged =
+          res.state === 'none' ||
+          currentSelection === null ||
+          res.company !== currentSelection.company ||
+          res.branch !== currentSelection.branch ||
+          res.outlet !== currentSelection.outlet ||
+          res.financial_year !== currentSelection.financial_year;
+
+        if (selectionChanged) {
+          void orgContext.loadInitialContext();
+        }
+      } catch (err) {
+        if (
+          err instanceof ApiClientError &&
+          err.status === 403 &&
+          (err.code === 'CONTEXT_REVOKED' ||
+            err.code === 'CONTEXT_REQUIRED' ||
+            err.code === 'CONTEXT_NO_ACCESS')
+        ) {
+          networkStatusMonitor.reportSuccess('offline_banner.retry');
+          void contextManager.recoverFromContextProblem(err.code);
+          return;
+        }
+
+        const isNet = isNetworkTransportError(err);
+        networkStatusMonitor.reportFailure({
+          isNetworkError: isNet,
+          code: err instanceof ApiClientError ? err.code : 'NETWORK_ERROR',
+          operation: 'offline_banner.retry',
+        });
+      } finally {
+        retryProbeInFlightRef.current = false;
+      }
+    })();
+  }, [orgContext]);
 
   const handleSignOut = async () => {
     if (signingOut) {
@@ -187,7 +238,12 @@ export default function TabsLayout() {
   );
 
   if (!orgContext.managed) {
-    return tabsNode;
+    return (
+      <View style={[styles.shell, { backgroundColor: palette.bg }]}>
+        <OfflineBanner />
+        <View style={styles.shell}>{tabsNode}</View>
+      </View>
+    );
   }
 
   return (
@@ -203,6 +259,7 @@ export default function TabsLayout() {
           }}
         />
       </SafeAreaView>
+      <OfflineBanner onRetry={handleConnectivityRetry} />
       <View style={styles.shell}>{tabsNode}</View>
     </View>
   );

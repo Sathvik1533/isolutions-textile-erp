@@ -6,7 +6,7 @@ Status: **T03 UI shell & static login screen** (candidate design tokens pending 
 
 - **Node 24 LTS** (`.nvmrc` = `24`; Expo SDK 58 does not support Node 25):
   ```sh
-  export PATH="/Users/k.sathvik/.nvm/versions/node/v24.22.3/bin:$PATH"
+  nvm use 24      # or put a Node 24 install first on PATH
   node -v   # expect v24.22.3
   ```
 - **Bun** `1.3.11` (installs locked dependencies via `bun.lock`).
