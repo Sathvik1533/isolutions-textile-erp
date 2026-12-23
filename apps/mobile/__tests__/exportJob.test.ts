@@ -289,6 +289,34 @@ describe('buildExportJobStatus — bad downloadUrl', () => {
     expect(r.error).toBe('downloadUrl must use https');
   });
 
+  it('returns ok:false when downloadUrl is https:// with no host', () => {
+    const r = buildExportJobStatus(VALID_JOB_ID, 'DONE', 'https://');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('downloadUrl must have a valid host');
+  });
+
+  it('returns ok:false when downloadUrl is https:///evil.example/path — triple slash', () => {
+    const r = buildExportJobStatus(VALID_JOB_ID, 'DONE', 'https:///evil.example/path');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('downloadUrl must have a valid host');
+  });
+
+  it('returns ok:false when downloadUrl contains a newline character', () => {
+    const r = buildExportJobStatus(VALID_JOB_ID, 'DONE', 'https://files.example.com/\nInjected');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('downloadUrl contains invalid characters');
+  });
+
+  it('returns ok:false when downloadUrl contains a carriage return', () => {
+    const r = buildExportJobStatus(VALID_JOB_ID, 'DONE', 'https://files.example.com/\rInjected');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('downloadUrl contains invalid characters');
+  });
+
   it('returns ok:false when downloadUrl exceeds MAX_DOWNLOAD_URL_LENGTH', () => {
     const longUrl = 'https://files.example.com/' + 'a'.repeat(MAX_DOWNLOAD_URL_LENGTH);
     const r = buildExportJobStatus(VALID_JOB_ID, 'DONE', longUrl);

@@ -135,8 +135,28 @@ export function buildExportJobStatus(
     if (typeof downloadUrl !== 'string') {
       return { ok: false, error: 'downloadUrl must be a string or null' };
     }
-    if (downloadUrl.trim() !== '' && !downloadUrl.startsWith('https://')) {
-      return { ok: false, error: 'downloadUrl must use https' };
+    if (downloadUrl.trim() !== '') {
+      // Reject non-https schemes
+      if (!downloadUrl.startsWith('https://')) {
+        return { ok: false, error: 'downloadUrl must use https' };
+      }
+      // Reject control characters (\r, \n, etc.) — same guard as K1
+      if (/[\u0000-\u001F\u007F-\u009F]/.test(downloadUrl)) {
+        return { ok: false, error: 'downloadUrl contains invalid characters' };
+      }
+      // Reject triple-slash and no-host URLs using the same approach as K1
+      const afterScheme = downloadUrl.slice('https://'.length);
+      if (afterScheme.startsWith('/')) {
+        return { ok: false, error: 'downloadUrl must have a valid host' };
+      }
+      try {
+        const parsed = new URL(downloadUrl);
+        if (parsed.hostname.trim() === '') {
+          return { ok: false, error: 'downloadUrl must have a valid host' };
+        }
+      } catch {
+        return { ok: false, error: 'downloadUrl must have a valid host' };
+      }
     }
     if (downloadUrl.length > MAX_DOWNLOAD_URL_LENGTH) {
       return { ok: false, error: 'downloadUrl exceeds maximum length' };
