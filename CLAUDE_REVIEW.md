@@ -43,15 +43,15 @@ with named tests per Claude's rules.
 
 | ID | Task | Branch | Base | Tests | Status | Evidence | Verdict |
 |---|---|---|---|---|---|---|---|
-| K1 | Share options logic — WhatsApp and email | `kiro/K1-share-options` | `a3cd11d` | 69/69 | IMPLEMENTED | [K1.md](docs/handoff/evidence/K1.md) | PENDING CLAUDE REVIEW |
-| K2 | Export job states and poll schedule | `kiro/K2-export-job` | `a3cd11d` | 52/52 | IMPLEMENTED | [K2.md](docs/handoff/evidence/K2.md) | PENDING |
-| K3 | AI question check — no credits, no network | `kiro/K3-ai-prompt` | `a3cd11d` | 36/36 | IMPLEMENTED | [K3.md](docs/handoff/evidence/K3.md) | PENDING |
-| K4 | Feedback message validation | `kiro/K4-feedback` | `a3cd11d` | 22/22 | IMPLEMENTED | [K4.md](docs/handoff/evidence/K4.md) | PENDING |
+| K1 | Share options logic — WhatsApp and email | `kiro/K1-share-options` | `a3cd11d` | 69/69 | IMPLEMENTED | [K1.md](docs/handoff/evidence/K1.md) | YES (with 2 conditions) |
+| K2 | Export job states and poll schedule | `kiro/K2-export-job` | `a3cd11d` | 52/52 | IMPLEMENTED | [K2.md](docs/handoff/evidence/K2.md) | CHANGES REQUIRED |
+| K3 | AI question check — no credits, no network | `kiro/K3-ai-prompt` | `a3cd11d` | 36/36 | IMPLEMENTED | [K3.md](docs/handoff/evidence/K3.md) | APPROVED WITH CONDITIONS |
+| K4 | Feedback message validation | `kiro/K4-feedback` | `a3cd11d` | 22/22 | IMPLEMENTED | [K4.md](docs/handoff/evidence/K4.md) | CHANGES REQUIRED |
 | K5 | Share panel component | — | — | — | BLOCKED (needs K1 merged) | — | — |
-| K6 | Chart frame with sample data | `kiro/K6-charts` | `a3cd11d` | 33/33 | IMPLEMENTED | [K6.md](docs/handoff/evidence/K6.md) | PENDING |
-| K7 | Favourites and preferences in-memory | `kiro/K7-favourites` | `a3cd11d` | 36/36 | IMPLEMENTED | [K7.md](docs/handoff/evidence/K7.md) | PENDING |
-| K8 | Edge-case hardening K1–K7 | `kiro/K8-hardening` | `a3cd11d` | 22/22 | IMPLEMENTED | [K8.md](docs/handoff/evidence/K8.md) | PENDING |
-| K9 | Evidence and documentation | `kiro/K9-evidence` | `a3cd11d` | — | IMPLEMENTED | [K9.md](docs/handoff/evidence/K9.md) | PENDING |
+| K6 | Chart frame with sample data | `kiro/K6-charts` | `a3cd11d` | 33/33 | IMPLEMENTED | [K6.md](docs/handoff/evidence/K6.md) | CHANGES REQUIRED |
+| K7 | Favourites and preferences in-memory | `kiro/K7-favourites` | `a3cd11d` | 36/36 | IMPLEMENTED | [K7.md](docs/handoff/evidence/K7.md) | CHANGES REQUIRED |
+| K8 | Edge-case hardening K1–K7 | `kiro/K8-hardening` | `a3cd11d` | 22/22 | IMPLEMENTED | [K8.md](docs/handoff/evidence/K8.md) | CHANGES REQUIRED |
+| K9 | Evidence and documentation | `kiro/K9-evidence` | `a3cd11d` | — | IMPLEMENTED | [K9.md](docs/handoff/evidence/K9.md) | CHANGES REQUIRED |
 
 **Total tests across K1–K8: 270/270 passing on Node 24.22.3**
 
@@ -157,8 +157,15 @@ revisit for the release build.
 
 | ID | Reviewed SHA | Verdict | Blocking findings |
 |---|---|---|---|
-| K1 | cf3d18f (pre-triple-slash) → a2bddbf (post) | YES (with 2 conditions) | None blocking — URL device test deferred to K5, Q1–Q5 owner decisions |
-| K2–K9 | — | PENDING | — |
+| K1 | cf3d18f | YES (with 2 conditions) | None blocking. Conditions: device test of URL parsing; owner answers to Q1 to Q5 |
+| K2 | fa02ff6 | CHANGES REQUIRED | HIGH: downloadUrl accepts bare https:// and control characters (same class as K1 GAP-12); no test. Add host check, control-character rejection, and tests that fail before and pass after. |
+| K3 | 9d86102 | APPROVED WITH CONDITIONS | MEDIUM: prompt accepts control characters; add rejection and a test. Keep length check on trimmed text consistently. |
+| K4 | e6d445c | CHANGES REQUIRED | 4 gaps marked CLOSED with no before/after test output (Rule 2). Add control-character rejection and its test. |
+| K5 | none | NOT STARTED | No branch exists. K5 is blocked until K1 is merged, so it is not part of this review. |
+| K6 | acf26ab | CHANGES REQUIRED | 5 gaps marked CLOSED with no before/after test output (Rule 2). Titles and labels need control-character rejection. |
+| K7 | bb4e174 | CHANGES REQUIRED | 6 gaps marked CLOSED with no before/after test output (Rule 2). Favourites are in memory only and are lost on restart; say so in evidence. The folder name offline/ is misleading. |
+| K8 | 9c0feaa | CHANGES REQUIRED | Evidence says 22/22; the real run is 270/270. Branch carries all of K1 to K7 source, so it cannot merge as a separate task. Keep only hardening tests. |
+| K9 | c7cb5fd | CHANGES REQUIRED | Edited root CLAUDE_REVIEW.md, which is outside its allowed evidence-only scope. Verify evidence numbers against the branches. |
 
 ---
 
