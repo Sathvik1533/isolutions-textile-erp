@@ -37,29 +37,35 @@ Do not read `HANDOFF.md`, `docs/handoff/SHARED_ENGINEERING_CONTROL.md` or the ol
 
 ## 4a. Rules added after Claude's K1 review (mandatory from K2 onwards)
 
-These four rules were set by Claude after reviewing K1. They apply to every task from K2 onwards.
+These rules were set by Claude after reviewing K1. They apply to every task from K2 onwards.
+Claude's exact wording is preserved below.
 
-1. **Touched files must match the task exactly.**
-   Kiro may only change the files named in its task packet.
-   Every review starts with a file-list check against the base commit.
-   If a file not listed in the task needs to change, stop and ask the owner first.
+**RULE 1 — FILE SCOPE CHECK BEFORE EVERY PUSH**
 
-2. **Never touch protected files without owner approval.**
-   `CLAUDE.md`, `AGENTS.md`, anything under `docs/agent-standards/`,
-   and any other project-wide config file may not be changed on a task branch.
-   Infrastructure changes go on a separate branch (`kiro/agent-standards-setup`)
-   and need explicit owner approval before merge.
+Your task lists the files you may change. Nothing else.
+Before you push, run:
+```
+git diff --name-only $(git merge-base HEAD origin/agent/antigravity-implementation) HEAD
+```
+Compare the output with your task's file list. They must match exactly:
+no extra files, no missing files.
+If a file you did not plan to change shows up, remove that change in a new commit.
+Do not rewrite history.
+Paste the output of that command in your report.
 
-3. **No home-directory paths or external repo names in evidence files.**
-   Evidence files at `docs/handoff/evidence/<ID>.md` must contain only
-   repo-relative paths. No `~/.agents/`, no `~/.kiro/`, no references to
-   external repos by name. These paths mean nothing to anyone else reviewing
-   the repo and leak machine-specific information.
+**RULE 2 — PROVE EVERY FIX WITH A TEST**
 
-4. **A gap is CLOSED only when a named test proves it.**
-   A gap in the evidence file may only be marked CLOSED when:
-   - A test exists that failed before the fix was applied, and
-   - That same test passes after the fix.
+For each gap you say you closed, write one test that FAILS before your fix
+and PASSES after it.
+Show both results: run the test on the old code first and paste the failing
+output, then run it on the fixed code and paste the passing output.
+Write "CLOSED" only with the test name next to it.
+A bare "CLOSED" is not accepted.
+
+**RULE 3 — ONE TASK PER SESSION, WITH A REPORT**
+
+Do one task, then stop.
+End with the report block from KIRO_START.md section 7, filled with real values.
    The test name must be stated in the CLOSED entry.
    "Handled in code" without a test is OPEN, not CLOSED.
 
