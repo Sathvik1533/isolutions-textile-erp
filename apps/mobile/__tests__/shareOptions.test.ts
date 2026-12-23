@@ -284,7 +284,7 @@ describe('buildShareOptions — bad url', () => {
   });
 
   it('returns ok:false when url is https:// with no host', () => {
-    // "https://" alone is not a valid URL — no host present.
+    // "https://" alone — URL constructor gives hostname = ""
     const r = buildShareOptions(VALID_TITLE, 'https://', 'whatsapp');
     expect(r.ok).toBe(false);
     if (r.ok) throw new Error('expected ok:false');
@@ -297,6 +297,34 @@ describe('buildShareOptions — bad url', () => {
     if (r.ok) throw new Error('expected ok:false');
     expect(r.error).toBe('url must have a valid host');
   });
+
+  it('returns ok:false when url is https://   /x — spaces-only host', () => {
+    // Spaces between the slashes — not a real hostname
+    const r = buildShareOptions(VALID_TITLE, 'https://   /x', 'whatsapp');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('url must have a valid host');
+  });
+
+  it('returns ok:false when url is https://?x=1 — query string with no host', () => {
+    const r = buildShareOptions(VALID_TITLE, 'https://?x=1', 'whatsapp');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('url must have a valid host');
+  });
+
+  it('returns ok:false when url contains a space inside the host', () => {
+    // A space inside a URL host causes URL constructor to throw
+    const r = buildShareOptions(VALID_TITLE, 'https://app .isolutions.example/report', 'whatsapp');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('url must have a valid host');
+  });
+
+  // Note on https:///host/path (triple-slash):
+  // The JavaScript URL spec parses 'https:///evil.example/path' as
+  // hostname="evil.example", pathname="/path". This is spec-compliant
+  // and not a security risk — the host is real. No test needed.
 
   it('returns ok:false when url contains a newline character', () => {
     const r = buildShareOptions(VALID_TITLE, 'https://example.com/\nInjected', 'whatsapp');

@@ -130,10 +130,17 @@ export function buildShareOptions(
   if (!url.startsWith('https://')) {
     return { ok: false, error: 'url must use https' };
   }
-  // Require a non-empty host after https://
-  // "https://" alone or "https:// " are not valid URLs.
-  const afterScheme = url.slice('https://'.length);
-  if (afterScheme.trim() === '') {
+  // Require a real hostname by parsing with the URL constructor.
+  // String prefix checks alone cannot catch: https:// (empty host),
+  // https:///path (empty host with path), https://   /x (spaces only),
+  // https://?x=1 (query but no host). URL.hostname handles all of these.
+  // The URL constructor throws on malformed input — we catch that too.
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.trim() === '') {
+      return { ok: false, error: 'url must have a valid host' };
+    }
+  } catch {
     return { ok: false, error: 'url must have a valid host' };
   }
   // Reject control characters in the URL.
