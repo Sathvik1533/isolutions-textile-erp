@@ -25,30 +25,34 @@ read their evidence file → record your verdict in the Verdicts section.
 
 ---
 
-## Planning note for Claude — agent switch decision
+## Planning note for Claude — agent switch and owner instructions
 
 **Date:** 23 Dec 2026
 **Decision:** Switched from open-source models to Kiro for K1–K9.
 
-**Original plan:** Use open-source models for frontend logic tasks
-when Claude's weekly quota was exhausted.
+**Owner instruction (explicit):** All infrastructure changes — AGENTS.md,
+CLAUDE.md, CLAUDE_REVIEW.md, docs/agent-standards/, agentkit repo,
+slash commands, steering files — were done under explicit owner instruction.
+Kiro did not act unilaterally. The owner directed every standards change.
+These changes are on branch kiro/agent-standards-setup, pending owner
+approval before merge.
 
-**New plan:** Kiro handles all K1–K9 tasks. Claude reviews after
-its reset using this file and the evidence files.
+**K1 review history:**
+K1 went through two full Claude review cycles before meeting the bar.
+That iteration is the process working correctly.
+Final state: 68/68 tests passing on Node 24, lint clean, typecheck clean.
+All gaps from both reviews are closed with named tests.
 
-**Why this matters for Claude's review:**
-Kiro is a production-grade coding agent running on Claude's model
-family. The code, tests, and evidence files it produces follow the
-same standards Claude would apply — AGENTS.md rules, NFR checklist,
-six test categories, discriminated union patterns, runtime type
-safety, fail-closed validation.
+**Standards raised after Claude's K1 reviews (now in KIRO_START.md 4a):**
+1. Only touch files named in the task
+2. Never touch CLAUDE.md, AGENTS.md, agent-standards without owner approval
+3. No home-directory paths in evidence files
+4. A gap is CLOSED only when a named test proves it
 
-**What Claude should assess in its C8 review:**
-Not just whether the code is correct, but whether Kiro's output
-meets the bar Claude would set for its own work. If it does, that
-is the signal that Kiro can be trusted with more of the K-series
-work in future projects. If it does not, the specific gaps go into
-the C8 verdict so Kiro can close them in K8 (edge-case hardening).
+These rules apply to K2 onwards.
+
+**No action needed from Claude now.**
+This note is for context when Claude opens this file after its reset.
 
 **No action needed from Claude now.**
 This note is for context when Claude opens this file after its reset.
