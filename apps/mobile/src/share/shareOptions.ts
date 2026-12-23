@@ -130,11 +130,16 @@ export function buildShareOptions(
   if (!url.startsWith('https://')) {
     return { ok: false, error: 'url must use https' };
   }
-  // Require a real hostname by parsing with the URL constructor.
-  // String prefix checks alone cannot catch: https:// (empty host),
-  // https:///path (empty host with path), https://   /x (spaces only),
-  // https://?x=1 (query but no host). URL.hostname handles all of these.
-  // The URL constructor throws on malformed input — we catch that too.
+  // Require a real hostname. Use the URL constructor for a spec-compliant parse,
+  // but also explicitly reject triple-slash URLs (https:///...) where the
+  // authority (host) component is empty even though the URL constructor may
+  // parse a non-empty hostname from the path segment.
+  // Claude review requirement: https:///evil.example/path must be rejected.
+  const afterScheme = url.slice('https://'.length);
+  if (afterScheme.startsWith('/')) {
+    // Third slash means the authority component is empty — no real host.
+    return { ok: false, error: 'url must have a valid host' };
+  }
   try {
     const parsed = new URL(url);
     if (parsed.hostname.trim() === '') {
