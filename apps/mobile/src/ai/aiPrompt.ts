@@ -72,6 +72,10 @@ export function checkAiPrompt(rawPrompt: unknown, isOnline: unknown): AiPromptRe
   if (rawPrompt.trim() === '') {
     return { ok: false, error: 'prompt is required' };
   }
+  // Reject control characters — prevents injection into AI gateway requests
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(rawPrompt)) {
+    return { ok: false, error: 'prompt contains invalid characters' };
+  }
   if (rawPrompt.trim().length < MIN_PROMPT_CONTENT_LENGTH) {
     return { ok: false, error: 'prompt is too short' };
   }

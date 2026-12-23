@@ -155,6 +155,27 @@ describe('checkAiPrompt — bad prompt', () => {
     expect(r.error).toBe('prompt must be a string');
   });
 
+  it('returns ok:false when prompt contains a newline character', () => {
+    const r = checkAiPrompt('Valid question\nInjected line', true);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('prompt contains invalid characters');
+  });
+
+  it('returns ok:false when prompt contains a carriage return', () => {
+    const r = checkAiPrompt('Valid question\rInjected', true);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('prompt contains invalid characters');
+  });
+
+  it('returns ok:false when prompt contains a null byte', () => {
+    const r = checkAiPrompt('Valid question\u0000', true);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('prompt contains invalid characters');
+  });
+
   it('returns ok:false when prompt is too short after trim', () => {
     // 2 chars — below MIN_PROMPT_CONTENT_LENGTH
     const r = checkAiPrompt('ab', true);
