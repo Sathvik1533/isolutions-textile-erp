@@ -1,5 +1,65 @@
 # I solutions.Aiii — Textile ERP V1 portable handoff (revision 1.1, 17 Dec 2026)
 <!-- ENGINEERING CHECKPOINT — update at the end of every task/session (see AGENTS.md "Session end") -->
+## CHECKPOINT 23 Dec 2026 (Claude): RESUME HERE FIRST. Run `/resume-development` in a new session.
+Git wins over this text. Start with `git fetch origin` and the branch list below, then trust the commit hashes, not the prose.
+
+**0. How to resume (new session, in the owner checkout).**
+1. Run `/resume-development`.
+2. Run `git status --short` and `git branch --show-current`. Expected: branch `docs/mobile-discovery-and-handoff`, head `2a85f46`. The only untracked file must be `docs/reconciliation/SHARED-COMMUNICATION-PLATFORM-PROPOSAL.md`. It stays untracked until the owner approves it. If anything else is uncommitted, stop and ask.
+3. Read this checkpoint, then the table in section 1.
+4. Do not start new implementation until the owner names the task. Gates in section 3 stay closed unless the owner closes them by commit.
+
+**1. Branches and heads (as of 23 Dec, 08:00 local).**
+
+| Branch | Head | What it is | State |
+|---|---|---|---|
+| `docs/mobile-discovery-and-handoff` (this checkout) | `2a85f46` | Handoff and decision notes (PR #75) | Not merged. This checkpoint is committed locally on top, not pushed |
+| `origin/agent/antigravity-implementation` | `a3cd11d` | Kiro pack: milestone package, levels, queue, packets, `KIRO_START.md` | Canonical Kiro entry point. Not merged into main |
+| `origin/kiro/K1-share-options` | `cf3d18f` | Kiro K1: share options logic, 4 files, 69 tests | Verified by Claude on Node 24: 69 pass, typecheck and lint exit 0. Conditions: real-device check of URL parsing (tests ran in Node, not in React Native), and owner answers to Q1 to Q5. Merge needs owner yes |
+| `origin/kiro/agent-standards-setup` | `a51b4f0` | `CLAUDE.md`, `AGENTS.md`, `CLAUDE_REVIEW.md`, `docs/agent-standards/*` | Not reviewed. Changes project instructions, so owner approval first |
+| `origin/docs/decision-74-supabase` | (see branch) | Decision 74 (Supabase as the shared development database, approved 19 Dec) | Not merged. Decision 75 is already used on this branch |
+| `origin/docs/decision-76-supabase-mcp-draft` | `3da144c` | Decision 76: Supabase MCP with read, write and project tools for the development project only. Owner approved | Pushed. Built on the decision-74 branch. No PR opened |
+
+**2. Local environment (23 Dec).**
+- Internal disk: about 33 GB free. Ollama model `qwen2.5-coder:3b` deleted. Caches for pypoetry, Spotify, npm, bun, uv and Google cleared.
+- `OLLAMA_MODELS` still points at the 1 TB drive, which is disconnected. Not yet unset (`launchctl unsetenv OLLAMA_MODELS` is pending the owner's go).
+- Xcode and Android Studio are not installed. Owner's plan: Android Studio first, no paid Apple Developer account.
+- Docker Desktop: 9 containers. Postgres containers `t04-m1-pg`, `t04-m2-pg`, `claude-t05-pg` (running) and `mr1-dev-pg` (stopped). Valkey containers. SQL Server `claude-t13c-mssql` (leave alone). `razorpay-*` containers belong to another project (do not touch).
+- Dumps in `<home>/ISAI-backups/`: `t04-m1-pg-2026-12-23.sql` (8.4 KB), `t04-m2-pg-2026-12-23.sql` (13 KB), `claude-t05-pg-2026-12-23.sql` (39 KB). `mr1-dev-pg-2026-12-23.sql` is empty and must be redone after starting that container.
+- Docker volumes: keep `isolutions_pgdata` until the new database setup works. Keep `n8n_data` (another tool). 25 unnamed dangling volumes are unreviewed, so do not bulk-prune.
+- Nothing has been deleted from Docker yet. The owner has not approved removal.
+
+**3. Gates and owner decisions (all open unless noted).**
+- G-D7 contract set: closed. Needed before any domain entity (yarn, fabric, rolls, production, dispatch, sync queue) is built.
+- G-D13 offline database: closed. WatermelonDB vs expo-sqlite is undecided. WatermelonDB support for Expo SDK 58 is unconfirmed (npm has `0.28.0`, no Expo peer listed). A spike on a throwaway branch with a development build would settle it. Needs Xcode or Android Studio.
+- G-WALLET (PR #77 rebase, `tenancy.py` review): closed.
+- G-SUPA: owner must confirm the Supabase connection. Antigravity has created the development project (Claude has not checked it). Claude's MCP connection is not set up yet. Steps were given to the owner.
+- G-MERGE: each merge needs the owner's named yes.
+- D10 (`parse5` override test), D2 (`expo-print`, `expo-sharing`, `expo-screen-capture` pins), D12 (org-setup flow), T12 (real Desktop ERP schema, still not delivered).
+
+**4. Who does what.**
+- **Hero** (ChatGPT): guide only. Reads `docs/handoff/milestone.package.md`. Does not approve, merge, push or verify.
+- **Kiro**: implements K1 to K9 (pure frontend logic, no gate). Gated backend, sync and AI packets (B1, S1, A1, A2) wait for their gates. Start page: `docs/handoff/KIRO_START.md` on the agent branch.
+- **Codex**: implements unblocked mobile checklist gaps after a gap matrix. Not started. First prompt is in the owner's chat, not yet on any branch.
+- **Claude**: reviews security-sensitive work and Kiro and Codex output after the weekly limit resets (about 25 Dec). Claude does not merge without the owner's yes.
+
+**5. Rules that still apply.**
+- Three review rules (from `KIRO_START.md` section 4a): file-scope check before every push; prove every fix with a test that fails before and passes after; one task per session with a report block.
+- No pushes to `main`. No force-push. No history rewrites without a written plan.
+- No personal paths, email addresses, tokens or real data in any file. The repo is public.
+- Never write "verified", "approved" or "production ready" for your own work.
+- Mobile never connects to a database directly. The Supabase connection is for backend services and the development MCP only (decision 76).
+- Node 24 is required (`nvm use 24`). The default shell may be Node 22.
+- Commit identity: use the configured work identity. Commit `1557d8b` used a personal address by mistake; the fix plan in `docs/handoff/COMMIT_IDENTITY_CORRECTION_PLAN.md` is proposed only.
+
+**6. Open items for the next session, in order.**
+1. Owner: confirm whether the Supabase MCP is connected (`/mcp` shows it). If yes, list table names only to test the link.
+2. Owner: say whether the four dumps are enough before any Docker removal, and approve removal item by item.
+3. Owner: decide WatermelonDB or expo-sqlite (D13), and whether to run the WatermelonDB spike.
+4. Owner: say whether `kiro/K1-share-options` may be merged after the device check, and answer Q1 to Q5 when ready.
+5. Owner: approve or reject `kiro/agent-standards-setup` (it touches project instructions).
+6. Claude (after reset): review `kiro/K1-share-options` on device-relevant points, then the `codex/*` branches when they exist.
+
 ## CHECKPOINT 22 Dec 2026 (Claude): PREMIUM MODELS AT LIMIT, OPEN-SOURCE MODELS IMPLEMENTING. RESUME HERE FIRST
 Git wins over this text. This checkpoint and the 21 Dec one are committed on the PR #75 branch (not yet pushed); the Mobile work is pushed on `agent/antigravity-implementation` (see 1). Home paths were replaced by placeholders.
 
