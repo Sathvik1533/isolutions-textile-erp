@@ -5,7 +5,7 @@ Git wins over this text. Start with `git fetch origin` and the branch list below
 
 **0. How to resume (new session, in the owner checkout).**
 1. Run `/resume-development`.
-2. Run `git status --short` and `git branch --show-current`. Expected: branch `docs/mobile-discovery-and-handoff`, head `2a85f46`. The only untracked file must be `docs/reconciliation/SHARED-COMMUNICATION-PLATFORM-PROPOSAL.md`. It stays untracked until the owner approves it. If anything else is uncommitted, stop and ask.
+2. Run `git status --short` and `git branch --show-current`. Expected: branch `docs/mobile-discovery-and-handoff`, head `63776c0` (this checkpoint, pushed). Its parent is `2a85f46`. The only untracked file must be `docs/reconciliation/SHARED-COMMUNICATION-PLATFORM-PROPOSAL.md`. It stays untracked until the owner approves it. If anything else is uncommitted, stop and ask.
 3. Read this checkpoint, then the table in section 1.
 4. Do not start new implementation until the owner names the task. Gates in section 3 stay closed unless the owner closes them by commit.
 
@@ -13,11 +13,11 @@ Git wins over this text. Start with `git fetch origin` and the branch list below
 
 | Branch | Head | What it is | State |
 |---|---|---|---|
-| `docs/mobile-discovery-and-handoff` (this checkout) | `2a85f46` | Handoff and decision notes (PR #75) | Not merged. This checkpoint is committed locally on top, not pushed |
+| `docs/mobile-discovery-and-handoff` (this checkout) | `63776c0` | Handoff and decision notes (PR #75), including this checkpoint | Pushed. Not merged |
 | `origin/agent/antigravity-implementation` | `a3cd11d` | Kiro pack: milestone package, levels, queue, packets, `KIRO_START.md` | Canonical Kiro entry point. Not merged into main |
 | `origin/kiro/K1-share-options` | `cf3d18f` | Kiro K1: share options logic, 4 files, 69 tests | Verified by Claude on Node 24: 69 pass, typecheck and lint exit 0. Conditions: real-device check of URL parsing (tests ran in Node, not in React Native), and owner answers to Q1 to Q5. Merge needs owner yes |
 | `origin/kiro/agent-standards-setup` | `a51b4f0` | `CLAUDE.md`, `AGENTS.md`, `CLAUDE_REVIEW.md`, `docs/agent-standards/*` | Not reviewed. Changes project instructions, so owner approval first |
-| `origin/docs/decision-74-supabase` | (see branch) | Decision 74 (Supabase as the shared development database, approved 19 Dec) | Not merged. Decision 75 is already used on this branch |
+| `origin/docs/decision-74-supabase` | `b0010a5` | Decision 74 (Supabase as the shared development database, approved 19 Dec) | Not merged. Decision 75 is already used on this branch |
 | `origin/docs/decision-76-supabase-mcp-draft` | `3da144c` | Decision 76: Supabase MCP with read, write and project tools for the development project only. Owner approved | Pushed. Built on the decision-74 branch. No PR opened |
 
 **2. Local environment (23 Dec).**
