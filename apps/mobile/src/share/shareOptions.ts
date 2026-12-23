@@ -53,11 +53,19 @@ export const MAX_TITLE_LENGTH = 256;
 /** Maximum number of characters allowed in a report URL. */
 export const MAX_URL_LENGTH = 2048;
 
-/** Prefix for the email subject line. */
+/** Prefix for the email subject line.
+ * SHORTCUT: prefix wording not yet confirmed by owner (Q2). */
 export const EMAIL_SUBJECT_PREFIX = 'Report: ';
 
 /** Separator between the title and URL in the message body. */
 const MESSAGE_SEPARATOR = '\n';
+
+/**
+ * Control characters that must be rejected in title and URL.
+ * \r and \n can inject headers into email subjects.
+ * Other C0/C1 control characters have no place in a share payload.
+ */
+const CONTROL_CHARACTER_REGEX = /[\u0000-\u001F\u007F-\u009F]/;
 
 // ---------------------------------------------------------------------------
 // Main function
@@ -66,10 +74,22 @@ const MESSAGE_SEPARATOR = '\n';
 /**
  * Builds a share payload (message + subject) for the given report and channel.
  *
- * @param title   The report title. Must be a non-empty string, ≤ MAX_TITLE_LENGTH chars.
- * @param url     The report URL. Must start with https://, ≤ MAX_URL_LENGTH chars.
+ * @param title   The report title. Must be a non-empty string, no control
+ *                characters, ≤ MAX_TITLE_LENGTH chars (UTF-16 units).
+ * @param url     The report URL. Must be https:// with a non-empty host,
+ *                no control characters, ≤ MAX_URL_LENGTH chars (UTF-16 units).
  * @param channel The share channel: 'whatsapp' or 'email'.
  * @returns       ShareOptionsResult — check ok before reading payload.
+ *
+ * Note on length counting: .length counts UTF-16 code units. Emoji and
+ * supplementary characters count as 2. MAX_TITLE_LENGTH and MAX_URL_LENGTH
+ * are defined in UTF-16 units to match JavaScript's native string behaviour.
+ * SHORTCUT: the owner has not confirmed whether limits should be in code
+ * points instead (pending Q3, Q4).
+ *
+ * Note on URL query parameters: this function does not inspect query
+ * parameters. The caller is responsible for ensuring the URL contains
+ * no auth tokens, session identifiers, or personal identifiers.
  */
 export function buildShareOptions(
   title: unknown,
@@ -85,6 +105,11 @@ export function buildShareOptions(
   }
   if (title.trim() === '') {
     return { ok: false, error: 'title is required' };
+  }
+  // Reject control characters (\r, \n, and others) to prevent email header
+  // injection when the title is used in a subject line by K5.
+  if (CONTROL_CHARACTER_REGEX.test(title)) {
+    return { ok: false, error: 'title contains invalid characters' };
   }
   if (title.length > MAX_TITLE_LENGTH) {
     return { ok: false, error: 'title exceeds maximum length' };
@@ -105,6 +130,16 @@ export function buildShareOptions(
   if (!url.startsWith('https://')) {
     return { ok: false, error: 'url must use https' };
   }
+  // Require a non-empty host after https://
+  // "https://" alone or "https:// " are not valid URLs.
+  const afterScheme = url.slice('https://'.length);
+  if (afterScheme.trim() === '') {
+    return { ok: false, error: 'url must have a valid host' };
+  }
+  // Reject control characters in the URL.
+  if (CONTROL_CHARACTER_REGEX.test(url)) {
+    return { ok: false, error: 'url contains invalid characters' };
+  }
   if (url.length > MAX_URL_LENGTH) {
     return { ok: false, error: 'url exceeds maximum length' };
   }
@@ -116,6 +151,7 @@ export function buildShareOptions(
   if (typeof channel !== 'string' || channel.trim() === '') {
     return { ok: false, error: 'channel is required' };
   }
+  // Exact match only — 'WhatsApp', 'WHATSAPP', 'Email' are all rejected.
   if (channel !== 'whatsapp' && channel !== 'email') {
     return { ok: false, error: 'unsupported channel' };
   }
