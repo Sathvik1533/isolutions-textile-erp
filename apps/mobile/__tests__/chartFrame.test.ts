@@ -146,6 +146,20 @@ describe('buildChartFrame — bad title', () => {
     const r = buildChartFrame('BAR', 'a'.repeat(MAX_TITLE_LENGTH), 'LOADING', null);
     expect(r.ok).toBe(true);
   });
+
+  it('returns ok:false when title contains a newline character', () => {
+    const r = buildChartFrame('BAR', 'Fabric Stock\nInjected', 'LOADING', null);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('title contains invalid characters');
+  });
+
+  it('returns ok:false when title contains a carriage return', () => {
+    const r = buildChartFrame('BAR', 'Fabric Stock\rInjected', 'LOADING', null);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('title contains invalid characters');
+  });
 });
 
 describe('buildChartFrame — bad state', () => {
@@ -204,6 +218,20 @@ describe('buildChartFrame — bad data points', () => {
     expect(r.ok).toBe(false);
     if (r.ok) throw new Error('expected ok:false');
     expect(r.error).toBe('data[0].label exceeds maximum length');
+  });
+
+  it('returns ok:false when a data point label contains a newline character', () => {
+    const r = buildChartFrame('BAR', 'Title', 'READY', [{ label: 'Cotton\nInjected', value: 10 }]);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('data[0].label contains invalid characters');
+  });
+
+  it('returns ok:false when a data point label contains a carriage return', () => {
+    const r = buildChartFrame('BAR', 'Title', 'READY', [{ label: 'Cotton\rInjected', value: 10 }]);
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('data[0].label contains invalid characters');
   });
 
   it('returns ok:false when data is not an array', () => {

@@ -180,6 +180,10 @@ export function buildChartFrame(
   if (title.length > MAX_TITLE_LENGTH) {
     return { ok: false, error: 'title exceeds maximum length' };
   }
+  // Reject control characters in title
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(title)) {
+    return { ok: false, error: 'title contains invalid characters' };
+  }
 
   // --- Validate state ---
   if (state === null || state === undefined) {
@@ -241,6 +245,10 @@ export function buildChartFrame(
     }
     if ((p['label'] as string).length > MAX_LABEL_LENGTH) {
       return { ok: false, error: `data[${i}].label exceeds maximum length` };
+    }
+    // Reject control characters in label
+    if (/[\u0000-\u001F\u007F-\u009F]/.test(p['label'] as string)) {
+      return { ok: false, error: `data[${i}].label contains invalid characters` };
     }
     if (typeof p['value'] !== 'number' || !isFinite(p['value'])) {
       return { ok: false, error: `data[${i}].value must be a finite number` };
