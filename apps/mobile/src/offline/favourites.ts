@@ -99,6 +99,10 @@ export function addFavourite(reportId: unknown, title: unknown): MutationResult 
   if (reportId.length > MAX_REPORT_ID_LENGTH) {
     return { ok: false, error: 'reportId exceeds maximum length' };
   }
+  // Reject control characters in reportId
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(reportId)) {
+    return { ok: false, error: 'reportId contains invalid characters' };
+  }
   if (title === null || title === undefined) {
     return { ok: false, error: 'title is required' };
   }
@@ -110,6 +114,10 @@ export function addFavourite(reportId: unknown, title: unknown): MutationResult 
   }
   if (title.length > MAX_TITLE_LENGTH) {
     return { ok: false, error: 'title exceeds maximum length' };
+  }
+  // Reject control characters in title
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(title)) {
+    return { ok: false, error: 'title contains invalid characters' };
   }
 
   // Idempotent — already exists

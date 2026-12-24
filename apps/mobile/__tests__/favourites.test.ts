@@ -184,6 +184,20 @@ describe('addFavourite — edge cases', () => {
     expect(r.error).toBe('reportId exceeds maximum length');
   });
 
+  it('returns ok:false when reportId contains a newline character', () => {
+    const r = addFavourite('report_001\nInjected', 'Monthly Sales');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('reportId contains invalid characters');
+  });
+
+  it('returns ok:false when title contains a newline character', () => {
+    const r = addFavourite('report_001', 'Monthly Sales\nInjected');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('title contains invalid characters');
+  });
+
   it('returns ok:false when favourites limit is reached', () => {
     for (let i = 0; i < MAX_FAVOURITES; i++) {
       addFavourite(`report_${i}`, `Report ${i}`);
