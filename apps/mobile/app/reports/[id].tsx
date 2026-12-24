@@ -59,6 +59,7 @@ import {
   type ReportTabPageState,
   type SnapshotGroupResponse,
 } from '@/reports';
+import { isReportText } from '@/reports/reportInput';
 import { triggerHaptic } from '@/theme/haptics';
 import { getPlatformAdapter } from '@/theme/platform';
 import { useTheme } from '@/theme/ThemeContext';
@@ -404,7 +405,8 @@ export default function ReportDetailScreen() {
   const canLoadReport =
     auth.status === 'authenticated' &&
     (!orgContext.managed || orgContext.status === 'selected') &&
-    reportId.length > 0;
+    reportId.trim().length > 0 &&
+    isReportText(reportId);
 
   const manifestFetchKey = `${canLoadReport}:${reportId}:${sessionSid}:${selectionKey}:${manifestReloadTick}`;
   const [prevManifestFetchKey, setPrevManifestFetchKey] = useState(manifestFetchKey);
@@ -1495,6 +1497,24 @@ export default function ReportDetailScreen() {
       </View>
     </View>
   );
+
+  if (!reportId.trim() || !isReportText(reportId)) {
+    return (
+      <SafeAreaView
+        edges={['top', 'bottom']}
+        style={[styles.safeArea, { backgroundColor: palette.bg }]}
+      >
+        <StateBanner
+          testID="report-invalid-id"
+          tone="error"
+          title="Report unavailable"
+          message="Choose a report from the reports list."
+          actionLabel="Back to reports"
+          onAction={handleBack}
+        />
+      </SafeAreaView>
+    );
+  }
 
   if (manifestState.kind === 'loading') {
     return (

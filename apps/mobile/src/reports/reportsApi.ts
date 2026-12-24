@@ -15,6 +15,7 @@ import {
   isNetworkTransportError,
   resilientFetch,
 } from '../network/resilientFetch';
+import { isReportPayload, isReportText } from './reportInput';
 import { mockReportsTransport } from './mockReportsTransport';
 import type {
   ReportCatalogueResponse,
@@ -250,7 +251,44 @@ function currentCacheScope(): CacheScope | null {
 }
 
 function requestIdFromResponse(response: Response, fallback?: string): string {
-  return response.headers.get('x-request-id')?.trim() || fallback || createRequestId();
+  const raw = response.headers.get('x-request-id');
+  return raw && isReportText(raw)
+    ? raw.trim() || fallback || createRequestId()
+    : fallback || createRequestId();
+}
+
+/** Reject unsafe server text before the shared parser can log or display it. */
+async function parseReportProblemResponse(
+  response: Response,
+  fallbackRequestId: string,
+  operation?: string,
+): Promise<ApiClientError> {
+  let body: unknown;
+  try {
+    body = await response.clone().json();
+  } catch {
+    body = null;
+  }
+  const rawRequestId = response.headers.get('x-request-id');
+  if (!isReportPayload(body) || (rawRequestId !== null && !isReportText(rawRequestId))) {
+    const code =
+      body &&
+      typeof body === 'object' &&
+      'code' in body &&
+      isReportText(body.code) &&
+      /^[A-Z_]+$/.test(body.code)
+        ? body.code
+        : 'INVALID_REPORT_RESPONSE';
+    return new ApiClientError({
+      status: response.status,
+      code,
+      requestId: createRequestId(),
+      retryable: false,
+      isNetworkError: false,
+      message: 'Unable to load this report.',
+    });
+  }
+  return parseProblemResponse(response, fallbackRequestId, operation);
 }
 
 function toApiClientError(err: unknown): ApiClientError {
@@ -284,7 +322,9 @@ async function parseJsonOrThrow<T>(
   fallbackRequestId?: string,
 ): Promise<T> {
   try {
-    return (await response.json()) as T;
+    const data: unknown = await response.json();
+    if (!isReportPayload(data)) throw new Error('Invalid report response');
+    return data as T;
   } catch {
     throw new ApiClientError({
       status: response.status,
@@ -367,7 +407,7 @@ async function performLiveGetOnce<T>(
   }
 
   if (!response.ok) {
-    const problem = await parseProblemResponse(
+    const problem = await parseReportProblemResponse(
       response,
       requestIdFromResponse(response),
       operation,
@@ -451,7 +491,7 @@ async function performLiveAuthorizedOnce(
   }
 
   if (response.status === 401) {
-    const problem = await parseProblemResponse(response, requestId, operation);
+    const problem = await parseReportProblemResponse(response, requestId, operation);
     if (RECOVERABLE_401_CODES.has(problem.code)) {
       let freshAccess: string;
       try {
@@ -481,7 +521,7 @@ async function performLiveAuthorizedOnce(
 
       if (response.status === 401) {
         await terminateSessionAndContext(initiatingSid);
-        const retryProblem = await parseProblemResponse(response, requestId, operation);
+        const retryProblem = await parseReportProblemResponse(response, requestId, operation);
         logLiveFailure(retryProblem, operation);
         throw retryProblem;
       }
@@ -493,7 +533,7 @@ async function performLiveAuthorizedOnce(
   }
 
   if (response.status === 403) {
-    const problem = await parseProblemResponse(response, requestId, operation);
+    const problem = await parseReportProblemResponse(response, requestId, operation);
     if (
       CONTEXT_403_CODES.has(problem.code) &&
       (initiatingSid === null || (sessionManager.getSession()?.sid ?? null) === initiatingSid)
@@ -505,7 +545,7 @@ async function performLiveAuthorizedOnce(
   }
 
   if (!response.ok) {
-    const problem = await parseProblemResponse(response, requestId, operation);
+    const problem = await parseReportProblemResponse(response, requestId, operation);
     logLiveFailure(problem, operation);
     throw problem;
   }
@@ -538,6 +578,19 @@ async function performLiveNoContent(
     data: undefined,
     permissionEpoch: parsePermissionEpoch(response.headers),
   };
+}
+
+function assertReportInput(value: unknown): void {
+  if (!isReportPayload(value)) {
+    throw new ApiClientError({
+      status: 422,
+      code: 'INVALID_REPORT_INPUT',
+      requestId: createRequestId(),
+      retryable: false,
+      isNetworkError: false,
+      message: 'Report input contains invalid text or a URL without a host.',
+    });
+  }
 }
 
 export const reportsApi = {
@@ -591,6 +644,7 @@ export const reportsApi = {
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<void>> {
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`;
     throwIfAborted(signal, `PUT ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -604,6 +658,7 @@ export const reportsApi = {
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<void>> {
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/favourite`;
     throwIfAborted(signal, `DELETE ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -617,6 +672,7 @@ export const reportsApi = {
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<void>> {
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/opened`;
     throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -630,6 +686,7 @@ export const reportsApi = {
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportManifest>> {
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/manifest`;
     throwIfAborted(signal, `GET ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -643,7 +700,9 @@ export const reportsApi = {
     body: ReportOptionsRequest,
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportOptionsResponse>> {
+    assertReportInput(body);
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/options`;
     throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -663,7 +722,9 @@ export const reportsApi = {
     body: ReportSearchRequest,
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportSearchResponse>> {
+    assertReportInput(body);
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/search`;
     throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -683,7 +744,9 @@ export const reportsApi = {
     body: SnapshotPageRequest,
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<SnapshotPageResponse>> {
+    assertReportInput(body);
     const signal = resolveSignal(options);
+    assertReportInput(snapshotId);
     const path = `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/page`;
     throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -703,7 +766,9 @@ export const reportsApi = {
     body: SnapshotGroupRequest,
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<SnapshotGroupResponse>> {
+    assertReportInput(body);
     const signal = resolveSignal(options);
+    assertReportInput(snapshotId);
     const path = `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/group`;
     throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -723,7 +788,9 @@ export const reportsApi = {
     body: SnapshotDrillRequest,
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<SnapshotDrillResponse>> {
+    assertReportInput(body);
     const signal = resolveSignal(options);
+    assertReportInput(snapshotId);
     const path = `/api/v1/snapshots/${encodeURIComponent(snapshotId)}/drill`;
     throwIfAborted(signal, `POST ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -743,6 +810,7 @@ export const reportsApi = {
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`;
     throwIfAborted(signal, `GET ${path}`);
     if (getReportsTransportMode() === 'mock') {
@@ -756,7 +824,9 @@ export const reportsApi = {
     body: ReportGridPreferencesPatchRequest,
     options?: ReportsRequestSignalOption,
   ): Promise<ReportsApiResult<ReportGridPreferencesResponse>> {
+    assertReportInput(body);
     const signal = resolveSignal(options);
+    assertReportInput(reportId);
     const path = `/api/v1/reports/${encodeURIComponent(reportId)}/preferences`;
     throwIfAborted(signal, `PATCH ${path}`);
     if (getReportsTransportMode() === 'mock') {

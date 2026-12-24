@@ -844,6 +844,14 @@ export function ReportGridView({
 
   return (
     <View testID="report-grid-view" style={{ gap: tokens.spacing.sm }}>
+      {paging ? (
+        <StateBanner
+          testID="report-page-loading"
+          tone="info"
+          title="Loading page"
+          message="Please wait while the next report page loads."
+        />
+      ) : null}
       <View
         style={{
           borderColor: palette.border,

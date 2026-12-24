@@ -302,3 +302,7 @@ PRs #6, #7 and #8 merged into `main` by merge commit (`29aec67`, `591fba4`, `9be
 | NOT RUN | a real multi-worker load run against the budget; Compose stack with provisioned tenant databases (no Compose or CI script calls the organization endpoints today, checked by grep) |
 | Next | M2 close-out table, then the T07 brief and tests |
 | Model + ponytail | Opus 5.5, full. Tokens NOT MEASURED |
+
+
+## 2026-12-24 — C3a report loading, empty and error feedback
+Implemented locally; independent review pending. Branch `codex/C3a-report-states`, base `a3cd11d`; owner authorized a single C3a commit and branch push on 2026-12-24. Added missing-ID recovery, pending-search/page feedback, expanded-group empty feedback, and report text/URL boundary checks. Six local gaps have failing-before/passing-after regression evidence in `docs/handoff/evidence/C3a.md`. Required tests: 59; full suite: 602/602 across 28 suites; lint/typecheck exit 0, Node 24.22.3. Device/live/CI NOT RUN. OG-05 unchanged. No dependency or K-task implementation changes. Tokens/cost NOT MEASURED. Next: Claude reviews the C3a branch; no next milestone. Scope exception: this C3a-only progress entry is retained as the ninth file, as explained in the evidence.

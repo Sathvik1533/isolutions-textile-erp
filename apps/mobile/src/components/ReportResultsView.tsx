@@ -220,7 +220,16 @@ export function ReportResultsHeaderSection({
         onPressOutput={onPressOutput}
       />
 
-      {!searchState.hasSearched && !result && !searchState.error ? (
+      {searchState.isSearching ? (
+        <StateBanner
+          testID="report-search-loading"
+          tone="info"
+          title="Searching"
+          message="Please wait while the report loads."
+        />
+      ) : null}
+
+      {!searchState.isSearching && !searchState.hasSearched && !result && !searchState.error ? (
         <StateBanner
           testID="report-initial-state"
           tone="info"
@@ -229,7 +238,7 @@ export function ReportResultsHeaderSection({
         />
       ) : null}
 
-      {result && result.total_rows === 0 ? (
+      {!searchState.isSearching && result && result.total_rows === 0 ? (
         <StateBanner
           testID="report-empty-result"
           tone="info"

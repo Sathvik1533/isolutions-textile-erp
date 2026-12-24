@@ -356,6 +356,18 @@ export function ReportGroupTreeView({
                           </Text>
                         ) : null}
 
+                        {rows.length === 0 &&
+                        loadingDrillKey !== group.key &&
+                        !groupError &&
+                        (!group.drill || drillState) ? (
+                          <StateBanner
+                            testID={`report-group-records-empty-${group.key}`}
+                            tone="info"
+                            title="No records"
+                            message="No records match this group."
+                          />
+                        ) : null}
+
                         {rows.map((row) => (
                           <View
                             key={row.id}
