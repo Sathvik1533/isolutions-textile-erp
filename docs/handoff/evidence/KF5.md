@@ -136,23 +136,23 @@ Time:        0.674 s, estimated 1 s
 
 ---
 
-## Original K7 gaps — before/after proof
+## Original K7 gaps — NO DEFECT REPRODUCED (regression check)
 
 Running all tests against commit 500e198 above shows the original K7 gap tests
 all passed on old code:
 
-| Gap | Test name | BEFORE result | AFTER result |
-|---|---|---|---|
-| GAP-01: runtime type check | `returns ok:false when reportId is a number` | ✓ PASS | ✓ PASS |
-| GAP-02: idempotent add | `idempotent add — same reportId twice does not duplicate` | ✓ PASS | ✓ PASS |
-| GAP-03: clearFavourites | `clearFavourites empties the list` | ✓ PASS | ✓ PASS |
-| GAP-04: favourites limit | `returns ok:false when favourites limit is reached` | ✓ PASS | ✓ PASS |
-| GAP-05: pageSize validation | `returns ok:false when pageSize is invalid` | ✓ PASS | ✓ PASS |
-| GAP-06: mutation safety | `getFavourites returns a copy — mutations do not affect store` | ✓ PASS | ✓ PASS |
+| Gap | Test name | BEFORE result | AFTER result | Status |
+|---|---|---|---|---|
+| GAP-01: runtime type check | `returns ok:false when reportId is a number` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-02: idempotent add | `idempotent add — same reportId twice does not duplicate` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-03: clearFavourites | `clearFavourites empties the list` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-04: favourites limit | `returns ok:false when favourites limit is reached` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-05: pageSize validation | `returns ok:false when pageSize is invalid` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-06: mutation safety | `getFavourites returns a copy — mutations do not affect store` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
 
-**Conclusion:** GAP-01 through GAP-06 were handled correctly from the first commit.
-The only genuine fix in KF5 is GAP-KF5-01/02 (control characters in reportId and title).
-2 tests fail on old code, pass on fixed code.
+**Conclusion:** GAP-01 through GAP-06 passed on the original code and pass
+after KF5. No defects were found — these are regression checks confirming
+the original implementation was correct.
 
 ---
 
@@ -189,7 +189,7 @@ GAPS CLOSED:
     Tests: "reportId contains newline", "title contains newline"
     BEFORE (commit 500e198): 2 failed, 36 passed, 38 total
     AFTER (KF5 fix):         0 failed, 38 passed, 38 total
-  GAP-01–06 original K7: all pass on old code — no fix needed
+  GAP-01–06 original K7: NO DEFECT REPRODUCED — all passed on old code
 COMMAND OUTPUT:
   lint → Exit 0 | typecheck → Exit 0 | 38/38 passed, 0.674 s
 NOT CHECKED: full suite, persistent storage (S1 gated)
