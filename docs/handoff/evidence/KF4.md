@@ -19,7 +19,7 @@
 | File | Action |
 |---|---|
 | `apps/mobile/src/charts/chartFrame.ts` | MODIFIED — control char check in title + label |
-| `apps/mobile/__tests__/chartFrame.test.ts` | MODIFIED — 4 new control char tests |
+| `apps/mobile/__tests__/chartFrame.test.ts` | MODIFIED — 4 control char tests added |
 | `docs/handoff/evidence/K6.md` | carried from K6 (unchanged) |
 | `docs/handoff/evidence/KF4.md` | CREATED — this file |
 
@@ -58,60 +58,94 @@ if (/[\u0000-\u001F\u007F-\u009F]/.test(p['label'] as string)) {
 
 ---
 
-## Gaps closed (Rule 2)
+## Gaps closed (Rule 2 — before and after proof)
 
-### GAP-KF4-01 — MEDIUM: title accepts control characters
+### GAP-KF4-01/02 — MEDIUM: title and label accept control characters
 
-**Tests:**
+Tests added in KF4:
 - `returns ok:false when title contains a newline character`
 - `returns ok:false when title contains a carriage return`
-
-### GAP-KF4-02 — MEDIUM: data point label accepts control characters
-
-**Tests:**
 - `returns ok:false when a data point label contains a newline character`
 - `returns ok:false when a data point label contains a carriage return`
 
-**BEFORE (4 tests added, no fix):**
+**BEFORE — original K6 source (commit 53a81e6), all 37 tests run:**
 ```
 FAIL __tests__/chartFrame.test.ts
-  ✕ returns ok:false when title contains a newline character (2 ms)
-  ✕ returns ok:false when title contains a carriage return
-  ✕ returns ok:false when a data point label contains a newline character
-  ✕ returns ok:false when a data point label contains a carriage return (1 ms)
-Tests: 4 failed, 33 passed, 37 total
+    ✓ returns ok:true with sample data for LOADING (13 ms)
+    ✓ returns ok:true with sample data and isSampleData true for EMPTY (3 ms)
+    ✓ returns ok:true with sample data for ERROR (1 ms)
+    ✓ returns ok:true with sample data for OFFLINE
+    ✓ returns ok:true with real data and isSampleData false
+    ✓ returns ok:false when data is null for READY
+    ✓ returns ok:false when data is empty array for READY (1 ms)
+    ✓ returns ok:true with real data and isSampleData false for STALE
+    ✓ returns trimmed title
+    ✓ returns ok:false when type is null (1 ms)
+    ✓ returns ok:false when type is unsupported string
+    ✓ returns ok:false when type is number (1 ms)
+    ✓ returns ok:false when title is empty
+    ✓ returns ok:false when title exceeds MAX_TITLE_LENGTH (1 ms)
+    ✓ accepts title of exactly MAX_TITLE_LENGTH
+    ✕ returns ok:false when title contains a newline character (6 ms)
+    ✕ returns ok:false when title contains a carriage return
+    ✓ returns ok:false when state is unsupported (1 ms)
+    ✓ returns ok:false when state is null
+    ✓ returns ok:false when data exceeds MAX_DATA_POINTS
+    ✓ returns ok:false when a data point has non-finite value
+    ✓ returns ok:false when a data point has NaN value
+    ✓ returns ok:false when a data point label is empty
+    ✓ returns ok:false when a data point label exceeds MAX_LABEL_LENGTH (1 ms)
+    ✕ returns ok:false when a data point label contains a newline character
+    ✕ returns ok:false when a data point label contains a carriage return (1 ms)
+    ✓ returns ok:false when data is not an array
+    ✓ scenario: manager opens chart screen while data is loading (1 ms)
+    ✓ scenario: manager views chart when device is offline
+    ✓ scenario: manager views chart with real loaded data
+    ✓ scenario: developer passes Infinity from a miscalculated metric (1 ms)
+    ✓ source does not call "fetch("
+    ✓ source does not call "axios"
+    ✓ source does not call "AsyncStorage" (1 ms)
+    ✓ source does not call "expo-secure-store"
+    ✓ SAMPLE_DATA_LABEL constant is defined
+    ✓ source exports documented public API
+Tests:       4 failed, 33 passed, 37 total
+Time:        0.812 s, estimated 6 s
 ```
 
-**AFTER (control char checks added):**
+**AFTER — KF4 fixed source, all 37 tests run:**
 ```
 PASS __tests__/chartFrame.test.ts
-Tests: 37 passed, 37 total
-Time: 1.115 s
+Tests:       37 passed, 37 total
+Time:        0.694 s, estimated 1 s
 ```
 
 ---
 
-## Original K6 gaps — proof statement
+## Original K6 gaps — before/after proof
 
-5 gaps from K6 were marked CLOSED. Same situation as K4: code and tests
-written together, no pre-existing bad code to test against.
+Running all tests against commit 53a81e6 above shows the original K6 gap tests
+all passed on old code:
 
-| Gap | Test name | Current result |
-|---|---|---|
-| GAP-01: sample data for LOADING/ERROR/OFFLINE | `returns ok:true with sample data for LOADING/ERROR/OFFLINE` | PASS |
-| GAP-02: Infinity/NaN in data | `returns ok:false when a data point has non-finite/NaN value` | PASS |
-| GAP-03: null data for READY | `returns ok:false when data is null for READY` | PASS |
-| GAP-04: unsupported type string | `returns ok:false when type is unsupported string` | PASS |
-| GAP-05: SAMPLE_DATA_LABEL constant | `SAMPLE_DATA_LABEL constant is defined` | PASS |
+| Gap | Test name | BEFORE result | AFTER result |
+|---|---|---|---|
+| GAP-01: sample data for LOADING/ERROR/OFFLINE | `returns ok:true with sample data for LOADING` | ✓ PASS | ✓ PASS |
+| GAP-02: Infinity/NaN in data | `returns ok:false when a data point has non-finite value` | ✓ PASS | ✓ PASS |
+| GAP-03: null data for READY | `returns ok:false when data is null for READY` | ✓ PASS | ✓ PASS |
+| GAP-04: unsupported type string | `returns ok:false when type is unsupported string` | ✓ PASS | ✓ PASS |
+| GAP-05: SAMPLE_DATA_LABEL constant | `SAMPLE_DATA_LABEL constant is defined` | ✓ PASS | ✓ PASS |
+
+**Conclusion:** GAP-01 through GAP-05 were handled correctly from the first commit.
+The only genuine fix in KF4 is GAP-KF4-01/02 (control characters in title and label).
+4 tests fail on old code, pass on fixed code.
 
 ---
 
-## Command output — Node 24.22.3
+## Command output — Node 24.22.3 (fixed code)
 
 ```
 bun run lint     → Exit 0
 bun run typecheck → Exit 0
-bun run test -- chartFrame --ci → 37 passed, 0 failed, 1.115 s
+bun run test -- chartFrame --ci → 37 passed, 0 failed, 0.694 s
 ```
 
 ---
@@ -126,11 +160,13 @@ FILES CHANGED:
   docs/handoff/evidence/K6.md  (carried)
   docs/handoff/evidence/KF4.md (new)
 GAPS CLOSED:
-  GAP-KF4-01 MEDIUM: title control chars — 2 tests, BEFORE 4 failed / AFTER 37 passed
-  GAP-KF4-02 MEDIUM: label control chars — 2 tests, BEFORE 4 failed / AFTER 37 passed
-  GAP-01–05 original K6: test names confirmed in table above
+  GAP-KF4-01/02 MEDIUM: title and label control chars
+    Tests: 4 tests (title newline, title CR, label newline, label CR)
+    BEFORE (commit 53a81e6): 4 failed, 33 passed, 37 total
+    AFTER (KF4 fix):         0 failed, 37 passed, 37 total
+  GAP-01–05 original K6: all pass on old code — no fix needed
 COMMAND OUTPUT:
-  lint → Exit 0 | typecheck → Exit 0 | 37/37 passed, 1.115 s
+  lint → Exit 0 | typecheck → Exit 0 | 37/37 passed, 0.694 s
 NOT CHECKED: full suite, real device
 RISKS: none
 STATUS: READY FOR REVIEW
