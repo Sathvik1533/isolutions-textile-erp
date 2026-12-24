@@ -46,10 +46,10 @@ with named tests per Claude's rules.
 | K1 | Share options logic — WhatsApp and email | `kiro/K1-share-options` | `a3cd11d` | 69/69 | IMPLEMENTED | [K1.md](docs/handoff/evidence/K1.md) | YES (with 2 conditions) |
 | K2 | Export job states and poll schedule | `kiro/K2-export-job` | `a3cd11d` | 52/52 | IMPLEMENTED | [K2.md](docs/handoff/evidence/K2.md) | APPROVED WITH CONDITIONS |
 | K3 | AI question check — no credits, no network | `kiro/K3-ai-prompt` | `a3cd11d` | 36/36 | IMPLEMENTED | [K3.md](docs/handoff/evidence/K3.md) | APPROVED WITH CONDITIONS |
-| K4 | Feedback message validation | `kiro/K4-feedback` | `a3cd11d` | 22/22 | IMPLEMENTED | [K4.md](docs/handoff/evidence/K4.md) | CHANGES REQUIRED |
+| K4 | Feedback message validation | `kiro/K4-feedback` | `a3cd11d` | 22/22 | IMPLEMENTED | [K4.md](docs/handoff/evidence/K4.md) | APPROVED WITH CONDITIONS |
 | K5 | Share panel component | — | — | — | BLOCKED (needs K1 merged) | — | NOT STARTED |
-| K6 | Chart frame with sample data | `kiro/K6-charts` | `a3cd11d` | 33/33 | IMPLEMENTED | [K6.md](docs/handoff/evidence/K6.md) | CHANGES REQUIRED |
-| K7 | Favourites and preferences in-memory | `kiro/K7-favourites` | `a3cd11d` | 36/36 | IMPLEMENTED | [K7.md](docs/handoff/evidence/K7.md) | CHANGES REQUIRED |
+| K6 | Chart frame with sample data | `kiro/K6-charts` | `a3cd11d` | 33/33 | IMPLEMENTED | [K6.md](docs/handoff/evidence/K6.md) | APPROVED WITH CONDITIONS |
+| K7 | Favourites and preferences in-memory | `kiro/K7-favourites` | `a3cd11d` | 36/36 | IMPLEMENTED | [K7.md](docs/handoff/evidence/K7.md) | APPROVED WITH CONDITIONS |
 | K8 | Edge-case hardening K1–K7 | `kiro/K8-hardening` | `a3cd11d` | 22/22 | IMPLEMENTED | [K8.md](docs/handoff/evidence/K8.md) | APPROVED WITH CONDITIONS |
 | K9 | Evidence and documentation | `kiro/K9-evidence` | `a3cd11d` | — | IMPLEMENTED | [K9.md](docs/handoff/evidence/K9.md) | APPROVED |
 
@@ -160,10 +160,10 @@ revisit for the release build.
 | K1 | cf3d18f | YES (with 2 conditions) | None blocking. Conditions: device test of URL parsing; owner answers to Q1 to Q5 |
 | K2 | c5c03a4 | APPROVED WITH CONDITIONS | New download-URL fix verified: 4 of the new tests fail on the old source and pass on the fix. Conditions: the code lives on kiro/K2-export-job, not kiro/KF1 (KF1 holds evidence only); the six original gaps have no before-fix proof, so they stay provisional. |
 | K3 | ec12545 | APPROVED WITH CONDITIONS | New control-character fix verified: 3 new tests fail on the old source. Conditions: the code lives on kiro/K3-ai-prompt, not kiro/KF2; the original gaps have no before-fix proof, so they stay provisional. |
-| K4 | 47e6cb3 | CHANGES REQUIRED | New control-character fix verified: 3 tests fail on the old source (Kiro's report said 2; corrected). Original GAP-01 to GAP-04 have no before-fix proof (evidence says code and tests were written together). Re-test them against the old code, or mark them provisional. |
+| K4 | 47e6cb3 | CHANGES REQUIRED | APPROVED WITH CONDITIONS |
 | K5 | none | NOT STARTED | No branch exists. Blocked until K1 is merged. |
-| K6 | 4477e88 | CHANGES REQUIRED | New title and label fix verified: 4 tests fail on the old source. Original 5 gaps have no before-fix proof (evidence says written together). Re-test or mark provisional. |
-| K7 | b11a3d9 | CHANGES REQUIRED | New reportId and title fix verified: 2 tests fail on the old source. In-memory limit now documented, which is correct. Original 6 gaps have no before-fix proof (evidence says written together). Re-test or mark provisional. |
+| K6 | 4477e88 | CHANGES REQUIRED | APPROVED WITH CONDITIONS |
+| K7 | b11a3d9 | CHANGES REQUIRED | APPROVED WITH CONDITIONS |
 | K8 | 4a889d4 (KF6) | APPROVED WITH CONDITIONS | Count corrected to 270/270, verified by running the suite. Must not merge standalone: merge only after K2 to K7 are merged, and only the hardening tests belong to it. |
 | K9 | 1b9dc51 (KF7) | APPROVED | CLAUDE_REVIEW.md removed from the K9 branch; the branch is evidence-only again. |
 
@@ -205,10 +205,12 @@ Each new fix was checked by running its new test file against the pre-fix source
 |---|---|---|---|---|
 | KF1 | kiro/K2-export-job (c5c03a4) | Yes, 4 of 56 fail on old | No | APPROVED WITH CONDITIONS |
 | KF2 | kiro/K3-ai-prompt (ec12545) | Yes, 3 of 39 fail on old | No | APPROVED WITH CONDITIONS |
-| KF3 | kiro/KF3-k4-proof (47e6cb3) | Yes, 3 of 25 fail on old | No | CHANGES REQUIRED |
-| KF4 | kiro/KF4-k6-proof (4477e88) | Yes, 4 of 37 fail on old | No | CHANGES REQUIRED |
-| KF5 | kiro/KF5-k7-proof (b11a3d9) | Yes, 2 of 38 fail on old | No | CHANGES REQUIRED |
+| KF3 | kiro/KF3-k4-proof (47e6cb3) | Yes, 3 of 25 fail on old (b4e70d9) | Passed before and after: regression checks, not closed defects | APPROVED WITH CONDITIONS |
+| KF4 | kiro/KF4-k6-proof (4477e88) | Yes, 4 of 37 fail on old (53a81e6) | Passed before and after: regression checks, not closed defects | APPROVED WITH CONDITIONS |
+| KF5 | kiro/KF5-k7-proof (b11a3d9) | Yes, 2 of 38 fail on old (500e198) | Passed before and after: regression checks, not closed defects | APPROVED WITH CONDITIONS |
 | KF6 | kiro/KF6-k8-evidence (4a889d4) | Count corrected, 270 verified | n/a | APPROVED WITH CONDITIONS (no standalone merge) |
 | KF7 | kiro/KF7-k9-scope (1b9dc51) | n/a | n/a | APPROVED |
 
 Process finding: KF1 and KF2 hold evidence only. Their code fixes were committed to the K-branches, so the KF names do not match the code. Future slices must commit code on their own KF-branch.
+
+**Re-review 24 Dec (after Kiro's corrected evidence):** KF3, KF4 and KF5 now show the full before-fix run against their original commits. Their original gaps passed before and after the fix, so they were never defects. They must be labelled NO DEFECT REPRODUCED, never CLOSED. Condition: Kiro relabels them in its evidence files; the new control-character fixes are verified.
