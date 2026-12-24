@@ -121,22 +121,22 @@ Time:        0.694 s, estimated 1 s
 
 ---
 
-## Original K6 gaps — before/after proof
+## Original K6 gaps — NO DEFECT REPRODUCED (regression check)
 
 Running all tests against commit 53a81e6 above shows the original K6 gap tests
 all passed on old code:
 
-| Gap | Test name | BEFORE result | AFTER result |
-|---|---|---|---|
-| GAP-01: sample data for LOADING/ERROR/OFFLINE | `returns ok:true with sample data for LOADING` | ✓ PASS | ✓ PASS |
-| GAP-02: Infinity/NaN in data | `returns ok:false when a data point has non-finite value` | ✓ PASS | ✓ PASS |
-| GAP-03: null data for READY | `returns ok:false when data is null for READY` | ✓ PASS | ✓ PASS |
-| GAP-04: unsupported type string | `returns ok:false when type is unsupported string` | ✓ PASS | ✓ PASS |
-| GAP-05: SAMPLE_DATA_LABEL constant | `SAMPLE_DATA_LABEL constant is defined` | ✓ PASS | ✓ PASS |
+| Gap | Test name | BEFORE result | AFTER result | Status |
+|---|---|---|---|---|
+| GAP-01: sample data for LOADING/ERROR/OFFLINE | `returns ok:true with sample data for LOADING` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-02: Infinity/NaN in data | `returns ok:false when a data point has non-finite value` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-03: null data for READY | `returns ok:false when data is null for READY` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-04: unsupported type string | `returns ok:false when type is unsupported string` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-05: SAMPLE_DATA_LABEL constant | `SAMPLE_DATA_LABEL constant is defined` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
 
-**Conclusion:** GAP-01 through GAP-05 were handled correctly from the first commit.
-The only genuine fix in KF4 is GAP-KF4-01/02 (control characters in title and label).
-4 tests fail on old code, pass on fixed code.
+**Conclusion:** GAP-01 through GAP-05 passed on the original code and pass
+after KF4. No defects were found — these are regression checks confirming
+the original implementation was correct.
 
 ---
 
@@ -164,7 +164,7 @@ GAPS CLOSED:
     Tests: 4 tests (title newline, title CR, label newline, label CR)
     BEFORE (commit 53a81e6): 4 failed, 33 passed, 37 total
     AFTER (KF4 fix):         0 failed, 37 passed, 37 total
-  GAP-01–05 original K6: all pass on old code — no fix needed
+  GAP-01–05 original K6: NO DEFECT REPRODUCED — all passed on old code
 COMMAND OUTPUT:
   lint → Exit 0 | typecheck → Exit 0 | 37/37 passed, 0.694 s
 NOT CHECKED: full suite, real device
