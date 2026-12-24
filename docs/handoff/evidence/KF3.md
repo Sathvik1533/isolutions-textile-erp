@@ -102,24 +102,23 @@ Time:        0.695 s, estimated 1 s
 
 ---
 
-## Original K4 gaps — before/after proof
+## Original K4 gaps — NO DEFECT REPRODUCED (regression check)
 
-The 4 original K4 gaps (GAP-01 through GAP-04) were the subject of Claude's
-concern. Running all tests against the original K4 source (commit b4e70d9)
-above shows those tests all passed — they are in the ✓ list in the BEFORE run.
+The 4 original K4 gaps (GAP-01 through GAP-04) were regression-checked
+against the original K4 source (commit b4e70d9). All tests passed — they
+are in the ✓ list in the BEFORE run above.
 
-| Gap | Test name | BEFORE result | AFTER result |
-|---|---|---|---|
-| GAP-01: runtime type check (number) | `returns ok:false when number` | ✓ PASS | ✓ PASS |
-| GAP-01: runtime type check (object) | `returns ok:false when object` | ✓ PASS | ✓ PASS |
-| GAP-02: too short after trim | `returns ok:false when too short after trim` | ✓ PASS | ✓ PASS |
-| GAP-03: exceeds max length | `returns ok:false when exceeds MAX_FEEDBACK_LENGTH` | ✓ PASS | ✓ PASS |
-| GAP-04: named constants (structural) | `source exports documented public API` | ✓ PASS | ✓ PASS |
+| Gap | Test name | BEFORE result | AFTER result | Status |
+|---|---|---|---|---|
+| GAP-01: runtime type check (number) | `returns ok:false when number` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-01: runtime type check (object) | `returns ok:false when object` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-02: too short after trim | `returns ok:false when too short after trim` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-03: exceeds max length | `returns ok:false when exceeds MAX_FEEDBACK_LENGTH` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
+| GAP-04: named constants (structural) | `source exports documented public API` | ✓ PASS | ✓ PASS | NO DEFECT REPRODUCED |
 
-**Conclusion:** GAP-01 through GAP-04 were correctly handled from the first
-commit. They passed before KF3 and pass after KF3. The original K4 evidence
-marking them CLOSED was accurate — they had no "broken then fixed" state
-because the code was written to handle them from the start.
+**Conclusion:** GAP-01 through GAP-04 passed on the original code and pass
+after KF3. No defects were found — these are regression checks confirming
+the original implementation was correct.
 
 The only genuine fix in KF3 is GAP-KF3-01 (control characters).
 3 tests fail on old code, pass on fixed code.
@@ -159,7 +158,7 @@ GAPS CLOSED:
     Tests: "newline", "carriage return", "null byte"
     BEFORE (commit b4e70d9): 3 failed, 22 passed, 25 total
     AFTER (KF3 fix):         0 failed, 25 passed, 25 total
-  GAP-01–04 (original K4): all 5 tests passed on old code (b4e70d9) — no fix needed
+  GAP-01–04 (original K4): NO DEFECT REPRODUCED — all passed on old code (b4e70d9)
 COMMAND OUTPUT:
   lint → Exit 0 | typecheck → Exit 0 | 25/25 passed, 0.695 s
 NOT CHECKED: full suite, real device
