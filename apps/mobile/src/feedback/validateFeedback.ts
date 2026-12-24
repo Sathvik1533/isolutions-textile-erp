@@ -57,6 +57,10 @@ export function validateFeedback(rawMessage: unknown): FeedbackResult {
   if (rawMessage.trim() === '') {
     return { ok: false, error: 'message is required' };
   }
+  // Reject control characters to prevent injection issues
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(rawMessage)) {
+    return { ok: false, error: 'message contains invalid characters' };
+  }
   if (rawMessage.trim().length < MIN_FEEDBACK_LENGTH) {
     return { ok: false, error: 'message is too short' };
   }

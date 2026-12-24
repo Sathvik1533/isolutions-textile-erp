@@ -100,6 +100,27 @@ describe('validateFeedback — edge cases', () => {
   it('accepts emoji in feedback message', () => {
     expect(validateFeedback('The export feature needs improvement 🧵🧵🧵').ok).toBe(true);
   });
+
+  it('returns ok:false when message contains a newline character', () => {
+    const r = validateFeedback('This is good feedback\nInjected line');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('message contains invalid characters');
+  });
+
+  it('returns ok:false when message contains a carriage return', () => {
+    const r = validateFeedback('This is good feedback\rInjected');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('message contains invalid characters');
+  });
+
+  it('returns ok:false when message contains a null byte', () => {
+    const r = validateFeedback('This is good feedback\u0000');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected ok:false');
+    expect(r.error).toBe('message contains invalid characters');
+  });
 });
 
 // 5. REAL-WORLD SCENARIO TESTS
