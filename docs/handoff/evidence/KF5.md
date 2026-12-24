@@ -11,8 +11,8 @@
 
 1. `addFavourite` accepted control characters in reportId and title.
 2. K7 evidence marked 6 gaps CLOSED without before/after test proof.
-3. Evidence did not clearly state that favourites are in-memory only and
-   lost on app restart.
+3. Evidence did not clearly state that favourites are in-memory only
+   and lost on app restart.
 
 ---
 
@@ -21,7 +21,7 @@
 | File | Action |
 |---|---|
 | `apps/mobile/src/offline/favourites.ts` | MODIFIED — control char check in reportId + title |
-| `apps/mobile/__tests__/favourites.test.ts` | MODIFIED — 2 new control char tests |
+| `apps/mobile/__tests__/favourites.test.ts` | MODIFIED — 2 control char tests added |
 | `docs/handoff/evidence/K7.md` | carried from K7 (unchanged) |
 | `docs/handoff/evidence/KF5.md` | CREATED — this file |
 
@@ -47,13 +47,12 @@ Allowed: favourites.ts, favourites.test.ts, KF5.md. K7.md carried, unchanged.
 Favourites and preferences are stored in module-level variables only.
 They are not written to any database, file, or storage API.
 When the app is killed and restarted, all favourites and preferences
-are reset to their defaults. This is intentional at this stage.
+reset to their defaults. This is intentional at this stage.
 Persistent storage is S1 (Claude task, gated on G-D13).
 
-The folder is named `offline/` to indicate it is the offline-first layer
-of the data stack. The name does not imply persistence — it reflects the
-architectural position (local, offline-capable layer, no network calls).
-Renaming the folder is a separate owner decision, not a code change.
+The folder is named `offline/` to reflect its architectural position
+(local, offline-capable layer, no network calls). The name does not
+imply persistence. Renaming is a separate owner decision.
 
 ---
 
@@ -75,54 +74,94 @@ if (/[\u0000-\u001F\u007F-\u009F]/.test(title)) {
 
 ---
 
-## Gaps closed (Rule 2)
+## Gaps closed (Rule 2 — before and after proof)
 
-### GAP-KF5-01 — MEDIUM: reportId accepts control characters
+### GAP-KF5-01/02 — MEDIUM: reportId and title accept control characters
 
-**Test:** `returns ok:false when reportId contains a newline character`
+Tests added in KF5:
+- `returns ok:false when reportId contains a newline character`
+- `returns ok:false when title contains a newline character`
 
-### GAP-KF5-02 — MEDIUM: title accepts control characters
-
-**Test:** `returns ok:false when title contains a newline character`
-
-**BEFORE (tests added, no fix in source):**
+**BEFORE — original K7 source (commit 500e198), all 38 tests run:**
 ```
 FAIL __tests__/favourites.test.ts
-  ✕ returns ok:false when reportId contains a newline character (2 ms)
-  ✕ returns ok:false when title contains a newline character (9 ms)
-Tests: 2 failed, 36 passed, 38 total
+    ✓ adds a favourite and retrieves it (13 ms)
+    ✓ idempotent add — adding same reportId twice does not duplicate (3 ms)
+    ✓ removes a favourite (1 ms)
+    ✓ idempotent remove — removing non-existent item returns ok:true
+    ✓ clearFavourites empties the list (1 ms)
+    ✓ getFavourites returns a copy — mutations do not affect store
+    ✓ trims reportId and title on add (1 ms)
+    ✓ addedAt is an ISO timestamp string
+    ✓ returns default preferences initially (1 ms)
+    ✓ updates defaultChartType (1 ms)
+    ✓ updates showSampleDataLabels
+    ✓ updates pageSize to valid value
+    ✓ partial update leaves other preferences unchanged
+    ✓ resetPreferences restores defaults (1 ms)
+    ✓ getPreferences returns a copy — mutations do not affect store
+    ✓ returns ok:false when reportId is null (7 ms)
+    ✓ returns ok:false when reportId is empty (1 ms)
+    ✓ returns ok:false when reportId is a number
+    ✓ returns ok:false when title is empty
+    ✓ returns ok:false when reportId exceeds MAX_REPORT_ID_LENGTH
+    ✕ returns ok:false when reportId contains a newline character (1 ms)
+    ✕ returns ok:false when title contains a newline character
+    ✓ returns ok:false when favourites limit is reached (1 ms)
+    ✓ returns ok:false when update is null
+    ✓ returns ok:false when update is an array (1 ms)
+    ✓ returns ok:false when pageSize is invalid
+    ✓ returns ok:false when showSampleDataLabels is not boolean
+    ✓ valid page sizes are accepted (1 ms)
+    ✓ scenario: manager pins a frequently used report
+    ✓ scenario: manager signs out — favourites and preferences are cleared
+    ✓ scenario: manager tries to pin more than MAX_FAVOURITES reports (1 ms)
+    ✓ source does not use "fetch("
+    ✓ source does not use "axios" (1 ms)
+    ✓ source does not use "AsyncStorage"
+    ✓ source does not use "expo-secure-store"
+    ✓ source does not use "localStorage"
+    ✓ source does not use "WatermelonDB"
+    ✓ source exports documented public API (1 ms)
+Tests:       2 failed, 36 passed, 38 total
+Time:        0.785 s, estimated 6 s
 ```
 
-**AFTER (control char checks added):**
+**AFTER — KF5 fixed source, all 38 tests run:**
 ```
 PASS __tests__/favourites.test.ts
-Tests: 38 passed, 38 total
-Time: 2.882 s
+Tests:       38 passed, 38 total
+Time:        0.674 s, estimated 1 s
 ```
 
 ---
 
-## Original K7 gaps — proof statement
+## Original K7 gaps — before/after proof
 
-6 gaps from K7 were marked CLOSED. Code and tests written together.
+Running all tests against commit 500e198 above shows the original K7 gap tests
+all passed on old code:
 
-| Gap | Test name | Current result |
-|---|---|---|
-| GAP-01: runtime type check | `returns ok:false when reportId is a number` | PASS |
-| GAP-02: idempotent add | `idempotent add — same reportId twice does not duplicate` | PASS |
-| GAP-03: clearFavourites on sign-out | `clearFavourites empties the list` | PASS |
-| GAP-04: favourites limit | `returns ok:false when favourites limit is reached` | PASS |
-| GAP-05: pageSize validation | `returns ok:false when pageSize is invalid` | PASS |
-| GAP-06: mutation safety | `getFavourites returns a copy — mutations do not affect store` | PASS |
+| Gap | Test name | BEFORE result | AFTER result |
+|---|---|---|---|
+| GAP-01: runtime type check | `returns ok:false when reportId is a number` | ✓ PASS | ✓ PASS |
+| GAP-02: idempotent add | `idempotent add — same reportId twice does not duplicate` | ✓ PASS | ✓ PASS |
+| GAP-03: clearFavourites | `clearFavourites empties the list` | ✓ PASS | ✓ PASS |
+| GAP-04: favourites limit | `returns ok:false when favourites limit is reached` | ✓ PASS | ✓ PASS |
+| GAP-05: pageSize validation | `returns ok:false when pageSize is invalid` | ✓ PASS | ✓ PASS |
+| GAP-06: mutation safety | `getFavourites returns a copy — mutations do not affect store` | ✓ PASS | ✓ PASS |
+
+**Conclusion:** GAP-01 through GAP-06 were handled correctly from the first commit.
+The only genuine fix in KF5 is GAP-KF5-01/02 (control characters in reportId and title).
+2 tests fail on old code, pass on fixed code.
 
 ---
 
-## Command output — Node 24.22.3
+## Command output — Node 24.22.3 (fixed code)
 
 ```
 bun run lint     → Exit 0
 bun run typecheck → Exit 0
-bun run test -- favourites --ci → 38 passed, 0 failed, 2.882 s
+bun run test -- favourites --ci → 38 passed, 0 failed, 0.674 s
 ```
 
 ---
@@ -146,11 +185,13 @@ FILES CHANGED:
   docs/handoff/evidence/K7.md  (carried)
   docs/handoff/evidence/KF5.md (new)
 GAPS CLOSED:
-  GAP-KF5-01 MEDIUM: reportId control chars — BEFORE 2 failed / AFTER 38 passed
-  GAP-KF5-02 MEDIUM: title control chars   — BEFORE 2 failed / AFTER 38 passed
-  GAP-01–06 original K7: test names confirmed in table above
+  GAP-KF5-01/02 MEDIUM: reportId and title control chars
+    Tests: "reportId contains newline", "title contains newline"
+    BEFORE (commit 500e198): 2 failed, 36 passed, 38 total
+    AFTER (KF5 fix):         0 failed, 38 passed, 38 total
+  GAP-01–06 original K7: all pass on old code — no fix needed
 COMMAND OUTPUT:
-  lint → Exit 0 | typecheck → Exit 0 | 38/38 passed, 2.882 s
+  lint → Exit 0 | typecheck → Exit 0 | 38/38 passed, 0.674 s
 NOT CHECKED: full suite, persistent storage (S1 gated)
 RISKS: in-memory only — data lost on restart (intentional, documented)
 STATUS: READY FOR REVIEW
