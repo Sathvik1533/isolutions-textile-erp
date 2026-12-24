@@ -9,9 +9,8 @@
 
 ## Problem
 
-Two issues:
 1. `validateFeedback` accepted control characters (\r, \n, null byte).
-2. K4's evidence marked 4 gaps CLOSED without before/after test proof.
+2. K4 evidence marked 4 gaps CLOSED without before/after test proof.
 
 ---
 
@@ -19,8 +18,8 @@ Two issues:
 
 | File | Action |
 |---|---|
-| `apps/mobile/src/feedback/validateFeedback.ts` | MODIFIED — added control char rejection |
-| `apps/mobile/__tests__/validateFeedback.test.ts` | MODIFIED — added 3 control char tests |
+| `apps/mobile/src/feedback/validateFeedback.ts` | MODIFIED — control char rejection added |
+| `apps/mobile/__tests__/validateFeedback.test.ts` | MODIFIED — 3 control char tests added |
 | `docs/handoff/evidence/K4.md` | carried from K4 (unchanged) |
 | `docs/handoff/evidence/KF3.md` | CREATED — this file |
 
@@ -38,7 +37,7 @@ docs/handoff/evidence/KF3.md
 ```
 
 Allowed: validateFeedback.ts, validateFeedback.test.ts, KF3.md.
-K4.md carried from K4 branch, unchanged.
+K4.md carried from K4 branch, unchanged by KF3.
 
 ---
 
@@ -53,60 +52,86 @@ if (/[\u0000-\u001F\u007F-\u009F]/.test(rawMessage)) {
 
 ---
 
-## Gaps closed (Rule 2)
+## Gaps closed (Rule 2 — before and after proof)
 
-### GAP-KF3-01 — MEDIUM: control characters in feedback message
+### GAP-KF3-01 — MEDIUM: message accepts control characters
 
-**Tests (3):**
+Tests added in KF3:
 - `returns ok:false when message contains a newline character`
 - `returns ok:false when message contains a carriage return`
 - `returns ok:false when message contains a null byte`
 
-**BEFORE (tests added, no fix in source):**
+**BEFORE — original K4 source (commit b4e70d9), all 25 tests run:**
 ```
 FAIL __tests__/validateFeedback.test.ts
-  ✕ returns ok:false when message contains a newline character (2 ms)
-  ✕ returns ok:false when message contains a carriage return (1 ms)
-  ✕ returns ok:false when message contains a null byte (1 ms)
-Tests: 3 failed, 22 passed, 25 total
+    ✓ returns ok:true for a valid message (12 ms)
+    ✓ returns trimmed message (4 ms)
+    ✓ accepts message of exactly MIN_FEEDBACK_LENGTH non-whitespace chars
+    ✓ accepts message of exactly MAX_FEEDBACK_LENGTH chars (1 ms)
+    ✓ returns ok:false when null (1 ms)
+    ✓ returns ok:false when undefined
+    ✓ returns ok:false when empty string (1 ms)
+    ✓ returns ok:false when only whitespace
+    ✓ returns ok:false when number (1 ms)
+    ✓ returns ok:false when object
+    ✓ returns ok:false when too short after trim (1 ms)
+    ✓ returns ok:false when exceeds MAX_FEEDBACK_LENGTH
+    ✓ returns ok:false at MAX_FEEDBACK_LENGTH + 1 (1 ms)
+    ✓ accepts emoji in feedback message
+    ✕ returns ok:false when message contains a newline character (2 ms)
+    ✕ returns ok:false when message contains a carriage return (6 ms)
+    ✕ returns ok:false when message contains a null byte (1 ms)
+    ✓ scenario: user submits meaningful feedback about slow exports (1 ms)
+    ✓ scenario: user taps submit without typing anything
+    ✓ scenario: user pastes 2000-character text into feedback field
+    ✓ source does not call "fetch("
+    ✓ source does not call "axios"
+    ✓ source does not call "AsyncStorage"
+    ✓ source does not call "expo-secure-store" (1 ms)
+    ✓ source exports documented public API
+Tests:       3 failed, 22 passed, 25 total
+Time:        0.824 s, estimated 6 s
 ```
 
-**AFTER (control char check added to source):**
+**AFTER — KF3 fixed source, all 25 tests run:**
 ```
 PASS __tests__/validateFeedback.test.ts
-Tests: 25 passed, 25 total
-Time: 1.22 s
+Tests:       25 passed, 25 total
+Time:        0.695 s, estimated 1 s
 ```
 
 ---
 
-## Existing K4 gaps — proof statement
+## Original K4 gaps — before/after proof
 
-The 4 gaps from K4's original evidence were marked CLOSED. Claude's Rule 2
-requires a named test for each. The original K4 code and tests were written
-together (no pre-existing code to test against). The correct proof is to
-confirm the test exists and passes, and to name it.
+The 4 original K4 gaps (GAP-01 through GAP-04) were the subject of Claude's
+concern. Running all tests against the original K4 source (commit b4e70d9)
+above shows those tests all passed — they are in the ✓ list in the BEFORE run.
 
-| Gap | Test name | Current result |
-|---|---|---|
-| GAP-01: runtime type check | `returns ok:false when number` | PASS |
-| GAP-01: runtime type check | `returns ok:false when object` | PASS |
-| GAP-02: too short after trim | `returns ok:false when too short after trim` | PASS |
-| GAP-03: exceeds max length | `returns ok:false when exceeds MAX_FEEDBACK_LENGTH` | PASS |
-| GAP-04: named constants | `source exports documented public API` (structural check) | PASS |
+| Gap | Test name | BEFORE result | AFTER result |
+|---|---|---|---|
+| GAP-01: runtime type check (number) | `returns ok:false when number` | ✓ PASS | ✓ PASS |
+| GAP-01: runtime type check (object) | `returns ok:false when object` | ✓ PASS | ✓ PASS |
+| GAP-02: too short after trim | `returns ok:false when too short after trim` | ✓ PASS | ✓ PASS |
+| GAP-03: exceeds max length | `returns ok:false when exceeds MAX_FEEDBACK_LENGTH` | ✓ PASS | ✓ PASS |
+| GAP-04: named constants (structural) | `source exports documented public API` | ✓ PASS | ✓ PASS |
 
-**Note:** These gaps had no "old code that accepted bad input then was fixed."
-The code was written to reject them from the start. The correct discipline
-going forward (K5 onwards) is to write the failing test first, then the fix.
+**Conclusion:** GAP-01 through GAP-04 were correctly handled from the first
+commit. They passed before KF3 and pass after KF3. The original K4 evidence
+marking them CLOSED was accurate — they had no "broken then fixed" state
+because the code was written to handle them from the start.
+
+The only genuine fix in KF3 is GAP-KF3-01 (control characters).
+3 tests fail on old code, pass on fixed code.
 
 ---
 
-## Command output — Node 24.22.3
+## Command output — Node 24.22.3 (fixed code)
 
 ```
 bun run lint     → Exit 0. All matched files use Prettier code style.
 bun run typecheck → Exit 0. No errors.
-bun run test -- validateFeedback --ci → 25 passed, 0 failed, 1.22 s
+bun run test -- validateFeedback --ci → 25 passed, 0 failed, 0.695 s
 ```
 
 ---
@@ -131,13 +156,12 @@ FILES CHANGED:
   docs/handoff/evidence/KF3.md (new)
 GAPS CLOSED:
   GAP-KF3-01 MEDIUM: control characters in message
-    Tests: 3 tests (newline, carriage return, null byte)
-    BEFORE: 3 failed, 22 passed. AFTER: 25 passed, 0 failed.
-  GAP-01/02/03/04 (original K4): test names confirmed in evidence table above.
-    Note: code and tests written together — no before state available.
-    Going forward K5+ will use test-first approach.
+    Tests: "newline", "carriage return", "null byte"
+    BEFORE (commit b4e70d9): 3 failed, 22 passed, 25 total
+    AFTER (KF3 fix):         0 failed, 25 passed, 25 total
+  GAP-01–04 (original K4): all 5 tests passed on old code (b4e70d9) — no fix needed
 COMMAND OUTPUT:
-  lint → Exit 0 | typecheck → Exit 0 | 25/25 passed, 1.22 s
+  lint → Exit 0 | typecheck → Exit 0 | 25/25 passed, 0.695 s
 NOT CHECKED: full suite, real device
 RISKS: none
 STATUS: READY FOR REVIEW
