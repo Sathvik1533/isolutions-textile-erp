@@ -1,9 +1,9 @@
-# M-SYNC-CONTRACT plan (STOP 1, no code yet)
+# M-SYNC-CONTRACT plan (written at STOP 1; Phase 2 is done, results in section 8 and in EVIDENCE-CONTRACT.md)
 
 Branch `kiro/M-SYNC-CONTRACT`, base `c4e524c` (origin/kiro/M-SYNC-CLIENT).
 Backend sources read, all on `origin/feat/synthetic-delta-feed` (now at `9b1bbec`; `feed.py` is unchanged since `6b65be8`):
 `aisync/synthetic/http.py`, `aisync/synthetic/feed.py`, `docs/handoff/evidence/backend-synthetic-gaps.md`, and one search for `schema_version`.
-**Fixture commit read: none yet.** `services/ai-sync/tests/fixtures/golden_changes.json` is not on that branch. Phase 2 cannot start until it is.
+**Fixture commit read: `85a8102`** (`services/ai-sync/tests/fixtures/golden_changes.json`, SHA-256 `e19406bb097af1eac9ddeb4af2b2e13c858bb70b7c760aaaeedcc107027da59d`). It was not on the branch when this plan was written, so Phase 2 waited for it.
 
 Status of the format: TEMP, schema tag `TEMP-SYNTHETIC-v1`, not an approved contract (D7 open).
 
@@ -80,34 +80,23 @@ Only `apps/mobile/__tests__/` and `apps/mobile/src/sync/`: `validate.ts`, `const
 
 ## 8. Results (what was run, not an approval)
 
-Gap CT-1 (CRITICAL): the validator refused every real backend page because of the `schema` key. Red first: `golden page is accepted exactly as the backend sends it > parses without any change` and `> completes a pull when the server returns it` failed on the unchanged validator. Fixed in `validate.ts` and `errors.ts`. CLOSED by those two tests.
-Gap CT-3 (MEDIUM): `SCHEMA_MISMATCH` code. CLOSED by `schema tag > a different version is refused as a schema mismatch` and `> a pull stops on a schema mismatch, makes one request, and changes nothing`.
-Gap CT-2 (HIGH): backend-shaped bytes and drift. Covered by the golden copy, `fixture > matches the recorded SHA-256`, and the `no field dropped` tests.
-CT-4 and CT-5: no code change needed (`a backend error body is never read as data`, `a new name inside fields is data by design`).
+Commits on this branch after the plan: `5e4d4dd` (CT-1 fix), `43f3ebf` (results), `be360e7` (older-server rule, later removed), `9c7ec1b` (fixes from the two-model review). Full verbatim command output, including every deliberate break, is in `EVIDENCE-CONTRACT.md`.
 
-Deliberate-break runs, each with one change to the code or fixture, all restored from git afterwards:
+**CT-1 (CRITICAL), CLOSED.** The validator refused every real backend page because of the `schema` key. Red first: `golden page is accepted exactly as the backend sends it > parses without any change` and `> completes a pull when the server returns it` failed on the unchanged validator. Fixed in `validate.ts` and `errors.ts`.
 
-| # | Break | Tests that failed |
-|---|---|---|
-| 1 | a `fields` entry is not copied | 3 |
-| 2 | `deleted` always false | 4 |
-| 3 | a missing required field is allowed | 2 |
-| 4 | impossible calendar dates accepted | 2 |
-| 5 | schema tag not checked | 9 |
-| 6a | cursor parser skips the calendar check | 1 |
-| 6b | cursor id may be upper case | 1 |
-| 7 | unknown extra keys accepted | 2 |
-| 8 | deletions ignored when applying | 4 |
-| 9 | saved cursor never advances | 9 (with the pull tests) |
-| 10 | page shape check removed | 4 |
-| 11a | one value in the fixture edited | 1 (the hash test) |
-| 11b | a key added to a golden record | 23 |
-| 12 | `fields` names limited to a fixed list | 1 |
-| 13 to 17 | `tenantId`, `entity`, `recordId`, `updatedAt`, `version` not read | 8, 1, 19, 19, 1 |
+**CT-3 (MEDIUM), re-opened by the review and CLOSED again in `9c7ec1b`.** The first fix checked the page keys before the schema, so a newer format that also changed the page keys showed "bad page", not "update the app". Red first (13 tests, listed in EVIDENCE-CONTRACT.md section 2). Now the schema text is read first. CLOSED by `schema tag > a version 2 page that adds a page key is a schema mismatch`, `> ... renames has_more ...`, `> ... drops records ...`, `> ... drops next_cursor ...`, and `> a pull keeps page one and its cursor when page two has a different schema`.
 
-Notes on what the breaks showed:
-- Several checks are guarded by two layers. Removing one layer (for example the calendar check for `updated_at`) leaves the page refused by the other, with a different error code. The tests assert the code, so they still fail. A break that left a bad page truly accepted was only possible for `deleted`, the schema tag and unknown keys.
-- Removing the key from a record, for the six other fields, is still refused by that field's own type check.
-- Not break-tested on its own: `the golden page carries exactly the four page keys` (guards the fixture, not the validator).
+**Older-server rule (be360e7), removed in `9c7ec1b`.** It mapped a three-key page to `SCHEMA_MISMATCH`. No backend version ever sent that page, and "update the app" cannot fix a server fault. A three-key page and a schema that is not text are now `INVALID_PAGE`. This changes what the user sees, so it needs the owner's confirmation.
 
-Shortcuts (marked in code or already listed): the limits in `constants.ts` stay provisional (SHORTCUT, D7 open).
+**Message wording, fixed in `9c7ec1b`.** The messages said "Nothing was changed", which is false when earlier pages of a pull were kept. They now say "This page was not applied." This applies to every error code that had the phrase, back to M-SYNC-CLIENT.
+
+**CT-2 (HIGH), CLOSED.** The golden copy, `fixture > matches the recorded SHA-256`, and the `no field dropped` tests. CT-4 and CT-5 needed no code change.
+
+**Raised, not fixed here (outside this branch):**
+- The backend has no test that regenerates `golden_changes.json` from `http.py`, so a body change would leave both sides green. Needs the backend lane.
+- `schema` means a per-source label on the backend and a pinned wire version on the phone. When the real ERP source arrives (T12), either it reports `TEMP-SYNTHETIC-v1` or every installed app refuses every page. Needs a D7 decision.
+- `parsePage` does not check that each record comes after the request cursor (M-SYNC-CLIENT behaviour). A server that re-sends old records has the whole page accepted.
+
+**Deliberate breaks:** 26 runs (21 for the original checks, 5 for the review fixes), each restored from git. Counts and failing test names are in EVIDENCE-CONTRACT.md section 4.
+
+Shortcuts: the limits in `constants.ts` stay provisional (SHORTCUT, D7 open).
