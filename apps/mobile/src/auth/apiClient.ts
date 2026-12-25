@@ -1,4 +1,9 @@
 import { clientLogger } from '../diagnostics/clientLogger';
+import {
+  READ_ONLY_VIOLATION_CODE,
+  READ_ONLY_VIOLATION_MESSAGE,
+  isRequestAllowedByReadOnlyPolicy,
+} from './readOnlyPolicy';
 
 export interface TokenResponse {
   readonly access: string;
@@ -530,6 +535,23 @@ export const apiClient = {
     const baseUrl = resolveApiBaseUrl();
     const requestId = createRequestId();
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    // M2, M9: refuse anything that is not a read or a named request, before a byte is sent.
+    if (!isRequestAllowedByReadOnlyPolicy(options.method, normalizedPath)) {
+      clientLogger.warn('http.read_only_violation', {
+        requestId,
+        code: READ_ONLY_VIOLATION_CODE,
+        status: 0,
+        operation: safeOperationLabel(normalizedPath, options.method),
+      });
+      throw new ApiClientError({
+        status: 0,
+        code: READ_ONLY_VIOLATION_CODE,
+        requestId,
+        retryable: false,
+        isNetworkError: false,
+        message: READ_ONLY_VIOLATION_MESSAGE,
+      });
+    }
 
     const headers = new Headers(options.headers);
     headers.set('Authorization', `Bearer ${access}`);

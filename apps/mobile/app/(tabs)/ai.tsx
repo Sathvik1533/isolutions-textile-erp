@@ -40,7 +40,8 @@ export default function AiStudioTabScreen() {
               lineHeight: tokens.typography.body.lineHeight,
             }}
           >
-            Speak to ERP, Verified Business Intelligence, and Smart Entry staging arrive in M6.
+            Speak to ERP and Verified Business Intelligence arrive in a later release. This app only
+            views your business data. It does not change your records.
           </Text>
         </View>
 

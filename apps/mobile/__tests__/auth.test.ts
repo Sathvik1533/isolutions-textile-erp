@@ -477,7 +477,7 @@ describe('sessionManager real-world invariants', () => {
     expect(getRes.status).toBe(200);
     expect(mockFetch).toHaveBeenCalledTimes(4);
 
-    const postRes = await sessionManager.authorizedFetch('/api/v1/write-op', {
+    const postRes = await sessionManager.authorizedFetch('/api/v1/reports/rep-1/opened', {
       method: 'POST',
       body: JSON.stringify({ x: 1 }),
     });
@@ -485,7 +485,7 @@ describe('sessionManager real-world invariants', () => {
     // Only 1 POST attempt + 1 refresh = 6 total calls; NEVER a second POST!
     expect(mockFetch).toHaveBeenCalledTimes(6);
     const postCalls = mockFetch.mock.calls.filter(([url]) =>
-      String(url).endsWith('/api/v1/write-op'),
+      String(url).endsWith('/api/v1/reports/rep-1/opened'),
     );
     expect(postCalls).toHaveLength(1);
   });
