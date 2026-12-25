@@ -70,3 +70,44 @@ For each change: the test is written, then red is shown, then green.
 ## 6. Scope
 
 Only `apps/mobile/__tests__/` and `apps/mobile/src/sync/`: `validate.ts`, `constants.ts`, `errors.ts`, this file, and the existing sync tests that build pages. No storage, no network, no screens, no packages, no backend file.
+
+## 7. Owner decisions (answered before Phase 2)
+
+- Fixture is copied into `__tests__/fixtures/`, with a SHA-256 test. Source: backend commit `85a8102`, SHA-256 `e19406bb097af1eac9ddeb4af2b2e13c858bb70b7c760aaaeedcc107027da59d`.
+- The fixture is the full response body, with one deleted record and a non-null cursor.
+- `SCHEMA_MISMATCH`: added.
+- `schema` is required on every page.
+
+## 8. Results (what was run, not an approval)
+
+Gap CT-1 (CRITICAL): the validator refused every real backend page because of the `schema` key. Red first: `golden page is accepted exactly as the backend sends it > parses without any change` and `> completes a pull when the server returns it` failed on the unchanged validator. Fixed in `validate.ts` and `errors.ts`. CLOSED by those two tests.
+Gap CT-3 (MEDIUM): `SCHEMA_MISMATCH` code. CLOSED by `schema tag > a different version is refused as a schema mismatch` and `> a pull stops on a schema mismatch, makes one request, and changes nothing`.
+Gap CT-2 (HIGH): backend-shaped bytes and drift. Covered by the golden copy, `fixture > matches the recorded SHA-256`, and the `no field dropped` tests.
+CT-4 and CT-5: no code change needed (`a backend error body is never read as data`, `a new name inside fields is data by design`).
+
+Deliberate-break runs, each with one change to the code or fixture, all restored from git afterwards:
+
+| # | Break | Tests that failed |
+|---|---|---|
+| 1 | a `fields` entry is not copied | 3 |
+| 2 | `deleted` always false | 4 |
+| 3 | a missing required field is allowed | 2 |
+| 4 | impossible calendar dates accepted | 2 |
+| 5 | schema tag not checked | 9 |
+| 6a | cursor parser skips the calendar check | 1 |
+| 6b | cursor id may be upper case | 1 |
+| 7 | unknown extra keys accepted | 2 |
+| 8 | deletions ignored when applying | 4 |
+| 9 | saved cursor never advances | 9 (with the pull tests) |
+| 10 | page shape check removed | 4 |
+| 11a | one value in the fixture edited | 1 (the hash test) |
+| 11b | a key added to a golden record | 23 |
+| 12 | `fields` names limited to a fixed list | 1 |
+| 13 to 17 | `tenantId`, `entity`, `recordId`, `updatedAt`, `version` not read | 8, 1, 19, 19, 1 |
+
+Notes on what the breaks showed:
+- Several checks are guarded by two layers. Removing one layer (for example the calendar check for `updated_at`) leaves the page refused by the other, with a different error code. The tests assert the code, so they still fail. A break that left a bad page truly accepted was only possible for `deleted`, the schema tag and unknown keys.
+- Removing the key from a record, for the six other fields, is still refused by that field's own type check.
+- Not break-tested on its own: `the golden page carries exactly the four page keys` (guards the fixture, not the validator).
+
+Shortcuts (marked in code or already listed): the limits in `constants.ts` stay provisional (SHORTCUT, D7 open).
