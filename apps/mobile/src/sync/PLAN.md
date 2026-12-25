@@ -120,3 +120,11 @@ These are contract details, not business rules. I will not guess past the defaul
 
 - Copy-on-write per page is O(records). Fine for 30,000. Upgrade when the storage decision G-D13 is made.
 - All limits above are provisional until paging is measured (NFR N03) and the contract is approved (D7).
+
+## 10. Changes made during implementation (after the plan was approved)
+
+- `applyPage(state, page)` takes and returns `{ store, cursor }`, not just a store, so the cursor rule is testable at the lowest level.
+- `liveRecords(store)` was added: it skips removed records (tombstones).
+- `parsePage(value, currentCursor)` also refuses records that are not in strictly ascending (updated_at, record_id) order, as the feed promises.
+- Open questions 1 to 4 were answered "go" with the stated defaults: `fields` is an object, unknown extra keys are refused, the provisional limits stand, and conflicting duplicates refuse the page.
+- G20 is documented in `pull.ts` only. No test.
