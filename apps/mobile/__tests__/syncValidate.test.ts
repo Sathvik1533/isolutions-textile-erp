@@ -126,10 +126,10 @@ describe('parsePage: refused pages (G2, G7, G8)', () => {
     expect(codeOf(() => parsePage(value, null))).toBe('INVALID_PAGE');
   });
 
-  it('refuses a page missing schema as a schema mismatch (an older server)', () => {
+  it('refuses a page missing schema as a bad page', () => {
     const page: Record<string, unknown> = { ...rawPage([rawRecord()]) };
     delete page.schema;
-    expect(codeOf(() => parsePage(page, null))).toBe('SCHEMA_MISMATCH');
+    expect(codeOf(() => parsePage(page, null))).toBe('INVALID_PAGE');
   });
 
   it.each(['records', 'next_cursor', 'has_more'])('refuses a page missing %s', (missing) => {

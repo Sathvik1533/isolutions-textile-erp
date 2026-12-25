@@ -58,6 +58,24 @@ describe('G19: errors are safe to show and stable to test', () => {
     }
   });
 
+  it('no message claims that nothing at all was changed (earlier pages of a pull are kept)', () => {
+    const codes = [
+      'INVALID_PAGE',
+      'INVALID_RECORD',
+      'INVALID_CURSOR',
+      'SCHEMA_MISMATCH',
+      'PAGE_TOO_LARGE',
+      'TENANT_MISMATCH',
+      'CURSOR_REGRESSION',
+      'STORE_FULL',
+      'CONFLICT',
+    ] as const;
+    for (const code of codes) {
+      expect(new SyncError(code).message).not.toMatch(/nothing was changed/i);
+      expect(new SyncError(code).message).toMatch(/this page was not applied/i);
+    }
+  });
+
   it('SyncFetchError carries only its kind and the retry hint', () => {
     const error = new SyncFetchError('rate_limited', 1500);
     expect(error.kind).toBe('rate_limited');

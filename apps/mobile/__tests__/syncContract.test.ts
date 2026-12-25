@@ -17,7 +17,8 @@ import {
 } from '../src/sync';
 import type { SyncRecord, SyncRequest } from '../src/sync';
 
-const GOLDEN_SOURCE_COMMIT = '85a8102';
+// Source: backend commit 85a8102. The SHA-256 below is the real check; a commit id compared with
+// itself would prove nothing.
 const GOLDEN_SHA256 = 'e19406bb097af1eac9ddeb4af2b2e13c858bb70b7c760aaaeedcc107027da59d';
 const GOLDEN_TENANT = 'tenant-alpha';
 const GOLDEN_RECORD_COUNT = 10;
@@ -71,7 +72,6 @@ function withRecord(index: number, change: (record: Wire) => void): GoldenBody {
 describe('fixture: the golden copy is the backend file, unedited', () => {
   it('matches the recorded SHA-256 (source commit 85a8102)', () => {
     const actual = createHash('sha256').update(goldenBytes).digest('hex');
-    expect(GOLDEN_SOURCE_COMMIT).toBe('85a8102');
     expect(actual).toBe(GOLDEN_SHA256);
   });
 
@@ -157,10 +157,10 @@ describe('no field dropped: every field the backend sends is read', () => {
     expect(page.hasMore).toBe(body.has_more);
   });
 
-  it('the schema key is read: changing it changes the result', () => {
+  it('the schema key is read: changing it gives a schema mismatch', () => {
     const body = golden();
     body.schema = 'TEMP-SYNTHETIC-v2';
-    expect(codeOf(() => parse(body))).not.toBe('NO_ERROR');
+    expect(codeOf(() => parse(body))).toBe('SCHEMA_MISMATCH');
   });
 
   it('record order is kept as the backend sent it', () => {
@@ -216,20 +216,51 @@ describe('schema tag', () => {
 
   it.each([
     ['empty', ''],
-    ['wrong type', 5],
-    ['null', null],
     ['lower case', 'temp-synthetic-v1'],
     ['trailing space', 'TEMP-SYNTHETIC-v1 '],
-  ])('%s is refused as a schema mismatch', (_name, value) => {
+  ])('%s text is refused as a schema mismatch', (_name, value) => {
     const body = golden();
     body.schema = value;
     expect(codeOf(() => parse(body))).toBe('SCHEMA_MISMATCH');
   });
 
-  it('a page with the three old keys and no schema key (an older server) is a schema mismatch', () => {
+  // A schema that is not text describes a broken server, not a newer one, so "update the app"
+  // would be the wrong advice.
+  it.each([
+    ['a number', 5],
+    ['null', null],
+    ['a list', ['TEMP-SYNTHETIC-v1']],
+    ['an object', {}],
+  ])('a schema that is %s is a bad page, not a mismatch', (_name, value) => {
+    const body = golden();
+    body.schema = value;
+    expect(codeOf(() => parse(body))).toBe('INVALID_PAGE');
+  });
+
+  // The schema is read before the other keys, so a newer format that also changes the page
+  // envelope still gets the "update the app" message.
+  it.each([
+    ['adds a page key', (b: GoldenBody) => void (b.server_time = 'x')],
+    ['renames has_more', (b: GoldenBody) => void ((b.more = b.has_more), delete b.has_more)],
+    ['drops records', (b: GoldenBody) => void delete (b as Partial<GoldenBody>).records],
+    ['drops next_cursor', (b: GoldenBody) => void delete (b as Partial<GoldenBody>).next_cursor],
+  ])('a version 2 page that %s is a schema mismatch', (_name, change) => {
+    const body = golden();
+    body.schema = 'TEMP-SYNTHETIC-v2';
+    change(body);
+    expect(codeOf(() => parse(body))).toBe('SCHEMA_MISMATCH');
+  });
+
+  it('a page with the right schema but a changed envelope is still a bad page', () => {
+    const body = golden();
+    body.server_time = 'x';
+    expect(codeOf(() => parse(body))).toBe('INVALID_PAGE');
+  });
+
+  it('a page with the three old keys and no schema key is a bad page', () => {
     const body = golden();
     delete body.schema;
-    expect(codeOf(() => parse(body))).toBe('SCHEMA_MISMATCH');
+    expect(codeOf(() => parse(body))).toBe('INVALID_PAGE');
   });
 
   it('a page with no schema key and an unknown key is a bad page, not a mismatch', () => {
@@ -246,7 +277,7 @@ describe('schema tag', () => {
     expect(codeOf(() => parse(body))).toBe('INVALID_PAGE');
   });
 
-  it('a pull from an older server stops with a schema mismatch and one request', async () => {
+  it('a pull on a page with no schema key stops as a bad page after one request', async () => {
     const body = golden();
     delete body.schema;
     const fetchPage = jest.fn(async (_request: SyncRequest): Promise<unknown> => body);
@@ -257,9 +288,39 @@ describe('schema tag', () => {
       delay: async () => undefined,
       random: () => 0,
     });
-    expect(result.error?.code).toBe('SCHEMA_MISMATCH');
+    expect(result.error?.code).toBe('INVALID_PAGE');
     expect(fetchPage).toHaveBeenCalledTimes(1);
     expect(result.store.records.size).toBe(0);
+  });
+
+  it('a pull keeps page one and its cursor when page two has a different schema', async () => {
+    const pageOne = golden();
+    const pageTwo = { ...golden(), schema: 'TEMP-SYNTHETIC-v2', records: [], has_more: false };
+    const delays: number[] = [];
+    const fetchPage = jest.fn(async (request: SyncRequest): Promise<unknown> =>
+      request.cursor === null ? pageOne : pageTwo,
+    );
+    const result = await pullChanges({
+      store: createEmptyStore(GOLDEN_TENANT),
+      cursor: null,
+      fetchPage,
+      delay: async (ms) => {
+        delays.push(ms);
+      },
+      random: () => 0,
+    });
+    expect(result.status).toBe('failed');
+    expect(result.error?.code).toBe('SCHEMA_MISMATCH');
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(delays).toEqual([]);
+    // Page one was applied for real and stays applied, with the cursor that goes with it.
+    expect(result.pagesApplied).toBe(1);
+    expect(result.recordsApplied).toBe(GOLDEN_RECORD_COUNT);
+    expect(result.store.records.size).toBe(GOLDEN_RECORD_COUNT);
+    expect(result.cursor).toBe(pageOne.next_cursor);
+    // So the message must not claim that nothing at all was changed.
+    expect(result.error?.message).not.toMatch(/nothing was changed/i);
+    expect(result.error?.message).toMatch(/this page was not applied/i);
   });
 
   it('a pull stops on a schema mismatch, makes one request, and changes nothing', async () => {
@@ -346,8 +407,9 @@ describe('the deleted record in the golden page', () => {
   const deletedKey = (): string => `yarn|${String(deletedWire().record_id)}`;
 
   it('is removed from a store that held it', () => {
-    // An earlier, live copy of the same record, as an earlier pull would have stored it.
-    const earlierStamp = '2026-01-29T20:00:00.000000Z';
+    // An earlier, live copy of the same record, from before the first golden record, so the
+    // golden page is exactly what the backend would send after this cursor.
+    const earlierStamp = '2025-12-31T00:00:00.000000Z';
     const live = {
       schema: golden().schema,
       records: [{ ...deletedWire(), deleted: false, updated_at: earlierStamp }],
@@ -373,20 +435,33 @@ describe('the deleted record in the golden page', () => {
     expect(liveRecords(state.store)).toHaveLength(GOLDEN_RECORD_COUNT - 1);
   });
 
-  it('cannot be brought back by an older live copy arriving later', () => {
-    const state = applyPage(
-      { store: createEmptyStore(GOLDEN_TENANT), cursor: null },
-      parse(golden()),
-    );
+  const olderLivePage = (): GoldenBody => {
     const olderStamp = '2026-01-29T20:00:00.000000Z';
-    const older = {
+    return {
       schema: golden().schema,
       records: [{ ...deletedWire(), deleted: false, updated_at: olderStamp }],
       next_cursor: `${olderStamp}|${String(deletedWire().record_id)}`,
       has_more: false,
     };
-    const after = applyPage(state, parse(older));
+  };
+
+  it('is refused at the page check when an older live copy arrives after the saved cursor', () => {
+    const state = applyPage(
+      { store: createEmptyStore(GOLDEN_TENANT), cursor: null },
+      parse(golden()),
+    );
+    // This is what a real pull does: it passes the saved cursor, so the old page never reaches the store.
+    expect(codeOf(() => parse(olderLivePage(), state.cursor))).toBe('CURSOR_REGRESSION');
+  });
+
+  it('applyPage alone: an older live copy cannot undo the tombstone (second line of defence)', () => {
+    const state = applyPage(
+      { store: createEmptyStore(GOLDEN_TENANT), cursor: null },
+      parse(golden()),
+    );
+    const after = applyPage(state, parse(olderLivePage(), null));
     expect(after.store.records.get(deletedKey())?.deleted).toBe(true);
+    expect(after.cursor).toBe(state.cursor);
   });
 });
 
@@ -405,16 +480,8 @@ describe('the cursor the client saves', () => {
     expect(state.cursor).toBe(`${String(last.updated_at)}|${String(last.record_id)}`);
   });
 
-  it('is kept unchanged when the page is refused', () => {
-    const start = applyPage(
-      { store: createEmptyStore(GOLDEN_TENANT), cursor: null },
-      parse(golden()),
-    );
-    const next = golden();
-    next.schema = 'TEMP-SYNTHETIC-v2';
-    expect(codeOf(() => parse(next, start.cursor))).toBe('SCHEMA_MISMATCH');
-    expect(start.cursor).toBe(golden().next_cursor);
-  });
+  // "kept when a later page is refused" is proven in the schema tag group by the two-page pull
+  // test (page one golden, page two a different schema), which drives pullChanges for real.
 });
 
 describe('a backend error body is never read as data', () => {

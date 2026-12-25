@@ -26,8 +26,6 @@ type Plain = Record<string, unknown>;
 
 /** The four keys the backend sends on every page (http.py handle_changes_with_source). */
 const PAGE_KEYS = ['schema', 'records', 'next_cursor', 'has_more'] as const;
-/** The page shape before the schema key existed (M-SYNC-CLIENT). Only used to name the problem. */
-const OLD_PAGE_KEYS = ['records', 'next_cursor', 'has_more'] as const;
 const RECORD_KEYS = [
   'tenant_id',
   'entity',
@@ -165,14 +163,16 @@ const cursorKeyOf = (record: SyncRecord): string => `${record.updatedAt}|${recor
  */
 export function parsePage(value: unknown, currentCursor: string | null = null): SyncPage {
   if (!isPlainObject(value)) throw new SyncError('INVALID_PAGE');
-  if (!hasExactKeys(value, PAGE_KEYS)) {
-    // The three old keys and nothing else: an older server that has no schema key yet.
-    // Any other shape, such as an error body, stays a plain bad page.
-    if (hasExactKeys(value, OLD_PAGE_KEYS)) throw new SyncError('SCHEMA_MISMATCH');
+  // The schema text is read first, before the other keys: a newer format may also change the
+  // page keys, and the user should still be told to update the app.
+  if (typeof value.schema === 'string' && value.schema !== SYNC_SCHEMA_TAG) {
+    throw new SyncError('SCHEMA_MISMATCH');
+  }
+  // Here the schema is either the right text or not text at all. A missing or non-text schema
+  // describes a broken server, not a newer one, so it is a plain bad page.
+  if (!hasExactKeys(value, PAGE_KEYS) || value.schema !== SYNC_SCHEMA_TAG) {
     throw new SyncError('INVALID_PAGE');
   }
-  // Checked before anything else is read: a different schema means the rest cannot be trusted.
-  if (value.schema !== SYNC_SCHEMA_TAG) throw new SyncError('SCHEMA_MISMATCH');
   const rawRecords = value.records;
   if (!Array.isArray(rawRecords)) throw new SyncError('INVALID_PAGE');
   if (rawRecords.length > SYNC_MAX_PAGE_RECORDS_COUNT) throw new SyncError('PAGE_TOO_LARGE');
