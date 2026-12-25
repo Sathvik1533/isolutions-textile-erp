@@ -453,7 +453,7 @@ describe('MR1 reportsApi, mockReportsTransport & auth boundary', () => {
           }),
         );
 
-      const mutRes = await sessionManager.authorizedFetch('/api/v1/orders', {
+      const mutRes = await sessionManager.authorizedFetch('/api/v1/reports/rep-1/opened', {
         method: 'POST',
         body: JSON.stringify({ ok: true }),
       });
