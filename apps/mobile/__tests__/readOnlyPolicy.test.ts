@@ -88,6 +88,8 @@ describe('read-only policy: everything else is refused', () => {
     ['encoded backslash in id', '/api/v1/reports/a%5Cb/favourite'],
     ['backslash', '/api/v1/reports/a\\b/favourite'],
     ['line feed', '/api/v1/reports/rep-1/favourite\n'],
+    ['line feed in the query part', '/api/v1/context?x=a\nb'],
+    ['carriage return in the fragment part', '/api/v1/context#a\rb'],
     ['carriage return', '/api/v1/reports/rep-1\r/favourite'],
     ['tab', '/api/v1/reports/rep\t1/favourite'],
     ['null character', '/api/v1/reports/rep-1/fav\u0000ourite'],
