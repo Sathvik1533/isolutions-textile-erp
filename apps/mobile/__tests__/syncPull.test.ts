@@ -54,9 +54,9 @@ function baseOptions(
 }
 
 /** Each call returns or throws the next scripted outcome; the last one repeats. */
-function scripted(outcomes: ReadonlyArray<unknown>): jest.Mock<Promise<unknown>, [SyncRequest]> {
+function scripted(outcomes: readonly unknown[]): jest.Mock<Promise<unknown>, [SyncRequest]> {
   let index = 0;
-  return jest.fn(async () => {
+  return jest.fn(async (_request: SyncRequest) => {
     const outcome = outcomes[Math.min(index, outcomes.length - 1)];
     index += 1;
     if (outcome instanceof Error) throw outcome;
@@ -139,9 +139,7 @@ describe('G7 and options: bad settings are refused before any fetch', () => {
   });
 
   it('refuses a missing fetch function', async () => {
-    const result = await pullChanges(
-      baseOptions(undefined as unknown as PullOptions['fetchPage']),
-    );
+    const result = await pullChanges(baseOptions(undefined as unknown as PullOptions['fetchPage']));
     expectFailed(result, 'INVALID_OPTIONS');
   });
 });
@@ -363,10 +361,12 @@ describe('G15: cancelling', () => {
 describe('G5 at pull level: companies stay apart', () => {
   it('a pull for company A never changes the company B store', async () => {
     const all = [...rawRecords(3, TENANT_A), ...rawRecords(3, TENANT_B, 20)];
-    const storeB = (await pullChanges({
-      ...baseOptions(serverFor(all)),
-      store: createEmptyStore(TENANT_B),
-    })).store;
+    const storeB = (
+      await pullChanges({
+        ...baseOptions(serverFor(all)),
+        store: createEmptyStore(TENANT_B),
+      })
+    ).store;
     const bBefore = JSON.stringify([...storeB.records.entries()]);
     const resultA = await pullChanges(baseOptions(serverFor(all)));
     expect(liveRecords(resultA.store).every((r) => r.tenantId === TENANT_A)).toBe(true);

@@ -77,7 +77,7 @@ describe('applyPage: basics', () => {
 
   it('never moves the cursor backwards', () => {
     const start = applyPage(empty(), page(rawRecords(5)));
-    const older = page([rec(2, 1, 'OLD', { record_id: uuid(2) })]);
+    const older = page([rec(2, 1, 'OLD', { record_id: uuid(9) })]);
     const next = applyPage(start, older);
     expect(next.cursor).toBe(start.cursor);
   });

@@ -84,7 +84,10 @@ describe('parsePage: good pages', () => {
   });
 
   it('accepts an empty page that repeats the current cursor', () => {
-    const page = parsePage({ records: [], next_cursor: VALID_CURSOR, has_more: false }, VALID_CURSOR);
+    const page = parsePage(
+      { records: [], next_cursor: VALID_CURSOR, has_more: false },
+      VALID_CURSOR,
+    );
     expect(page.nextCursor).toBe(VALID_CURSOR);
   });
 
@@ -221,11 +224,17 @@ describe('parsePage: refused records (G2, G8, G9, G10)', () => {
     ['fields null', { fields: null }],
     ['field value not text', { fields: { code: 5 } }],
     ['field value null', { fields: { code: null } }],
-    ['field value too long', { fields: { code: 'v'.repeat(SYNC_MAX_FIELD_VALUE_LENGTH_CHARS + 1) } }],
+    [
+      'field value too long',
+      { fields: { code: 'v'.repeat(SYNC_MAX_FIELD_VALUE_LENGTH_CHARS + 1) } },
+    ],
     ['field name upper case', { fields: { Code: 'x' } }],
     ['field name starts with digit', { fields: { '1a': 'x' } }],
     ['field name with space', { fields: { 'a b': 'x' } }],
-    ['field name too long', { fields: { ['a'.repeat(SYNC_MAX_FIELD_NAME_LENGTH_CHARS + 1)]: 'x' } }],
+    [
+      'field name too long',
+      { fields: { ['a'.repeat(SYNC_MAX_FIELD_NAME_LENGTH_CHARS + 1)]: 'x' } },
+    ],
     [
       'too many fields',
       {
@@ -247,7 +256,7 @@ describe('parsePage: refused records (G2, G8, G9, G10)', () => {
   });
 
   describe('control characters (G9)', () => {
-    const BAD_CHARS: ReadonlyArray<[string, string]> = [
+    const BAD_CHARS: readonly [string, string][] = [
       ['line feed', '\n'],
       ['carriage return', '\r'],
       ['tab', '\t'],

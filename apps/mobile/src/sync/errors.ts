@@ -52,12 +52,7 @@ export class SyncError extends Error {
 }
 
 export type SyncFetchErrorKind =
-  | 'network'
-  | 'timeout'
-  | 'server'
-  | 'rate_limited'
-  | 'auth'
-  | 'client';
+  'network' | 'timeout' | 'server' | 'rate_limited' | 'auth' | 'client';
 
 /** The caller's fetch adapter throws this so the sync client knows whether a retry is sensible. */
 export class SyncFetchError extends Error {
