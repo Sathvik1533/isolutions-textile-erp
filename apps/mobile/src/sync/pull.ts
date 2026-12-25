@@ -2,6 +2,10 @@
  * The pull loop: ask for a page, check it, apply it, move on. No storage and no network of its
  * own: the caller supplies `fetchPage`. Returns a result instead of throwing, because pages
  * applied before a failure are real progress and the caller must keep that store and cursor.
+ *
+ * Caller rule (gap G20, documented, not enforced): run one pull per company at a time and start
+ * the next pull from the previous result. Two pulls on the same starting state would each return
+ * their own copy, and whichever the caller keeps last would lose the other's pages.
  */
 import { applyPage } from './apply';
 import {
