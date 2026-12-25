@@ -15,13 +15,13 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from aisync.sources.base import ChangeSource
+from aisync.sources.synthetic import InMemorySource
 from aisync.synthetic.feed import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
-    SCHEMA_TAG,
     FeedError,
     SyntheticRecord,
-    changes_since,
 )
 
 ALLOWED_PARAMS: frozenset[str] = frozenset({"tenant_id", "cursor", "page_size"})
@@ -97,12 +97,16 @@ def record_to_json(record: SyntheticRecord) -> dict[str, Any]:
     }
 
 
-def handle_changes_request(
-    records: Sequence[SyntheticRecord],
+def handle_changes_with_source(
+    source: ChangeSource,
     query: Mapping[str, Sequence[str]],
     request_id: str,
 ) -> tuple[int, dict[str, Any]]:
-    """Return (status, body) for GET /synthetic/v1/changes. Never raises for bad input."""
+    """Return (status, body) for GET /synthetic/v1/changes, reading through any ChangeSource.
+
+    Never raises for bad input. The body shape does not depend on the source, so the
+    real ERP source can replace the synthetic one without any change for the client.
+    """
     try:
         safe_request_id = _check_request_id(request_id)
     except FeedError:
@@ -110,8 +114,7 @@ def handle_changes_request(
         safe_request_id = "req-invalid"
     try:
         flat = _check_query(query)
-        page = changes_since(
-            records,
+        page = source.changes_since(
             flat["tenant_id"],
             flat.get("cursor"),
             _parse_page_size(flat.get("page_size")),
@@ -119,9 +122,18 @@ def handle_changes_request(
     except FeedError:
         return 400, _problem(safe_request_id, 400, "VALIDATION_ERROR")
     body = {
-        "schema": SCHEMA_TAG,
+        "schema": source.schema_version,
         "records": [record_to_json(r) for r in page.records],
         "next_cursor": page.next_cursor,
         "has_more": page.has_more,
     }
     return 200, body
+
+
+def handle_changes_request(
+    records: Sequence[SyntheticRecord],
+    query: Mapping[str, Sequence[str]],
+    request_id: str,
+) -> tuple[int, dict[str, Any]]:
+    """Compatibility wrapper: serve an in-memory list of records."""
+    return handle_changes_with_source(InMemorySource(records), query, request_id)
