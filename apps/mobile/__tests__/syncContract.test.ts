@@ -226,10 +226,40 @@ describe('schema tag', () => {
     expect(codeOf(() => parse(body))).toBe('SCHEMA_MISMATCH');
   });
 
-  it('a missing schema key is refused as a bad page', () => {
+  it('a page with the three old keys and no schema key (an older server) is a schema mismatch', () => {
     const body = golden();
     delete body.schema;
+    expect(codeOf(() => parse(body))).toBe('SCHEMA_MISMATCH');
+  });
+
+  it('a page with no schema key and an unknown key is a bad page, not a mismatch', () => {
+    const body = golden();
+    delete body.schema;
+    body.surprise = 1;
     expect(codeOf(() => parse(body))).toBe('INVALID_PAGE');
+  });
+
+  it('a page with no schema key and a missing page key is a bad page', () => {
+    const body = golden();
+    delete body.schema;
+    delete body.has_more;
+    expect(codeOf(() => parse(body))).toBe('INVALID_PAGE');
+  });
+
+  it('a pull from an older server stops with a schema mismatch and one request', async () => {
+    const body = golden();
+    delete body.schema;
+    const fetchPage = jest.fn(async (_request: SyncRequest): Promise<unknown> => body);
+    const result = await pullChanges({
+      store: createEmptyStore(GOLDEN_TENANT),
+      cursor: null,
+      fetchPage,
+      delay: async () => undefined,
+      random: () => 0,
+    });
+    expect(result.error?.code).toBe('SCHEMA_MISMATCH');
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(result.store.records.size).toBe(0);
   });
 
   it('a pull stops on a schema mismatch, makes one request, and changes nothing', async () => {

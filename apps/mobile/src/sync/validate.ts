@@ -26,6 +26,8 @@ type Plain = Record<string, unknown>;
 
 /** The four keys the backend sends on every page (http.py handle_changes_with_source). */
 const PAGE_KEYS = ['schema', 'records', 'next_cursor', 'has_more'] as const;
+/** The page shape before the schema key existed (M-SYNC-CLIENT). Only used to name the problem. */
+const OLD_PAGE_KEYS = ['records', 'next_cursor', 'has_more'] as const;
 const RECORD_KEYS = [
   'tenant_id',
   'entity',
@@ -162,7 +164,11 @@ const cursorKeyOf = (record: SyncRecord): string => `${record.updatedAt}|${recor
  * so nothing can be half-applied. `currentCursor` is where the phone stopped last time.
  */
 export function parsePage(value: unknown, currentCursor: string | null = null): SyncPage {
-  if (!isPlainObject(value) || !hasExactKeys(value, PAGE_KEYS)) {
+  if (!isPlainObject(value)) throw new SyncError('INVALID_PAGE');
+  if (!hasExactKeys(value, PAGE_KEYS)) {
+    // The three old keys and nothing else: an older server that has no schema key yet.
+    // Any other shape, such as an error body, stays a plain bad page.
+    if (hasExactKeys(value, OLD_PAGE_KEYS)) throw new SyncError('SCHEMA_MISMATCH');
     throw new SyncError('INVALID_PAGE');
   }
   // Checked before anything else is read: a different schema means the rest cannot be trusted.
