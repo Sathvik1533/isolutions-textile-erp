@@ -6,7 +6,7 @@ The handler logic lives in aisync/synthetic/http.py; this module only adapts HTT
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from aisync.sources.base import ChangeSource
@@ -29,3 +29,12 @@ def build_changes_router(source: ChangeSource) -> APIRouter:
         return JSONResponse(body, status_code=status, media_type=media_type)
 
     return router
+
+
+def mount_changes_route(app: FastAPI, source: ChangeSource, app_env: str) -> None:
+    """Mount the synthetic route only in local and CI environments. Refuses everywhere else."""
+    from aisync.sources.registry import LOCAL_ENVS, SourceConfigError
+
+    if app_env not in LOCAL_ENVS:
+        raise SourceConfigError(f"the synthetic route is refused in {app_env}")
+    app.include_router(build_changes_router(source))

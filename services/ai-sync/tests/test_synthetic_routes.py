@@ -106,3 +106,23 @@ class SourceSelectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MountGuardTests(unittest.TestCase):
+    def test_route_mounts_in_local_and_ci(self) -> None:
+        from aisync.synthetic.routes import mount_changes_route
+
+        records = generate_dataset(1, [TENANT_A], 2, START)
+        for env in ("local", "ci"):
+            with self.subTest(app_env=env):
+                app = FastAPI()
+                mount_changes_route(app, InMemorySource(records), env)
+                self.assertEqual(TestClient(app).get("/synthetic/v1/changes", params={"tenant_id": TENANT_A}).status_code, 200)
+
+    def test_route_is_refused_in_staging_and_production(self) -> None:
+        from aisync.synthetic.routes import mount_changes_route
+
+        records = generate_dataset(1, [TENANT_A], 2, START)
+        for env in ("staging", "production", ""):
+            with self.subTest(app_env=env), self.assertRaises(SourceConfigError):
+                mount_changes_route(FastAPI(), InMemorySource(records), env)
