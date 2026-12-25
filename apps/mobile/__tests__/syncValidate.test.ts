@@ -5,7 +5,15 @@ import {
   SYNC_MAX_FIELD_VALUE_LENGTH_CHARS,
   SYNC_MAX_PAGE_RECORDS_COUNT,
 } from '../src/sync/constants';
-import { cursorOf, rawPage, rawRecord, rawRecords, ts, uuid } from './syncFixtures';
+import {
+  BACKEND_SCHEMA_TAG,
+  cursorOf,
+  rawPage,
+  rawRecord,
+  rawRecords,
+  ts,
+  uuid,
+} from './syncFixtures';
 import type { RawPage, RawRecord } from './syncFixtures';
 
 function codeOf(fn: () => unknown): string {
@@ -78,14 +86,17 @@ describe('parsePage: good pages', () => {
   });
 
   it('accepts an empty first page with a null cursor', () => {
-    const page = parsePage({ records: [], next_cursor: null, has_more: false }, null);
+    const page = parsePage(
+      { schema: BACKEND_SCHEMA_TAG, records: [], next_cursor: null, has_more: false },
+      null,
+    );
     expect(page.records).toHaveLength(0);
     expect(page.nextCursor).toBeNull();
   });
 
   it('accepts an empty page that repeats the current cursor', () => {
     const page = parsePage(
-      { records: [], next_cursor: VALID_CURSOR, has_more: false },
+      { schema: BACKEND_SCHEMA_TAG, records: [], next_cursor: VALID_CURSOR, has_more: false },
       VALID_CURSOR,
     );
     expect(page.nextCursor).toBe(VALID_CURSOR);
@@ -115,11 +126,14 @@ describe('parsePage: refused pages (G2, G7, G8)', () => {
     expect(codeOf(() => parsePage(value, null))).toBe('INVALID_PAGE');
   });
 
-  it.each(['records', 'next_cursor', 'has_more'])('refuses a page missing %s', (missing) => {
-    const page: Record<string, unknown> = { ...rawPage([rawRecord()]) };
-    delete page[missing];
-    expect(codeOf(() => parsePage(page, null))).toBe('INVALID_PAGE');
-  });
+  it.each(['schema', 'records', 'next_cursor', 'has_more'])(
+    'refuses a page missing %s',
+    (missing) => {
+      const page: Record<string, unknown> = { ...rawPage([rawRecord()]) };
+      delete page[missing];
+      expect(codeOf(() => parsePage(page, null))).toBe('INVALID_PAGE');
+    },
+  );
 
   it('refuses an unknown extra key on the page', () => {
     expect(codeOf(() => parsePage({ ...rawPage([rawRecord()]), extra: 1 }, null))).toBe(
@@ -165,7 +179,12 @@ describe('parsePage: refused pages (G2, G7, G8)', () => {
   });
 
   it('refuses an empty page whose cursor differs from the current one', () => {
-    const page = { records: [], next_cursor: `${ts(9)}|${uuid(9)}`, has_more: false };
+    const page = {
+      schema: BACKEND_SCHEMA_TAG,
+      records: [],
+      next_cursor: `${ts(9)}|${uuid(9)}`,
+      has_more: false,
+    };
     expect(codeOf(() => parsePage(page, VALID_CURSOR))).toBe('INVALID_PAGE');
   });
 
@@ -178,7 +197,12 @@ describe('parsePage: refused pages (G2, G7, G8)', () => {
 
 describe('parsePage: refused records (G2, G8, G9, G10)', () => {
   const pageWith = (record: unknown): RawPage =>
-    ({ records: [record], next_cursor: `${ts(1)}|${uuid(1)}`, has_more: false }) as RawPage;
+    ({
+      schema: BACKEND_SCHEMA_TAG,
+      records: [record],
+      next_cursor: `${ts(1)}|${uuid(1)}`,
+      has_more: false,
+    }) as RawPage;
 
   it.each(['tenant_id', 'entity', 'record_id', 'updated_at', 'version', 'deleted', 'fields'])(
     'refuses a record missing %s',

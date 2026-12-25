@@ -9,6 +9,7 @@ import {
 } from '../src/sync/constants';
 import type { PullOptions, PullResult, SyncFetchErrorKind, SyncRequest } from '../src/sync';
 import {
+  BACKEND_SCHEMA_TAG,
   TENANT_A,
   TENANT_B,
   cursorOf,
@@ -175,7 +176,9 @@ describe('G1: the cursor only moves after a page is fully applied', () => {
   });
 
   it('does not retry a page that failed validation', async () => {
-    const fetchPage = scripted([{ records: 'nope', next_cursor: null, has_more: false }]);
+    const fetchPage = scripted([
+      { schema: BACKEND_SCHEMA_TAG, records: 'nope', next_cursor: null, has_more: false },
+    ]);
     const options = baseOptions(fetchPage);
     const result = await pullChanges(options);
     expectFailed(result, 'INVALID_PAGE');
@@ -281,7 +284,9 @@ describe('G12: only temporary failures are retried', () => {
 
 describe('G13: the loop always ends', () => {
   it('stops when the server says there is more but the cursor does not move', async () => {
-    const fetchPage = scripted([{ records: [], next_cursor: null, has_more: true }]);
+    const fetchPage = scripted([
+      { schema: BACKEND_SCHEMA_TAG, records: [], next_cursor: null, has_more: true },
+    ]);
     const result = await pullChanges(baseOptions(fetchPage));
     expectFailed(result, 'NO_PROGRESS');
     expect(fetchPage).toHaveBeenCalledTimes(1);

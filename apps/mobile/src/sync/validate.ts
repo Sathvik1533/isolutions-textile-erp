@@ -14,6 +14,7 @@ import {
   SYNC_MAX_FIELD_VALUE_LENGTH_CHARS,
   SYNC_MAX_PAGE_RECORDS_COUNT,
   SYNC_MAX_TENANT_ID_LENGTH_CHARS,
+  SYNC_SCHEMA_TAG,
   SYNC_TENANT_ID_PATTERN,
   SYNC_TIMESTAMP_PATTERN,
   SYNC_UUID_PATTERN,
@@ -23,7 +24,8 @@ import type { SyncEntity, SyncPage, SyncRecord } from './types';
 
 type Plain = Record<string, unknown>;
 
-const PAGE_KEYS = ['records', 'next_cursor', 'has_more'] as const;
+/** The four keys the backend sends on every page (http.py handle_changes_with_source). */
+const PAGE_KEYS = ['schema', 'records', 'next_cursor', 'has_more'] as const;
 const RECORD_KEYS = [
   'tenant_id',
   'entity',
@@ -163,6 +165,8 @@ export function parsePage(value: unknown, currentCursor: string | null = null): 
   if (!isPlainObject(value) || !hasExactKeys(value, PAGE_KEYS)) {
     throw new SyncError('INVALID_PAGE');
   }
+  // Checked before anything else is read: a different schema means the rest cannot be trusted.
+  if (value.schema !== SYNC_SCHEMA_TAG) throw new SyncError('SCHEMA_MISMATCH');
   const rawRecords = value.records;
   if (!Array.isArray(rawRecords)) throw new SyncError('INVALID_PAGE');
   if (rawRecords.length > SYNC_MAX_PAGE_RECORDS_COUNT) throw new SyncError('PAGE_TOO_LARGE');

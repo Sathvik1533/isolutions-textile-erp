@@ -38,6 +38,7 @@ describe('G19: errors are safe to show and stable to test', () => {
       'INVALID_PAGE',
       'INVALID_RECORD',
       'INVALID_CURSOR',
+      'SCHEMA_MISMATCH',
       'PAGE_TOO_LARGE',
       'TENANT_MISMATCH',
       'CURSOR_REGRESSION',

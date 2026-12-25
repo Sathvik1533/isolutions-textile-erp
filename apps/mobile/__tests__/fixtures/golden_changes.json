@@ -1,0 +1,137 @@
+{
+  "has_more": true,
+  "next_cursor": "2026-01-29T21:26:00.000000Z|1a2b8f1f-f1fd-42a2-9755-d4c13a902931",
+  "records": [
+    {
+      "deleted": false,
+      "entity": "yarn",
+      "fields": {
+        "code": "YRN-00003",
+        "count": "40s",
+        "stock_kg": "370.821"
+      },
+      "record_id": "c324c985-9b81-4e76-aec9-d28663ca828d",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-01T04:36:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "roll",
+      "fields": {
+        "code": "ROL-00006",
+        "gross_kg": "39.001",
+        "net_kg": "38.587"
+      },
+      "record_id": "bab9f87f-f505-4285-9be3-cecb8c497c68",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-01T12:28:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "roll",
+      "fields": {
+        "code": "ROL-00002",
+        "gross_kg": "25.579",
+        "net_kg": "25.219"
+      },
+      "record_id": "bb968a43-7d5c-4dfc-9eda-92d864ac5db9",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-03T16:36:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "yarn",
+      "fields": {
+        "code": "YRN-00001",
+        "count": "60s",
+        "stock_kg": "390.460"
+      },
+      "record_id": "cd613e30-d8f1-4adf-91b7-584a2265b1f5",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-06T17:51:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "roll",
+      "fields": {
+        "code": "ROL-00001",
+        "gross_kg": "39.570",
+        "net_kg": "39.140"
+      },
+      "record_id": "82283d15-a9ec-4806-b05f-ca161622bd79",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-10T19:46:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "roll",
+      "fields": {
+        "code": "ROL-00004",
+        "gross_kg": "20.422",
+        "net_kg": "20.215"
+      },
+      "record_id": "0326324d-fb69-4ffb-ba18-90c78092b4d4",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-19T03:51:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "yarn",
+      "fields": {
+        "code": "YRN-00002",
+        "count": "20s",
+        "stock_kg": "458.855"
+      },
+      "record_id": "c9e9c616-612e-4696-a6ce-cc1b78e51061",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-20T02:39:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "fabric",
+      "fields": {
+        "code": "FAB-00001",
+        "gsm": "206",
+        "width_inch": "71"
+      },
+      "record_id": "f3c64af7-75a8-4294-82cd-789a380208a9",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-27T09:02:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": false,
+      "entity": "fabric",
+      "fields": {
+        "code": "FAB-00004",
+        "gsm": "227",
+        "width_inch": "68"
+      },
+      "record_id": "3099fdf5-ab99-454a-a901-e35cd47d380d",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-28T14:43:00.000000Z",
+      "version": 1
+    },
+    {
+      "deleted": true,
+      "entity": "yarn",
+      "fields": {
+        "code": "YRN-00004",
+        "count": "20s",
+        "stock_kg": "333.554"
+      },
+      "record_id": "1a2b8f1f-f1fd-42a2-9755-d4c13a902931",
+      "tenant_id": "tenant-alpha",
+      "updated_at": "2026-01-29T21:26:00.000000Z",
+      "version": 1
+    }
+  ],
+  "schema": "TEMP-SYNTHETIC-v1"
+}

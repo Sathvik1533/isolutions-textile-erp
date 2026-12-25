@@ -3,6 +3,7 @@ export type SyncErrorCode =
   | 'INVALID_PAGE'
   | 'INVALID_RECORD'
   | 'INVALID_CURSOR'
+  | 'SCHEMA_MISMATCH'
   | 'PAGE_TOO_LARGE'
   | 'TENANT_MISMATCH'
   | 'CURSOR_REGRESSION'
@@ -20,6 +21,8 @@ const SYNC_ERROR_MESSAGES: Readonly<Record<SyncErrorCode, string>> = {
   INVALID_PAGE: 'The server sent data in a shape this app does not accept. Nothing was changed.',
   INVALID_RECORD: 'The server sent a record this app does not accept. Nothing was changed.',
   INVALID_CURSOR: 'The server sent a bad position marker. Nothing was changed.',
+  SCHEMA_MISMATCH:
+    'The server uses a data format this version of the app does not know. Update the app and try again. Nothing was changed.',
   PAGE_TOO_LARGE: 'The server sent more data at once than allowed. Nothing was changed.',
   TENANT_MISMATCH: 'The server sent data for a different company. Nothing was changed.',
   CURSOR_REGRESSION: 'The server position went backwards. Nothing was changed.',

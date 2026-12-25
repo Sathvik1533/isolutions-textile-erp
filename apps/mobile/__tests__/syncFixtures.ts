@@ -19,7 +19,11 @@ export interface RawRecord {
   fields: unknown;
 }
 
+/** The backend's own schema tag, written out here on purpose and not imported from src. */
+export const BACKEND_SCHEMA_TAG = 'TEMP-SYNTHETIC-v1';
+
 export interface RawPage {
+  schema: string;
   records: RawRecord[];
   next_cursor: string | null;
   has_more: boolean;
@@ -54,6 +58,7 @@ export function cursorOf(record: RawRecord): string {
 export function rawPage(records: RawRecord[], hasMore = false): RawPage {
   const last = records[records.length - 1];
   return {
+    schema: BACKEND_SCHEMA_TAG,
     records,
     next_cursor: last === undefined ? null : cursorOf(last),
     has_more: hasMore,
@@ -89,6 +94,7 @@ export function feedChangesSince(
   const page = selected.slice(0, pageSize);
   const last = page[page.length - 1];
   return {
+    schema: BACKEND_SCHEMA_TAG,
     records: page,
     next_cursor: last !== undefined ? cursorOf(last) : cursor,
     has_more: selected.length > pageSize,
